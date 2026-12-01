@@ -1565,10 +1565,13 @@
     $("tab-manager").addEventListener("click", () => switchView("manager"));
     $("tab-workshop").addEventListener("click", () => switchView("workshop"));
 
-    // Native Win32 Frameless Window Drag (works immediately on first open + Windows Snap)
+    // Native Win32 Frameless Window Drag (entire top bar except interactive buttons/inputs)
+    const isHeaderInteractive = (target) =>
+      Boolean(target && target.closest("button, a, input, select, textarea, label"));
+
     $("app-header").addEventListener("mousedown", (ev) => {
       if (ev.button !== 0 || ev.detail > 1) return;
-      if (ev.target.closest("button, a, input, select, .nav-tabs, .header-controls")) return;
+      if (isHeaderInteractive(ev.target)) return;
       ev.preventDefault();
       if (api()) api().win_start_drag();
     });
@@ -1581,7 +1584,7 @@
       if (res) updateMaxIcon(Boolean(res.maximized));
     });
     $("app-header").addEventListener("dblclick", async (ev) => {
-      if (ev.target.closest("button, a, input, select, .nav-tabs, .header-controls")) return;
+      if (isHeaderInteractive(ev.target)) return;
       if (!api()) return;
       const res = await api().win_toggle_maximize();
       if (res) updateMaxIcon(Boolean(res.maximized));

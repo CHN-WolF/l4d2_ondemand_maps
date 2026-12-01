@@ -172,7 +172,7 @@ body {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  padding: 12px 16px 14px;
+  padding: 0 16px 14px;
   gap: 10px;
   border: 1px solid var(--card-border);
   background: var(--bg-canvas);
@@ -189,7 +189,9 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  min-height: 44px;
+  min-height: 54px;
+  margin: 0 -16px;
+  padding: 10px 16px 2px;
 }
 
 .header-brand {

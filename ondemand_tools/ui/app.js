@@ -554,9 +554,13 @@
   // Modals, Lightbox & Confirm Dialog
   // =========================================================================
 
+  let modalZCounter = 120;
+
   function openModal(id) {
     const m = $(id);
     if (!m) return;
+    modalZCounter += 2;
+    m.style.zIndex = String(modalZCounter);
     m.classList.add("open");
     m.setAttribute("aria-hidden", "false");
   }
@@ -2243,9 +2247,13 @@
         } else if ($("modal-confirm").classList.contains("open")) {
           resolveConfirm(false);
         } else {
-          ["modal-qr", "modal-ws-detail", "modal-report", "modal-sub-auth"].forEach((id) => {
-            if ($(id).classList.contains("open")) closeModal(id);
-          });
+          const openIds = ["modal-qr", "modal-sub-auth", "modal-ws-detail", "modal-report"].filter(
+            (id) => $(id) && $(id).classList.contains("open")
+          );
+          if (openIds.length) {
+            openIds.sort((a, b) => (parseInt($(b).style.zIndex || "0", 10) - parseInt($(a).style.zIndex || "0", 10)));
+            closeModal(openIds[0]);
+          }
         }
       } else if ($("modal-ws-detail").classList.contains("open") && state.wsDetail) {
         if (ev.key === "ArrowLeft") {

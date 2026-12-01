@@ -46,7 +46,11 @@
       btn_sel_all: "全选",
       btn_sel_pending: "仅选未下载/需更新",
       btn_sel_none: "取消全选",
+      btn_unsub_selected: "取消订阅选中",
       btn_del_manual: "删除选中手动项",
+      no_unsub_sel: "请先在列表中勾选至少一个要取消订阅的地图。",
+      confirm_unsub_sel: "确定要从 Steam 账号取消订阅已勾选的 {n} 个创意工坊地图吗？\n\n取消后 Steam 客户端会自动同步退订状态。",
+      sub_auth_qr_unsub: "立即扫码登录并取消订阅",
       col_idx: "#",
       col_chk: "选",
       col_wid: "工坊 ID",
@@ -209,7 +213,11 @@
       btn_sel_all: "Select All",
       btn_sel_pending: "Select Pending",
       btn_sel_none: "Clear",
+      btn_unsub_selected: "Unsubscribe Selected",
       btn_del_manual: "Delete Manual",
+      no_unsub_sel: "Please check at least one map in the list to unsubscribe.",
+      confirm_unsub_sel: "Unsubscribe {n} checked Workshop item(s) from your Steam account?\n\nYour Steam client will automatically sync the change.",
+      sub_auth_qr_unsub: "QR Login & Unsubscribe",
       col_idx: "#",
       col_chk: "Sel",
       col_wid: "Workshop ID",
@@ -1520,6 +1528,7 @@
             wids: (payload.wids || []).map(String),
             unsubscribe: Boolean(payload.unsubscribe),
           };
+          $("btn-sub-qr-now").textContent = tr(payload.unsubscribe ? "sub_auth_qr_unsub" : "sub_auth_qr");
           renderWorkshopGrid();
           if (state.wsDetail && $("modal-ws-detail").classList.contains("open")) {
             updateDetailAddButton(state.wsDetail);
@@ -1533,10 +1542,23 @@
         }
         const okList = Array.isArray(payload.succeeded) ? payload.succeeded : [];
         if (okList.length > 0) {
+          const okSet = new Set(okList.map(String));
           okList.forEach((w) => {
             if (payload.unsubscribe) state.subscribedWids.delete(String(w));
             else state.subscribedWids.add(String(w));
           });
+          if (payload.unsubscribe) {
+            state.items = state.items.filter(
+              (it) => !(okSet.has(String(it.wid)) && it.local_source === "仅账号订阅")
+            );
+            state.items.forEach((it) => {
+              if (okSet.has(String(it.wid))) {
+                it.subscribed = false;
+              }
+            });
+            okList.forEach((w) => state.checkedWids.delete(String(w)));
+            renderTable();
+          }
           showToast(tr(payload.unsubscribe ? "ws_unsub_ok" : "ws_sub_ok", { n: okList.length }), "ok");
         } else {
           const err = payload.error || ((payload.failed && payload.failed[0] && payload.failed[0].error) || "Unknown error");
@@ -2015,6 +2037,19 @@
     $("btn-sel-none").addEventListener("click", () => {
       state.checkedWids.clear();
       renderTable();
+    });
+
+    $("btn-unsub-selected").addEventListener("click", async () => {
+      const targets = state.items
+        .map((it) => String(it.wid))
+        .filter((wid) => state.checkedWids.has(wid));
+      if (!targets.length) {
+        showToast(tr("no_unsub_sel"), "warn");
+        return;
+      }
+      const ok = await showConfirm(tr("confirm_unsub_sel", { n: targets.length }));
+      if (!ok) return;
+      requestWorkshopSubscribe(targets, true);
     });
 
     $("btn-del-manual").addEventListener("click", async () => {

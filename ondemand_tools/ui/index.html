@@ -215,6 +215,48 @@
           </div>
         </div>
 
+        <!-- Inline List Filter Bar -->
+        <div class="table-filterbar">
+          <div class="filter-left">
+            <div class="filter-search-wrap">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-muted);flex-shrink:0;"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+              <input id="inp-sub-filter" class="filter-input" type="text" data-i18n-ph="sub_filter_ph" placeholder="筛选地图名称或工坊 ID..." />
+              <button type="button" class="ws-clear-btn hidden" id="btn-clear-sub-filter" title="Clear">✕</button>
+            </div>
+
+            <div class="select-wrap">
+              <select id="sel-filter-status" class="filter-select">
+                <option value="all" data-i18n="flt_st_all">全部状态</option>
+                <option value="ok" data-i18n="flt_st_ok">已下载</option>
+                <option value="update" data-i18n="flt_st_update">可更新</option>
+                <option value="missing" data-i18n="flt_st_missing">未下载</option>
+                <option value="checked" data-i18n="flt_st_checked">已勾选</option>
+              </select>
+              <span class="select-caret" aria-hidden="true">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </span>
+            </div>
+
+            <div class="select-wrap">
+              <select id="sel-filter-source" class="filter-select">
+                <option value="all" data-i18n="flt_src_all">全部来源</option>
+                <option value="client" data-i18n="flt_src_client">客户端工坊</option>
+                <option value="cache" data-i18n="flt_src_cache">离线缓存</option>
+                <option value="manual" data-i18n="flt_src_manual">手动添加</option>
+                <option value="sub_only" data-i18n="flt_src_sub">仅账号订阅</option>
+              </select>
+              <span class="select-caret" aria-hidden="true">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </span>
+            </div>
+          </div>
+
+          <div class="filter-right">
+            <span class="filter-match-hint tabular hidden" id="sub-filter-count"></span>
+            <button type="button" class="btn btn-sm btn-ghost hidden" id="btn-reset-sub-filter" data-i18n="ws_reset_filters">重置</button>
+          </div>
+        </div>
+
         <div class="table-scroll" id="table-scroll">
           <table class="data-table">
             <colgroup>
@@ -244,8 +286,8 @@
             <div class="empty-icon" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
             </div>
-            <div class="empty-title" data-i18n="empty_title">暂无地图订阅数据</div>
-            <div class="empty-desc" data-i18n="empty_desc">点击上方「读取订阅 / 检测更新」加载账号订阅，或切换到「创意工坊浏览」搜索并添加地图</div>
+            <div class="empty-title" id="empty-state-title" data-i18n="empty_title">暂无地图订阅数据</div>
+            <div class="empty-desc" id="empty-state-desc" data-i18n="empty_desc">点击上方「读取订阅 / 检测更新」加载账号订阅，或切换到「创意工坊浏览」搜索并添加地图</div>
           </div>
         </div>
       </section>

@@ -2434,3 +2434,98 @@ body {
   font-size: 13px;
   font-weight: 650;
 }
+
+
+/* ==========================================================================
+   Subscription Table Inline Filter Bar
+   ========================================================================== */
+
+.table-filterbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px;
+  background: var(--surface-row-hover);
+  border-bottom: 1px solid var(--divider);
+  flex-wrap: wrap;
+}
+
+.filter-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1 1 auto;
+  min-width: 240px;
+  flex-wrap: wrap;
+}
+
+.filter-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 27px;
+  width: 240px;
+  padding: 0 8px;
+  border-radius: 7px;
+  background: var(--surface-card);
+  border: 1px solid var(--btn-neutral-border);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.filter-search-wrap:focus-within {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2.5px var(--accent-ring);
+}
+
+.filter-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  user-select: text;
+}
+
+.filter-input::placeholder {
+  color: var(--text-muted);
+}
+
+.filter-select {
+  appearance: none;
+  height: 27px;
+  padding: 0 24px 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--btn-neutral-border);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  outline: none;
+  cursor: pointer;
+}
+
+.filter-select:focus {
+  border-color: var(--accent-primary);
+}
+
+.filter-select option {
+  background: var(--surface-card);
+  color: var(--text-primary);
+}
+
+.filter-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.filter-match-hint {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}

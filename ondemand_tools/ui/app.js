@@ -48,6 +48,20 @@
       btn_sel_none: "取消全选",
       btn_unsub_selected: "取消订阅选中",
       btn_del_manual: "删除选中手动项",
+      sub_filter_ph: "筛选地图名称或工坊 ID...",
+      flt_st_all: "全部状态",
+      flt_st_ok: "已下载",
+      flt_st_update: "可更新",
+      flt_st_missing: "未下载",
+      flt_st_checked: "已勾选",
+      flt_src_all: "全部来源",
+      flt_src_client: "客户端工坊",
+      flt_src_cache: "离线缓存",
+      flt_src_manual: "手动添加",
+      flt_src_sub: "仅账号订阅",
+      flt_match_fmt: "显示 {m} / {t} 项",
+      flt_empty_title: "没有符合筛选条件的地图",
+      flt_empty_desc: "尝试清空关键词或重置状态、来源筛选条件",
       no_unsub_sel: "请先在列表中勾选至少一个要取消订阅的地图。",
       confirm_unsub_sel: "确定要从 Steam 账号取消订阅已勾选的 {n} 个创意工坊地图吗？\n\n取消后 Steam 客户端会自动同步退订状态。",
       sub_auth_qr_unsub: "立即扫码登录并取消订阅",
@@ -215,6 +229,20 @@
       btn_sel_none: "Clear",
       btn_unsub_selected: "Unsubscribe Selected",
       btn_del_manual: "Delete Manual",
+      sub_filter_ph: "Filter map name or Workshop ID...",
+      flt_st_all: "All Status",
+      flt_st_ok: "Downloaded",
+      flt_st_update: "Update",
+      flt_st_missing: "Missing",
+      flt_st_checked: "Checked",
+      flt_src_all: "All Sources",
+      flt_src_client: "Client Workshop",
+      flt_src_cache: "Offline Cache",
+      flt_src_manual: "Manual",
+      flt_src_sub: "Subscribed Only",
+      flt_match_fmt: "Showing {m} / {t}",
+      flt_empty_title: "No Matching Maps",
+      flt_empty_desc: "Try clearing the filter keyword or resetting status/source filters.",
       no_unsub_sel: "Please check at least one map in the list to unsubscribe.",
       confirm_unsub_sel: "Unsubscribe {n} checked Workshop item(s) from your Steam account?\n\nYour Steam client will automatically sync the change.",
       sub_auth_qr_unsub: "QR Login & Unsubscribe",
@@ -361,6 +389,9 @@
     pendingSubRequest: null,
     checkedWids: new Set(),
     downloadingWids: new Set(),
+    subFilterQuery: "",
+    subFilterStatus: "all",
+    subFilterSource: "all",
     sortCol: "",
     sortDesc: false,
     confirmResolver: null,
@@ -741,6 +772,44 @@
     return { text: raw || tr("src_sub"), manual: isManual };
   }
 
+  function hasActiveSubFilter() {
+    return Boolean(
+      state.subFilterQuery.trim() ||
+      state.subFilterStatus !== "all" ||
+      state.subFilterSource !== "all"
+    );
+  }
+
+  function getFilteredSubItems() {
+    const q = state.subFilterQuery.trim().toLowerCase();
+    const stFlt = state.subFilterStatus;
+    const srcFlt = state.subFilterSource;
+
+    return state.items.filter((it) => {
+      const wid = String(it.wid);
+      if (q) {
+        const title = String(it.title || "").toLowerCase();
+        if (!title.includes(q) && !wid.includes(q)) return false;
+      }
+      if (stFlt !== "all") {
+        if (stFlt === "checked") {
+          if (!state.checkedWids.has(wid)) return false;
+        } else if ((it.status || "ok") !== stFlt) {
+          return false;
+        }
+      }
+      if (srcFlt !== "all") {
+        const rawSrc = String(it.local_source || "");
+        const isManual = Boolean(it.manual) || rawSrc.includes("手动");
+        if (srcFlt === "client" && rawSrc !== "客户端工坊") return false;
+        if (srcFlt === "cache" && rawSrc !== "离线缓存") return false;
+        if (srcFlt === "manual" && !isManual) return false;
+        if (srcFlt === "sub_only" && rawSrc !== "仅账号订阅") return false;
+      }
+      return true;
+    });
+  }
+
   function renderTable() {
     const tbody = $("sub-tbody");
     const empty = $("empty-state");
@@ -748,20 +817,36 @@
 
     let cntMissing = 0;
     let cntUpdate = 0;
+    for (const it of state.items) {
+      if (it.status === "missing") cntMissing++;
+      else if (it.status === "update") cntUpdate++;
+    }
 
-    if (!state.items.length) {
+    const filtered = getFilteredSubItems();
+    const activeFilter = hasActiveSubFilter();
+
+    $("btn-clear-sub-filter").classList.toggle("hidden", !state.subFilterQuery.trim());
+    $("btn-reset-sub-filter").classList.toggle("hidden", !activeFilter);
+    const matchHint = $("sub-filter-count");
+    if (activeFilter && state.items.length > 0) {
+      matchHint.textContent = tr("flt_match_fmt", { m: filtered.length, t: state.items.length });
+      matchHint.classList.remove("hidden");
+    } else {
+      matchHint.classList.add("hidden");
+    }
+
+    if (!filtered.length) {
       empty.classList.remove("hidden");
+      $("empty-state-title").textContent = tr(activeFilter && state.items.length ? "flt_empty_title" : "empty_title");
+      $("empty-state-desc").textContent = tr(activeFilter && state.items.length ? "flt_empty_desc" : "empty_desc");
     } else {
       empty.classList.add("hidden");
       const frag = document.createDocumentFragment();
-      state.items.forEach((it, index) => {
+      filtered.forEach((it, index) => {
         const wid = String(it.wid);
         const isChecked = state.checkedWids.has(wid);
         const isDownloading = state.downloadingWids.has(wid);
         const st = isDownloading ? "downloading" : (it.status || "ok");
-
-        if (it.status === "missing") cntMissing++;
-        else if (it.status === "update") cntUpdate++;
 
         const trEl = document.createElement("tr");
         if (isChecked) trEl.className = "checked";
@@ -2022,20 +2107,54 @@
       th.addEventListener("click", () => sortByColumn(th.getAttribute("data-sort")));
     });
 
+    // Subscription Table Inline Filter Bar
+    $("inp-sub-filter").addEventListener("input", (ev) => {
+      state.subFilterQuery = ev.target.value;
+      renderTable();
+    });
+    $("btn-clear-sub-filter").addEventListener("click", () => {
+      state.subFilterQuery = "";
+      $("inp-sub-filter").value = "";
+      renderTable();
+    });
+    $("sel-filter-status").addEventListener("change", (ev) => {
+      state.subFilterStatus = ev.target.value;
+      renderTable();
+    });
+    $("sel-filter-source").addEventListener("change", (ev) => {
+      state.subFilterSource = ev.target.value;
+      renderTable();
+    });
+    $("btn-reset-sub-filter").addEventListener("click", () => {
+      state.subFilterQuery = "";
+      state.subFilterStatus = "all";
+      state.subFilterSource = "all";
+      $("inp-sub-filter").value = "";
+      $("sel-filter-status").value = "all";
+      $("sel-filter-source").value = "all";
+      renderTable();
+    });
+
     $("btn-sel-all").addEventListener("click", () => {
-      state.checkedWids = new Set(state.items.map((it) => String(it.wid)));
+      const visible = getFilteredSubItems();
+      visible.forEach((it) => state.checkedWids.add(String(it.wid)));
       renderTable();
     });
 
     $("btn-sel-pending").addEventListener("click", () => {
+      const visible = getFilteredSubItems();
       state.checkedWids = new Set(
-        state.items.filter((it) => it.status === "missing" || it.status === "update").map((it) => String(it.wid))
+        visible.filter((it) => it.status === "missing" || it.status === "update").map((it) => String(it.wid))
       );
       renderTable();
     });
 
     $("btn-sel-none").addEventListener("click", () => {
-      state.checkedWids.clear();
+      if (hasActiveSubFilter()) {
+        getFilteredSubItems().forEach((it) => state.checkedWids.delete(String(it.wid)));
+      } else {
+        state.checkedWids.clear();
+      }
       renderTable();
     });
 

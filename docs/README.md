@@ -1,3 +1,5 @@
+**中文** | [English](README_EN.md)
+
 # L4D2 On-Demand Cold Map Loader (`l4d2_ondemand_maps`)
 
 面向 **Windows 平台 Left 4 Dead 2 专用服务器（SRCDS）** 的第三方地图**零拷贝按需冷加载**与**创意工坊可视化管理**工具。
@@ -17,7 +19,7 @@
 - **Steam App 扫码登录与多账号切换**：优先读取本机 Steam 客户端账号数据，同时支持手机 Steam App 二维码登录、多账号切换与注销。
 - **离线工坊同步与自动分组**：无需启动游戏即可通过 Steam Web API（CDN 直连 + SteamCMD 匿名回退）检查与下载创意工坊更新，按 5 项信号将单部及多部曲战役归类，自动生成 `addons/sourcemod/configs/ondemand_maps.cfg`。
 - **开箱即用与自动化部署**：
-  - [l4d2_ondemand_maps.bat](l4d2_ondemand_maps.bat) 自动检测本机 Python 与 `pywebview`，缺失 Python 时优先调用 `python_installer/` 离线安装包，否则自动在线下载安装。
+  - [l4d2_ondemand_maps.bat](../l4d2_ondemand_maps.bat) 自动检测本机 Python 与 `pywebview`，缺失 Python 时优先调用 `python_installer/` 离线安装包，否则自动在线下载安装。
   - 在界面中设置服务端 `left4dead2` 目录后，自动将 `addons/` 插件文件安装到服务端目录；所有路径自动持久化到 `config.json`。
 - **标准 Native API**：提供 `ondemand_maps.inc` 接口，方便现有投票/换图插件直接集成。
 
@@ -27,6 +29,9 @@
 
 ```text
 l4d2_ondemand_maps/
+├── docs/
+│   ├── README.md                           # 中文说明（GitHub 首页自动渲染）
+│   └── README_EN.md                        # English Documentation
 ├── l4d2_ondemand_maps.bat                  # 统一入口：自动检测 Python/pywebview，无参启动 GUI，带参透传 CLI
 ├── python_installer/                       # 放置离线 Python 安装包（python-*.exe，优先离线安装）
 ├── addons/
@@ -63,7 +68,7 @@ l4d2_ondemand_maps/
 
 ### 1. 启动工具与配置路径
 1. 确保 `srcds.exe` 当前**未运行**。
-2. 直接双击 [l4d2_ondemand_maps.bat](l4d2_ondemand_maps.bat) 打开图形管理界面。
+2. 直接双击 [l4d2_ondemand_maps.bat](../l4d2_ondemand_maps.bat) 打开图形管理界面。
 3. 在顶部配置 **服务端目录**、**客户端目录**、**按需地图库** 与可选的 **SteamCMD 目录**：
    - 设置完服务端 `left4dead2` 目录后，工具会自动将 `addons/` 安装到该目录。
    - 所有路径自动保存至 `ondemand_tools/config.json`，下次打开自动读取。

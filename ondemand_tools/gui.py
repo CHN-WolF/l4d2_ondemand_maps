@@ -1,0 +1,803 @@
+# -*- coding: utf-8 -*-
+"""
+PyWebView Desktop Application for L4D2 On-Demand Map Library & Steam Workshop Manager.
+Features Quiet Luxury dual themes (Warm Alabaster / Obsidian Studio), bilingual UI,
+custom frameless titlebar, native folder dialogs, real-time subprocess log streaming,
+and in-app frosted modals.
+"""
+
+from __future__ import annotations
+
+import base64
+import ctypes
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import webbrowser
+from pathlib import Path
+
+import webview
+
+TOOLS_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = TOOLS_DIR.parent
+UI_DIR = TOOLS_DIR / "ui"
+CONFIG_PATH = TOOLS_DIR / "config.json"
+UI_CONFIG_PATH = TOOLS_DIR / "ui_config.json"
+SYNC_SCRIPT = TOOLS_DIR / "sync_workshop_maps.py"
+
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+import steam_auth  # noqa: E402
+import sync_workshop_maps as sync_mod  # noqa: E402
+
+
+def _enable_hidpi() -> None:
+    try:
+        # Per-Monitor V2 DPI Awareness on Windows 10/11
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except Exception:
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except Exception:
+            try:
+                ctypes.windll.user32.SetProcessDPIAware()
+            except Exception:
+                pass
+
+
+def _default_lang() -> str:
+    try:
+        lang_id = ctypes.windll.kernel32.GetUserDefaultUILanguage()
+        return "zh" if (lang_id & 0xFF) == 0x04 else "en"
+    except Exception:
+        return "zh"
+
+
+def _load_json_dict(path: Path) -> dict:
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+    return {}
+
+
+def _resolve_console_python(cfg: dict) -> str:
+    """Resolve python.exe (prefer console interpreter over pythonw.exe for live stdout pipe)."""
+    candidates = [str(cfg.get("python_exe") or ""), sys.executable]
+    for raw in candidates:
+        if not raw:
+            continue
+        p = Path(raw)
+        if not p.is_file():
+            continue
+        if p.name.lower() == "pythonw.exe":
+            py_console = p.with_name("python.exe")
+            if py_console.is_file():
+                return str(py_console)
+        return str(p)
+    return sys.executable
+
+
+def _qr_matrix_to_data_uri(url: str) -> str:
+    """Render QR boolean matrix as crisp SVG data URI (sharp on any DPI)."""
+    mat = steam_auth.make_qr_matrix(url)
+    n = len(mat)
+    quiet = 3
+    dim = n + quiet * 2
+    rects: list[str] = []
+    for r in range(n):
+        c = 0
+        while c < n:
+            if mat[r][c]:
+                start = c
+                while c < n and mat[r][c]:
+                    c += 1
+                rects.append(f'<rect x="{start + quiet}" y="{r + quiet}" width="{c - start}" height="1"/>')
+            else:
+                c += 1
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {dim} {dim}" shape-rendering="crispEdges">'
+        f'<rect width="100%" height="100%" fill="#FFFFFF"/>'
+        f'<g fill="#1C1B19">{"".join(rects)}</g>'
+        f"</svg>"
+    )
+    b64 = base64.b64encode(svg.encode("utf-8")).decode("ascii")
+    return f"data:image/svg+xml;base64,{b64}"
+
+
+class _BackendController:
+    """Internal non-serialized state & worker controller (never exposed directly to pywebview bridge)."""
+
+    def __init__(self) -> None:
+        self.window: webview.Window | None = None
+        self.cfg: dict = _load_json_dict(CONFIG_PATH)
+        self.ui_cfg: dict = _load_json_dict(UI_CONFIG_PATH)
+        if "theme" not in self.ui_cfg:
+            self.ui_cfg["theme"] = "light"
+        if "lang" not in self.ui_cfg:
+            self.ui_cfg["lang"] = _default_lang()
+        if "log_collapsed" not in self.ui_cfg:
+            self.ui_cfg["log_collapsed"] = False
+
+        # Ensure python_exe is recorded using console python.exe if available
+        resolved_py = _resolve_console_python(self.cfg)
+        if self.cfg.get("python_exe") != resolved_py:
+            self.cfg["python_exe"] = resolved_py
+            self.write_cfg()
+
+        self.proc: subprocess.Popen | None = None
+        self.running: bool = False
+        self.is_maximized: bool = False
+        self.last_installed_srv: str = ""
+        self.pending_json_path: Path | None = None
+        self.pending_kind: str = ""
+        self.qr_cancel_event = threading.Event()
+        self.lock = threading.Lock()
+        self.runtime_sub_added: dict[str, set[str]] = {}
+        self.runtime_sub_removed: dict[str, set[str]] = {}
+
+    def write_cfg(self) -> None:
+        CONFIG_PATH.write_text(json.dumps(self.cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def write_ui_cfg(self) -> None:
+        UI_CONFIG_PATH.write_text(json.dumps(self.ui_cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def push_event(self, event_name: str, payload: dict) -> None:
+        win = self.window
+        if win is None:
+            return
+        try:
+            js = (
+                "window.__onBackendEvent && window.__onBackendEvent("
+                f"{json.dumps(event_name, ensure_ascii=False)}, "
+                f"{json.dumps(payload, ensure_ascii=False)})"
+            )
+            win.evaluate_js(js)
+        except Exception:
+            pass
+
+    def push_log(self, lines: list[str] | str) -> None:
+        items = [lines] if isinstance(lines, str) else list(lines)
+        if items:
+            self.push_event("log", {"lines": items})
+
+    def is_cold_mode(self) -> bool:
+        lib_str = str(self.cfg.get("library_root") or "").strip()
+        return bool(lib_str) and (Path(lib_str) / ".cold_mode_enabled").is_file()
+
+    def get_merged_accounts(self) -> tuple[list[dict], str]:
+        steam_path = sync_mod.find_steam_path(self.cfg)
+        local_accs = sync_mod.list_steam_accounts(steam_path)
+        saved_accs = steam_auth.load_saved_sessions()
+
+        merged: list[dict] = []
+        seen: set[str] = set()
+        for a in saved_accs:
+            aid = str(a.get("account_id") or a.get("steamid64") or "")
+            if aid and aid not in seen:
+                seen.add(aid)
+                merged.append({
+                    "account_id": aid,
+                    "steamid64": str(a.get("steamid64") or ""),
+                    "account_name": str(a.get("account_name") or ""),
+                    "persona_name": str(a.get("persona_name") or ""),
+                    "source": "qr",
+                })
+        for a in local_accs:
+            aid = str(a.get("account_id") or "")
+            if aid and aid not in seen:
+                seen.add(aid)
+                merged.append({
+                    "account_id": aid,
+                    "steamid64": str(a.get("steamid64") or ""),
+                    "account_name": str(a.get("account_name") or ""),
+                    "persona_name": str(a.get("persona_name") or ""),
+                    "source": "local",
+                })
+
+        active_id = str(self.cfg.get("active_account_id") or "")
+        if active_id and not any(x["account_id"] == active_id for x in merged):
+            active_id = ""
+        if not active_id and merged:
+            active_id = merged[0]["account_id"]
+        return merged, active_id
+
+    def get_subscribed_wids(self, account_id: str) -> list[str]:
+        aid = str(account_id or "").strip()
+        wids: set[str] = set()
+        try:
+            steam_path = sync_mod.find_steam_path(self.cfg)
+            chosen, sub_ids = sync_mod.read_steam_subscriptions(steam_path, account_id=aid)
+            if chosen and (not aid or str(chosen.get("account_id")) == aid):
+                wids.update(str(x) for x in sub_ids)
+        except Exception:
+            pass
+        wids.update(self.runtime_sub_added.get(aid, set()))
+        wids.difference_update(self.runtime_sub_removed.get(aid, set()))
+        return sorted(wids)
+
+    def auto_install_addons(self, srv_l4d2_dir: Path) -> int:
+        src_addons = PROJECT_ROOT / "addons"
+        if not src_addons.is_dir() or not srv_l4d2_dir.is_dir():
+            return 0
+        if srv_l4d2_dir.name.lower() != "left4dead2" and not (srv_l4d2_dir / "gameinfo.txt").is_file():
+            return 0
+        norm_key = str(srv_l4d2_dir.resolve()).lower()
+        dst_smx = srv_l4d2_dir / "addons" / "sourcemod" / "plugins" / "l4d2_ondemand_maps.smx"
+        if self.last_installed_srv == norm_key and dst_smx.is_file():
+            return 0
+        try:
+            copied = 0
+            dst_addons = srv_l4d2_dir / "addons"
+            for item in src_addons.rglob("*"):
+                if item.is_file():
+                    rel = item.relative_to(src_addons)
+                    target = dst_addons / rel
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(item, target)
+                    copied += 1
+            self.last_installed_srv = norm_key
+            self.push_log(f"[插件] 已自动将 addons 安装/更新到服务端目录：{srv_l4d2_dir}（共复制 {copied} 个文件）")
+            return copied
+        except Exception as exc:
+            self.push_log(f"[警告] 自动安装 addons 到服务端目录失败：{exc}")
+            return 0
+
+    def save_paths(self, srv: str, client: str, lib: str, steamcmd: str) -> dict:
+        srv_str = (srv or "").strip()
+        client_str = (client or "").strip()
+        lib_str = (lib or "").strip()
+        steamcmd_str = (steamcmd or "").strip()
+        addons_copied = 0
+
+        if srv_str:
+            p = Path(srv_str)
+            if (p / "left4dead2" / "addons").is_dir() or (p / "left4dead2" / "gameinfo.txt").is_file():
+                p = p / "left4dead2"
+            self.cfg["left4dead2_dir"] = str(p)
+            self.cfg["server_root"] = str(p.parent) if p.name.lower() == "left4dead2" else str(p)
+            addons_copied = self.auto_install_addons(p)
+        else:
+            self.cfg.pop("left4dead2_dir", None)
+            self.cfg.pop("server_root", None)
+
+        if client_str:
+            cp = Path(client_str)
+            if (cp / "left4dead2" / "addons").is_dir() or (cp / "left4dead2" / "gameinfo.txt").is_file():
+                cp = cp / "left4dead2"
+            self.cfg["client_left4dead2_dir"] = str(cp)
+            self.cfg["client_root"] = str(cp.parent) if cp.name.lower() == "left4dead2" else str(cp)
+        else:
+            self.cfg.pop("client_left4dead2_dir", None)
+            self.cfg.pop("client_root", None)
+
+        if lib_str:
+            self.cfg["library_root"] = lib_str
+        else:
+            self.cfg.pop("library_root", None)
+
+        if steamcmd_str:
+            sp = Path(steamcmd_str)
+            if sp.is_dir() and (sp / "steamcmd.exe").is_file():
+                sp = sp / "steamcmd.exe"
+            self.cfg["steamcmd_exe"] = str(sp)
+        else:
+            self.cfg.pop("steamcmd_exe", None)
+
+        self.cfg["python_exe"] = _resolve_console_python(self.cfg)
+        self.write_cfg()
+        accounts, active_id = self.get_merged_accounts()
+        return {
+            "ok": True,
+            "cfg": dict(self.cfg),
+            "cold_mode": self.is_cold_mode(),
+            "accounts": accounts,
+            "active_account_id": active_id,
+            "addons_copied": addons_copied,
+        }
+
+    def run_sync_task(self, extra_args: list[str], kind: str) -> dict:
+        with self.lock:
+            if self.running:
+                return {"ok": False, "error": "busy"}
+            self.running = True
+            self.pending_kind = kind
+
+        py_exe = _resolve_console_python(self.cfg)
+        cmd = [py_exe, "-u", str(SYNC_SCRIPT), *extra_args]
+        self.push_event("task_state", {"running": True, "cold_mode": self.is_cold_mode()})
+        self.push_log(f"> {' '.join(cmd)}")
+
+        def worker() -> None:
+            rc = 0
+            was_stopped = False
+            try:
+                env = os.environ.copy()
+                env["PYTHONIOENCODING"] = "utf-8"
+                proc = subprocess.Popen(
+                    cmd,
+                    cwd=str(TOOLS_DIR),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    bufsize=1,
+                    env=env,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+                with self.lock:
+                    self.proc = proc
+
+                assert proc.stdout is not None
+                batch: list[str] = []
+                last_flush = time.monotonic()
+                for line in proc.stdout:
+                    batch.append(line.rstrip("\r\n"))
+                    now = time.monotonic()
+                    if len(batch) >= 24 or (now - last_flush) >= 0.05:
+                        self.push_log(batch)
+                        batch = []
+                        last_flush = now
+                if batch:
+                    self.push_log(batch)
+                rc = proc.wait()
+            except Exception as exc:
+                rc = -1
+                self.push_log(f"[ERROR] {exc}")
+            finally:
+                with self.lock:
+                    was_stopped = (self.proc is None)
+                    self.proc = None
+                    self.running = False
+                    finished_kind = self.pending_kind
+                    self.pending_kind = ""
+
+                if not was_stopped and rc == 0 and finished_kind == "check_subs":
+                    jp = self.pending_json_path
+                    if jp and jp.is_file():
+                        try:
+                            data = json.loads(jp.read_text(encoding="utf-8"))
+                            self.push_event("subscriptions", {"items": data.get("items", [])})
+                        except Exception as exc:
+                            self.push_log(f"[WARN] Failed to parse subscriptions JSON: {exc}")
+
+                self.push_event("task_done", {
+                    "rc": rc,
+                    "was_stopped": was_stopped,
+                    "kind": finished_kind,
+                    "cold_mode": self.is_cold_mode(),
+                })
+
+        threading.Thread(target=worker, daemon=True).start()
+        return {"ok": True}
+
+    def stop_task(self) -> None:
+        with self.lock:
+            proc = self.proc
+            self.proc = None
+        if proc is not None and proc.poll() is None:
+            try:
+                # Terminate full process tree (handles child steamcmd.exe cleanly on Windows)
+                subprocess.run(
+                    ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+            except Exception:
+                try:
+                    proc.terminate()
+                except Exception:
+                    pass
+
+
+_CTRL = _BackendController()
+
+
+class OnDemandApi:
+    """Clean JS-API bridge exposed to PyWebView frontend (public methods only)."""
+
+    def get_initial_state(self) -> dict:
+        accounts, active_id = _CTRL.get_merged_accounts()
+        manual_wids = list(steam_auth.get_manual_workshop_ids()) if hasattr(steam_auth, "get_manual_workshop_ids") else []
+        return {
+            "cfg": dict(_CTRL.cfg),
+            "ui_cfg": dict(_CTRL.ui_cfg),
+            "accounts": accounts,
+            "active_account_id": active_id,
+            "cold_mode": _CTRL.is_cold_mode(),
+            "running": _CTRL.running,
+            "is_maximized": _CTRL.is_maximized,
+            "tag_groups": steam_auth.L4D2_TAG_GROUPS,
+            "manual_wids": manual_wids,
+            "subscribed_wids": _CTRL.get_subscribed_wids(active_id),
+        }
+
+    def save_ui_prefs(self, theme: str, lang: str, log_collapsed: bool) -> dict:
+        _CTRL.ui_cfg["theme"] = "dark" if theme == "dark" else "light"
+        _CTRL.ui_cfg["lang"] = "en" if lang == "en" else "zh"
+        _CTRL.ui_cfg["log_collapsed"] = bool(log_collapsed)
+        _CTRL.write_ui_cfg()
+        return {"ok": True}
+
+    def save_paths(self, srv: str, client: str, lib: str, steamcmd: str) -> dict:
+        return _CTRL.save_paths(srv, client, lib, steamcmd)
+
+    def browse_path(self, kind: str) -> dict:
+        win = _CTRL.window
+        if win is None:
+            return {"cancelled": True}
+
+        key_map = {
+            "srv": "left4dead2_dir",
+            "client": "client_left4dead2_dir",
+            "lib": "library_root",
+            "steamcmd": "steamcmd_exe",
+        }
+        cur = str(_CTRL.cfg.get(key_map.get(kind, ""), "") or "").strip()
+        initial_dir = ""
+        if cur:
+            p = Path(cur)
+            if p.is_dir():
+                initial_dir = str(p)
+            elif p.parent.is_dir():
+                initial_dir = str(p.parent)
+
+        folder_type = getattr(getattr(webview, "FileDialog", None), "FOLDER", getattr(webview, "FOLDER_DIALOG", 20))
+        res = win.create_file_dialog(folder_type, directory=initial_dir)
+        if not res:
+            return {"cancelled": True}
+
+        chosen = str(res[0] if isinstance(res, (list, tuple)) else res).strip()
+        if not chosen:
+            return {"cancelled": True}
+
+        srv = str(_CTRL.cfg.get("left4dead2_dir", ""))
+        client = str(_CTRL.cfg.get("client_left4dead2_dir", ""))
+        lib = str(_CTRL.cfg.get("library_root", ""))
+        steamcmd = str(_CTRL.cfg.get("steamcmd_exe", ""))
+
+        if kind == "srv":
+            srv = chosen
+        elif kind == "client":
+            client = chosen
+        elif kind == "lib":
+            lib = chosen
+        elif kind == "steamcmd":
+            steamcmd = chosen
+
+        out = _CTRL.save_paths(srv, client, lib, steamcmd)
+        out["cancelled"] = False
+        return out
+
+    def select_account(self, account_id: str) -> dict:
+        aid = str(account_id or "").strip()
+        if aid:
+            _CTRL.cfg["active_account_id"] = aid
+        else:
+            _CTRL.cfg.pop("active_account_id", None)
+        _CTRL.write_cfg()
+        return {"ok": True, "subscribed_wids": _CTRL.get_subscribed_wids(aid)}
+
+    def logout_account(self, account_id: str) -> dict:
+        accounts, _ = _CTRL.get_merged_accounts()
+        target = next((a for a in accounts if a["account_id"] == str(account_id)), None)
+        if not target:
+            return {"ok": True, "kind": "none", "accounts": accounts, "active_account_id": ""}
+
+        aid = target["account_id"]
+        name = target.get("persona_name") or target.get("account_name") or aid
+        if target.get("source") == "qr":
+            steam_auth.remove_session_account(aid)
+            if _CTRL.cfg.get("active_account_id") == aid:
+                _CTRL.cfg.pop("active_account_id", None)
+                _CTRL.write_cfg()
+            new_accounts, new_active = _CTRL.get_merged_accounts()
+            return {
+                "ok": True,
+                "kind": "qr",
+                "name": name,
+                "accounts": new_accounts,
+                "active_account_id": new_active,
+            }
+        _CTRL.cfg.pop("active_account_id", None)
+        _CTRL.write_cfg()
+        new_accounts, new_active = _CTRL.get_merged_accounts()
+        return {
+            "ok": True,
+            "kind": "local",
+            "name": name,
+            "accounts": new_accounts,
+            "active_account_id": new_active,
+        }
+
+    def start_qr_login(self) -> dict:
+        _CTRL.qr_cancel_event.set()
+        cancel_evt = threading.Event()
+        _CTRL.qr_cancel_event = cancel_evt
+
+        def worker() -> None:
+            try:
+                session = steam_auth.begin_qr_auth()
+                client_id = session["client_id"]
+                request_id = session["request_id"]
+                interval = max(2.0, float(session.get("interval", 5.0) or 5.0))
+                if cancel_evt.is_set():
+                    return
+                _CTRL.push_event("qr_ready", {
+                    "data_uri": _qr_matrix_to_data_uri(session["challenge_url"]),
+                })
+                while not cancel_evt.is_set():
+                    if cancel_evt.wait(interval):
+                        return
+                    res = steam_auth.poll_qr_auth(client_id, request_id)
+                    if cancel_evt.is_set():
+                        return
+                    if res["status"] == "ok":
+                        acc = res["account"]
+                        steam_auth.save_session_account(acc)
+                        _CTRL.cfg["active_account_id"] = acc.get("account_id", "")
+                        _CTRL.write_cfg()
+                        accounts, active_id = _CTRL.get_merged_accounts()
+                        _CTRL.push_event("qr_success", {
+                            "display_name": acc.get("persona_name") or acc.get("account_name") or acc.get("account_id"),
+                            "accounts": accounts,
+                            "active_account_id": active_id,
+                            "subscribed_wids": _CTRL.get_subscribed_wids(active_id),
+                        })
+                        return
+                    if res["status"] == "refresh_qr":
+                        client_id = res["client_id"]
+                        _CTRL.push_event("qr_refresh", {
+                            "data_uri": _qr_matrix_to_data_uri(res["challenge_url"]),
+                        })
+            except Exception as exc:
+                if not cancel_evt.is_set():
+                    _CTRL.push_event("qr_error", {"error": str(exc)})
+
+        threading.Thread(target=worker, daemon=True).start()
+        return {"ok": True}
+
+    def cancel_qr_login(self) -> dict:
+        _CTRL.qr_cancel_event.set()
+        return {"ok": True}
+
+    def check_subscriptions(self, account_id: str) -> dict:
+        if not str(_CTRL.cfg.get("library_root") or "").strip():
+            return {"ok": False, "error_key": "need_lib"}
+        tmp = Path(tempfile.gettempdir()) / "l4d2_ondemand_subs.json"
+        _CTRL.pending_json_path = tmp
+        args = ["--list-subscriptions-json", str(tmp)]
+        if account_id:
+            args.extend(["--account-id", str(account_id)])
+        return _CTRL.run_sync_task(args, kind="check_subs")
+
+    def download_selected(self, wids: list[str]) -> dict:
+        if not str(_CTRL.cfg.get("library_root") or "").strip():
+            return {"ok": False, "error_key": "need_lib"}
+        clean = [str(w).strip() for w in (wids or []) if str(w).strip().isdigit()]
+        if not clean:
+            return {"ok": False, "error_key": "no_selection"}
+        return _CTRL.run_sync_task(["--download-ids", ",".join(clean)], kind="download")
+
+    def rebuild_index(self) -> dict:
+        if not str(_CTRL.cfg.get("left4dead2_dir") or "").strip() or not str(_CTRL.cfg.get("library_root") or "").strip():
+            return {"ok": False, "error_key": "need_paths"}
+        return _CTRL.run_sync_task(["--no-download"], kind="index")
+
+    def enable_cold_mode(self) -> dict:
+        if not str(_CTRL.cfg.get("left4dead2_dir") or "").strip() or not str(_CTRL.cfg.get("library_root") or "").strip():
+            return {"ok": False, "error_key": "need_paths"}
+        return _CTRL.run_sync_task(["--enable-cold-mode", "--no-download"], kind="enable")
+
+    def disable_cold_mode(self) -> dict:
+        if not str(_CTRL.cfg.get("left4dead2_dir") or "").strip() or not str(_CTRL.cfg.get("library_root") or "").strip():
+            return {"ok": False, "error_key": "need_paths"}
+        return _CTRL.run_sync_task(["--disable-cold-mode"], kind="disable")
+
+    def stop_task(self) -> dict:
+        _CTRL.stop_task()
+        return {"ok": True}
+
+    def relaunch_as_admin(self) -> dict:
+        pyw = Path(sys.executable).with_name("pythonw.exe")
+        exe = str(pyw) if pyw.is_file() else sys.executable
+        ret = ctypes.windll.shell32.ShellExecuteW(
+            None, "runas", exe, f'"{Path(__file__).resolve()}"', str(TOOLS_DIR), 1
+        )
+        if ret > 32:
+            self.win_close()
+            return {"ok": True}
+        return {"ok": False}
+
+    def search_workshop(self, query: str) -> dict:
+        return self.browse_workshop({"query": str(query or "").strip(), "sort": "textsearch", "page": 1, "req_id": 0})
+
+    def browse_workshop(self, params: dict) -> dict:
+        p = params if isinstance(params, dict) else {}
+        req_id = int(p.get("req_id", 0) or 0)
+        query = str(p.get("query", "") or "").strip()
+        sort = str(p.get("sort", "trend") or "trend")
+        days = int(p.get("days", 7) if p.get("days") is not None else 7)
+        tags = list(p.get("tags") or [])
+        page = int(p.get("page", 1) or 1)
+        id_mode = bool(p.get("id_mode", False))
+
+        def worker() -> None:
+            try:
+                res = steam_auth.browse_workshop(
+                    query=query, sort=sort, days=days, tags=tags, page=page, id_mode=id_mode
+                )
+                res["req_id"] = req_id
+                _CTRL.push_event("ws_browse_done", res)
+            except Exception as exc:
+                _CTRL.push_event("ws_browse_error", {"req_id": req_id, "error": str(exc)})
+
+        threading.Thread(target=worker, daemon=True).start()
+        return {"ok": True}
+
+    def get_workshop_detail(self, wid: str, req_id: int = 0) -> dict:
+        clean_id = str(wid or "").strip()
+        rid = int(req_id or 0)
+
+        def worker() -> None:
+            try:
+                detail = steam_auth.get_workshop_detail(clean_id)
+                detail["req_id"] = rid
+                _CTRL.push_event("ws_detail_done", detail)
+            except Exception as exc:
+                _CTRL.push_event("ws_detail_error", {"req_id": rid, "wid": clean_id, "error": str(exc)})
+
+        threading.Thread(target=worker, daemon=True).start()
+        return {"ok": True}
+
+    def open_external_url(self, url: str) -> dict:
+        u = str(url or "").strip()
+        if u.startswith(("https://", "http://")):
+            webbrowser.open(u)
+            return {"ok": True}
+        return {"ok": False}
+
+    def open_steam_client_item(self, wid: str) -> dict:
+        clean_id = str(wid or "").strip()
+        if clean_id.isdigit():
+            try:
+                os.startfile(f"steam://url/CommunityFilePage/{clean_id}")
+                return {"ok": True}
+            except Exception:
+                webbrowser.open(f"https://steamcommunity.com/sharedfiles/filedetails/?id={clean_id}")
+                return {"ok": True}
+        return {"ok": False}
+
+    def subscribe_workshop(self, account_id: str, wids: list[str], unsubscribe: bool = False) -> dict:
+        aid = str(account_id or _CTRL.cfg.get("active_account_id") or "").strip()
+        clean_ids = [str(w).strip() for w in (wids or []) if str(w).strip().isdigit()]
+        if not clean_ids:
+            return {"ok": False, "error": "No valid Workshop IDs"}
+        is_unsub = bool(unsubscribe)
+
+        def worker() -> None:
+            res = steam_auth.subscribe_workshop_items(aid, clean_ids, unsubscribe=is_unsub)
+            succeeded = [str(x) for x in (res.get("succeeded") or [])]
+            if succeeded:
+                added_set = _CTRL.runtime_sub_added.setdefault(aid, set())
+                rem_set = _CTRL.runtime_sub_removed.setdefault(aid, set())
+                for wid in succeeded:
+                    if is_unsub:
+                        added_set.discard(wid)
+                        rem_set.add(wid)
+                    else:
+                        rem_set.discard(wid)
+                        added_set.add(wid)
+                action_cn = "取消订阅" if is_unsub else "订阅"
+                _CTRL.push_log(f"[完成] Steam 创意工坊{action_cn}成功：{', '.join(succeeded)}")
+            res["account_id"] = aid
+            res["subscribed_wids"] = _CTRL.get_subscribed_wids(aid)
+            _CTRL.push_event("ws_subscribe_done", res)
+
+        threading.Thread(target=worker, daemon=True).start()
+        return {"ok": True}
+
+    def add_manual_items(self, items: list[dict]) -> dict:
+        wids = [str(it.get("wid", "")).strip() for it in (items or []) if str(it.get("wid", "")).strip().isdigit()]
+        titles = {str(it.get("wid", "")).strip(): str(it.get("title", "")) for it in (items or [])}
+        added = steam_auth.add_manual_workshop_ids(wids, titles=titles)
+        return {"ok": True, "added": added}
+
+    def delete_manual_items(self, wids: list[str]) -> dict:
+        removed = steam_auth.remove_manual_workshop_ids([str(w) for w in (wids or [])])
+        return {"ok": True, "removed": removed}
+
+    def get_sync_report(self) -> dict:
+        lib_str = str(_CTRL.cfg.get("library_root") or "").strip()
+        if not lib_str:
+            return {"ok": False, "exists": False}
+        report = Path(lib_str) / "_sync_report.txt"
+        if not report.is_file():
+            return {"ok": True, "exists": False, "path": str(report)}
+        text = report.read_text(encoding="utf-8", errors="replace")
+        return {"ok": True, "exists": True, "content": text, "path": str(report)}
+
+    def open_sync_report_external(self) -> dict:
+        lib_str = str(_CTRL.cfg.get("library_root") or "").strip()
+        if not lib_str:
+            return {"ok": False}
+        report = Path(lib_str) / "_sync_report.txt"
+        if report.is_file():
+            os.startfile(str(report))
+            return {"ok": True}
+        return {"ok": False}
+
+    def win_minimize(self) -> dict:
+        if _CTRL.window:
+            _CTRL.window.minimize()
+        return {"ok": True}
+
+    def win_toggle_maximize(self) -> dict:
+        win = _CTRL.window
+        if win:
+            if _CTRL.is_maximized:
+                win.restore()
+                _CTRL.is_maximized = False
+            else:
+                win.maximize()
+                _CTRL.is_maximized = True
+        return {"maximized": _CTRL.is_maximized}
+
+    def win_close(self) -> dict:
+        _CTRL.qr_cancel_event.set()
+        _CTRL.stop_task()
+        win = _CTRL.window
+        _CTRL.window = None
+        if win:
+            win.destroy()
+        return {"ok": True}
+
+
+def main() -> None:
+    _enable_hidpi()
+    bg = "#111113" if _CTRL.ui_cfg.get("theme") == "dark" else "#F6F5F1"
+    title = (
+        "L4D2 三方图按需加载 / 创意工坊订阅管理"
+        if _CTRL.ui_cfg.get("lang") == "zh"
+        else "L4D2 On-Demand Map Library & Workshop Manager"
+    )
+    index_url = (UI_DIR / "index.html").resolve().as_uri()
+    api = OnDemandApi()
+
+    window = webview.create_window(
+        title=title,
+        url=index_url,
+        js_api=api,
+        width=1240,
+        height=850,
+        min_size=(980, 700),
+        resizable=True,
+        frameless=True,
+        easy_drag=False,
+        shadow=True,
+        text_select=True,
+        background_color=bg,
+    )
+    _CTRL.window = window
+
+    def _on_closing() -> None:
+        _CTRL.window = None
+        _CTRL.qr_cancel_event.set()
+        _CTRL.stop_task()
+
+    window.events.closing += _on_closing
+    webview.start(gui="edgechromium", debug=False)
+
+
+if __name__ == "__main__":
+    main()

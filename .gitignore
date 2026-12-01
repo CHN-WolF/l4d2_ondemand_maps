@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+*$py.class
+ondemand_tools/.steam_sessions.json
+ondemand_tools/ui_config.json
+
+python_installer/*.exe
+

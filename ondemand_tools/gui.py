@@ -36,6 +36,168 @@ import steam_auth  # noqa: E402
 import sync_workshop_maps as sync_mod  # noqa: E402
 
 
+class _POINT(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+
+
+class _RECT(ctypes.Structure):
+    _fields_ = [
+        ("left", ctypes.c_long),
+        ("top", ctypes.c_long),
+        ("right", ctypes.c_long),
+        ("bottom", ctypes.c_long),
+    ]
+
+
+_DRAG_SEQ = 0
+_DRAG_LOCK = threading.Lock()
+
+
+def _get_window_hwnd(win: webview.Window | None) -> int:
+    """Safely obtain 64-bit Win32 HWND from a PyWebView Window."""
+    if win is None:
+        return 0
+    native = getattr(win, "native", None)
+    if native is not None:
+        handle = getattr(native, "Handle", None)
+        if handle is not None:
+            try:
+                return int(handle.ToInt64())
+            except Exception:
+                try:
+                    return int(handle.ToInt32())
+                except Exception:
+                    pass
+    return 0
+
+
+def _move_hwnd_phys(hwnd: int, x: int, y: int) -> bool:
+    user32 = ctypes.windll.user32
+    user32.SetWindowPos.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_uint,
+    ]
+    user32.SetWindowPos.restype = ctypes.c_bool
+    # SWP_NOSIZE (0x0001) | SWP_NOZORDER (0x0004) | SWP_NOACTIVATE (0x0010)
+    return bool(user32.SetWindowPos(ctypes.c_void_p(hwnd), None, int(x), int(y), 0, 0, 0x0015))
+
+
+def _start_native_drag(win: webview.Window | None) -> bool:
+    """
+    250Hz Win32 physical-pixel window drag loop.
+    Immune to WebView2 cross-process mouse capture, FormBorderStyle.None,
+    first-launch focus quirks, and mixed-DPI scaling drift.
+    """
+    global _DRAG_SEQ
+    hwnd = _get_window_hwnd(win)
+    if not hwnd or win is None:
+        return False
+
+    user32 = ctypes.windll.user32
+    user32.GetCursorPos.argtypes = [ctypes.POINTER(_POINT)]
+    user32.GetCursorPos.restype = ctypes.c_bool
+    user32.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(_RECT)]
+    user32.GetWindowRect.restype = ctypes.c_bool
+    user32.IsZoomed.argtypes = [ctypes.c_void_p]
+    user32.IsZoomed.restype = ctypes.c_bool
+    user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+    user32.GetAsyncKeyState.restype = ctypes.c_short
+
+    pt0 = _POINT()
+    rc0 = _RECT()
+    if not user32.GetCursorPos(ctypes.byref(pt0)) or not user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(rc0)):
+        return False
+
+    with _DRAG_LOCK:
+        _DRAG_SEQ += 1
+        my_seq = _DRAG_SEQ
+
+    # Detect physical primary button (also works if left/right mouse buttons are swapped)
+    swapped = bool(user32.GetSystemMetrics(23))  # SM_SWAPBUTTON
+    vk_primary = 0x02 if swapped else 0x01
+
+    def drag_worker() -> None:
+        start_x, start_y = pt0.x, pt0.y
+        base_x, base_y = rc0.left, rc0.top
+        win_w = max(1, rc0.right - rc0.left)
+        was_max = bool(user32.IsZoomed(ctypes.c_void_p(hwnd)) or _CTRL.is_maximized)
+        ratio_x = min(0.85, max(0.15, (start_x - rc0.left) / float(win_w)))
+        moved = False
+        last_x, last_y = base_x, base_y
+        pt = _POINT()
+
+        while True:
+            if _DRAG_SEQ != my_seq or _CTRL.window is None:
+                return
+            if not (user32.GetAsyncKeyState(vk_primary) & 0x8000):
+                return
+            if not user32.GetCursorPos(ctypes.byref(pt)):
+                return
+
+            dx = pt.x - start_x
+            dy = pt.y - start_y
+
+            if not moved:
+                if abs(dx) < 3 and abs(dy) < 3:
+                    time.sleep(0.004)
+                    continue
+                moved = True
+                if was_max:
+                    try:
+                        win.restore()
+                        _CTRL.is_maximized = False
+                        _CTRL.push_event("win_state", {"maximized": False})
+                    except Exception:
+                        pass
+                    time.sleep(0.02)
+                    rc_now = _RECT()
+                    if user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(rc_now)):
+                        restored_w = max(200, rc_now.right - rc_now.left)
+                        base_x = int(pt.x - restored_w * ratio_x)
+                        base_y = max(0, int(pt.y - 22))
+                        start_x, start_y = pt.x, pt.y
+                        dx, dy = 0, 0
+
+            nx = base_x + dx
+            ny = base_y + dy
+            if nx != last_x or ny != last_y:
+                _move_hwnd_phys(hwnd, nx, ny)
+                last_x, last_y = nx, ny
+
+            time.sleep(0.004)
+
+    threading.Thread(target=drag_worker, daemon=True).start()
+    return True
+
+
+def _calc_initial_window_size(default_w: int = 1180, default_h: int = 760) -> tuple[int, int]:
+    """Clamp logical window size so it always fits comfortably within primary monitor work area."""
+    try:
+        user32 = ctypes.windll.user32
+        rc = _RECT()
+        # SPI_GETWORKAREA = 0x0030 (physical pixels when DPI aware)
+        if user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rc), 0):
+            work_w = max(800, rc.right - rc.left)
+            work_h = max(600, rc.bottom - rc.top)
+            dpi = 96
+            try:
+                dpi = user32.GetDpiForSystem()
+            except Exception:
+                pass
+            scale = max(1.0, dpi / 96.0)
+            max_log_w = int((work_w / scale) * 0.90)
+            max_log_h = int((work_h / scale) * 0.90)
+            return min(default_w, max(940, max_log_w)), min(default_h, max(640, max_log_h))
+    except Exception:
+        pass
+    return default_w, default_h
+
+
 def _enable_hidpi() -> None:
     try:
         # Per-Monitor V2 DPI Awareness on Windows 10/11
@@ -737,6 +899,10 @@ class OnDemandApi:
             return {"ok": True}
         return {"ok": False}
 
+    def win_start_drag(self) -> dict:
+        ok = _start_native_drag(_CTRL.window)
+        return {"ok": ok}
+
     def win_minimize(self) -> dict:
         if _CTRL.window:
             _CTRL.window.minimize()
@@ -774,13 +940,14 @@ def main() -> None:
     index_url = (UI_DIR / "index.html").resolve().as_uri()
     api = OnDemandApi()
 
+    init_w, init_h = _calc_initial_window_size(1180, 760)
     window = webview.create_window(
         title=title,
         url=index_url,
         js_api=api,
-        width=1240,
-        height=850,
-        min_size=(980, 700),
+        width=init_w,
+        height=init_h,
+        min_size=(920, 620),
         resizable=True,
         frameless=True,
         easy_drag=False,
@@ -790,11 +957,21 @@ def main() -> None:
     )
     _CTRL.window = window
 
+    def _on_maximized() -> None:
+        _CTRL.is_maximized = True
+        _CTRL.push_event("win_state", {"maximized": True})
+
+    def _on_restored() -> None:
+        _CTRL.is_maximized = False
+        _CTRL.push_event("win_state", {"maximized": False})
+
     def _on_closing() -> None:
         _CTRL.window = None
         _CTRL.qr_cancel_event.set()
         _CTRL.stop_task()
 
+    window.events.maximized += _on_maximized
+    window.events.restored += _on_restored
     window.events.closing += _on_closing
     webview.start(gui="edgechromium", debug=False)
 

@@ -1348,6 +1348,10 @@
 
   window.__onBackendEvent = async function (eventName, payload) {
     switch (eventName) {
+      case "win_state": {
+        updateMaxIcon(Boolean(payload.maximized));
+        break;
+      }
       case "log":
         appendLogs(payload.lines || []);
         break;
@@ -1561,6 +1565,14 @@
     $("tab-manager").addEventListener("click", () => switchView("manager"));
     $("tab-workshop").addEventListener("click", () => switchView("workshop"));
 
+    // Native Win32 Frameless Window Drag (works immediately on first open + Windows Snap)
+    $("app-header").addEventListener("mousedown", (ev) => {
+      if (ev.button !== 0 || ev.detail > 1) return;
+      if (ev.target.closest("button, a, input, select, .nav-tabs, .header-controls")) return;
+      ev.preventDefault();
+      if (api()) api().win_start_drag();
+    });
+
     // Window controls
     $("btn-win-min").addEventListener("click", () => api() && api().win_minimize());
     $("btn-win-max").addEventListener("click", async () => {
@@ -1568,7 +1580,8 @@
       const res = await api().win_toggle_maximize();
       if (res) updateMaxIcon(Boolean(res.maximized));
     });
-    $("drag-brand").addEventListener("dblclick", async () => {
+    $("app-header").addEventListener("dblclick", async (ev) => {
+      if (ev.target.closest("button, a, input, select, .nav-tabs, .header-controls")) return;
       if (!api()) return;
       const res = await api().win_toggle_maximize();
       if (res) updateMaxIcon(Boolean(res.maximized));

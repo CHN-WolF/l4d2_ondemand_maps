@@ -342,15 +342,21 @@ class _BackendController:
 
         merged: list[dict] = []
         seen: set[str] = set()
+        local_by_id = {str(a.get("account_id") or ""): a for a in local_accs if a.get("account_id")}
         for a in saved_accs:
             aid = str(a.get("account_id") or a.get("steamid64") or "")
             if aid and aid not in seen:
                 seen.add(aid)
+                local_ref = local_by_id.get(aid, {})
+                persona = str(a.get("persona_name") or "")
+                acc_name = str(a.get("account_name") or "")
+                if (not persona or persona == acc_name) and local_ref.get("persona_name"):
+                    persona = str(local_ref["persona_name"])
                 merged.append({
                     "account_id": aid,
                     "steamid64": str(a.get("steamid64") or ""),
-                    "account_name": str(a.get("account_name") or ""),
-                    "persona_name": str(a.get("persona_name") or ""),
+                    "account_name": acc_name,
+                    "persona_name": persona or acc_name or aid,
                     "source": "qr",
                 })
         for a in local_accs:

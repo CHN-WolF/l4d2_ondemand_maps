@@ -334,6 +334,7 @@ def begin_qr_auth(device_name: str = "L4D2 On-Demand Map Manager") -> dict:
     res = _post_form_json(API_BEGIN_QR, {
         "device_friendly_name": device_name,
         "platform_type": "2",  # k_EAuthTokenPlatformType_WebBrowser
+        "website_id": "Community",
     })
     resp = res.get("response", {})
     if not resp.get("challenge_url"):
@@ -373,17 +374,25 @@ def poll_qr_auth(client_id: str, request_id: str) -> dict:
                     persona_name = str(players[0]["personaname"])
             except Exception:
                 pass
+        acc_obj = {
+            "account_id": account_id,
+            "steamid64": steamid64,
+            "account_name": account_name,
+            "persona_name": persona_name or account_name or steamid64,
+            "refresh_token": refresh_token,
+            "access_token": access_token,
+            "source": "qr",
+        }
+        try:
+            c_sid, c_sls = _exchange_community_cookie(acc_obj)
+            if c_sid and c_sls:
+                acc_obj["community_sessionid"] = c_sid
+                acc_obj["community_login_secure"] = c_sls
+        except Exception:
+            pass
         return {
             "status": "ok",
-            "account": {
-                "account_id": account_id,
-                "steamid64": steamid64,
-                "account_name": account_name,
-                "persona_name": persona_name or account_name or steamid64,
-                "refresh_token": refresh_token,
-                "access_token": access_token,
-                "source": "qr",
-            },
+            "account": acc_obj,
         }
     if resp.get("new_challenge_url"):
         return {
@@ -470,6 +479,7 @@ def _exchange_community_cookie(session: dict) -> tuple[str, str]:
                     "User-Agent": _CHROME_UA,
                     "Origin": "https://steamcommunity.com",
                     "Referer": "https://steamcommunity.com/",
+                    "Cookie": f"sessionid={sid}",
                     "Content-Type": "application/x-www-form-urlencoded",
                 },
                 method="POST",
@@ -489,15 +499,20 @@ def _exchange_community_cookie(session: dict) -> tuple[str, str]:
                         "User-Agent": _CHROME_UA,
                         "Origin": "https://steamcommunity.com",
                         "Referer": "https://steamcommunity.com/",
+                        "Cookie": f"sessionid={sid}",
                         "Content-Type": "application/x-www-form-urlencoded",
                     },
                     method="POST",
                 )
-                with opener.open(set_req, timeout=20) as _r:
-                    _r.read()
+                with opener.open(set_req, timeout=20) as set_resp:
+                    set_resp.read()
+                    for sc_hdr in set_resp.headers.get_all("Set-Cookie") or []:
+                        m_sls = re.search(r"steamLoginSecure=([^;]+)", sc_hdr)
+                        if m_sls and m_sls.group(1).strip().strip('"'):
+                            return sid, m_sls.group(1).strip().strip('"')
                 for c in jar:
                     if c.name == "steamLoginSecure" and c.value:
-                        return sid, c.value
+                        return sid, str(c.value).strip().strip('"')
         except Exception:
             pass
 

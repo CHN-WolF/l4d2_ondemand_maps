@@ -162,10 +162,14 @@
       ws_sub_ok: "已成功订阅 {n} 个创意工坊物品！",
       ws_unsub_ok: "已取消订阅 {n} 个创意工坊物品。",
       ws_sub_err: "订阅操作失败：{err}",
-      sub_auth_title: "需要 Steam 账号授权",
-      sub_auth_desc: "当前未在工具内扫码登录 Steam 账号，无法直接向 Steam 云端提交订阅请求。\n\n您可以立即使用手机 Steam App 扫码登录（登录成功后将自动完成订阅），或直接在本机 Steam 客户端中打开该创意工坊页面。",
+      sub_auth_title: "需要 Steam 云端订阅授权",
+      sub_auth_desc: "主页当前显示的账号仅从本机 Steam 客户端文件夹只读扫描（用于检测本地已有订阅），工具无法直接读取本机 Steam 的受保护登录凭据。\n\n使用手机 Steam App 扫码授权一次后，工具会自动保存登录状态，之后即可在创意工坊直接一键订阅 / 取消订阅。",
       sub_auth_client: "在 Steam 客户端打开",
       sub_auth_qr: "立即扫码登录并订阅",
+      acc_tag_qr: "已登录",
+      acc_tag_local: "本机只读",
+      ws_auth_ok: "✓ {name} · 可订阅",
+      ws_auth_need: "扫码授权订阅",
     },
     en: {
       title: "L4D2 On-Demand Map Library & Workshop Manager",
@@ -321,10 +325,14 @@
       ws_sub_ok: "Subscribed to {n} Workshop item(s)!",
       ws_unsub_ok: "Unsubscribed from {n} Workshop item(s).",
       ws_sub_err: "Subscription failed: {err}",
-      sub_auth_title: "Steam Sign-In Required",
-      sub_auth_desc: "You are not signed in via Steam QR in this tool yet, so direct cloud subscription is unavailable.\n\nYou can scan the QR code with Steam Mobile App now (subscription will continue automatically), or open the Workshop item directly in your local Steam client.",
+      sub_auth_title: "Steam Cloud Subscription Auth Required",
+      sub_auth_desc: "The account shown on the main tab is read-only from your local Steam folder (used to detect local subscriptions). For security, this tool cannot extract credentials from the local Steam client.\n\nSign in once with Steam Mobile App QR code and your session will be remembered for one-click Workshop subscribing.",
       sub_auth_client: "Open in Steam Client",
       sub_auth_qr: "QR Login & Subscribe",
+      acc_tag_qr: "Signed In",
+      acc_tag_local: "Local Only",
+      ws_auth_ok: "✓ {name} · Ready",
+      ws_auth_need: "QR Auth to Subscribe",
     },
   };
 
@@ -667,20 +675,40 @@
       opt.value = "";
       opt.textContent = tr("no_acc");
       sel.appendChild(opt);
+      updateWorkshopAuthPill();
       return;
     }
     for (const acc of state.accounts) {
       const opt = document.createElement("option");
       const aid = String(acc.account_id || acc.steamid64 || "");
       const name = acc.persona_name || acc.account_name || aid;
-      const prefix = acc.source === "qr" ? "[QR] " : "";
+      const isQr = acc.source === "qr";
       opt.value = aid;
-      opt.textContent = `${prefix}${name} (${aid})`;
+      opt.textContent = isQr
+        ? `✓ ${name} (${aid}) · ${tr("acc_tag_qr")}`
+        : `${name} (${aid}) · ${tr("acc_tag_local")}`;
       if (aid === state.activeAccountId) opt.selected = true;
       sel.appendChild(opt);
     }
     if (!state.activeAccountId && state.accounts.length > 0) {
       state.activeAccountId = String(state.accounts[0].account_id || "");
+    }
+    updateWorkshopAuthPill();
+  }
+
+  function updateWorkshopAuthPill() {
+    const pill = $("ws-auth-pill");
+    if (!pill) return;
+    const active = (state.accounts || []).find(
+      (a) => String(a.account_id || a.steamid64 || "") === String(state.activeAccountId)
+    );
+    if (active && active.source === "qr") {
+      const name = active.persona_name || active.account_name || active.account_id;
+      pill.className = "btn btn-sm btn-success-soft";
+      pill.textContent = tr("ws_auth_ok", { name });
+    } else {
+      pill.className = "btn btn-sm btn-accent-soft";
+      pill.textContent = tr("ws_auth_need");
     }
   }
 
@@ -1639,6 +1667,7 @@
     // Steam Account controls
     $("sel-account").addEventListener("change", async () => {
       state.activeAccountId = $("sel-account").value;
+      updateWorkshopAuthPill();
       if (api()) {
         const res = await api().select_account(state.activeAccountId);
         if (res && Array.isArray(res.subscribed_wids)) {
@@ -1660,6 +1689,7 @@
     };
 
     $("btn-qr-login").addEventListener("click", openQrModalFlow);
+    $("ws-auth-pill").addEventListener("click", openQrModalFlow);
 
     $("btn-logout").addEventListener("click", async () => {
       if (!api()) return;

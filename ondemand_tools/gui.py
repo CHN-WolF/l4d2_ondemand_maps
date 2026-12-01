@@ -175,8 +175,8 @@ def _start_native_drag(win: webview.Window | None) -> bool:
     return True
 
 
-def _calc_initial_window_size(default_w: int = 1180, default_h: int = 760) -> tuple[int, int]:
-    """Clamp logical window size so it always fits comfortably within primary monitor work area."""
+def _calc_initial_window_bounds(default_w: int = 1280, default_h: int = 920) -> tuple[int, int, int | None, int | None]:
+    """Compute comfortable logical window size and centered position within primary work area."""
     try:
         user32 = ctypes.windll.user32
         rc = _RECT()
@@ -190,12 +190,16 @@ def _calc_initial_window_size(default_w: int = 1180, default_h: int = 760) -> tu
             except Exception:
                 pass
             scale = max(1.0, dpi / 96.0)
-            max_log_w = int((work_w / scale) * 0.90)
-            max_log_h = int((work_h / scale) * 0.90)
-            return min(default_w, max(940, max_log_w)), min(default_h, max(640, max_log_h))
+            log_work_w = work_w / scale
+            log_work_h = work_h / scale
+            w = min(default_w, max(960, int(log_work_w * 0.94)))
+            h = min(default_h, max(660, int(log_work_h * 0.93)))
+            x = int(rc.left / scale + max(0, (log_work_w - w) / 2))
+            y = int(rc.top / scale + max(0, (log_work_h - h) / 2))
+            return w, h, x, y
     except Exception:
         pass
-    return default_w, default_h
+    return default_w, default_h, None, None
 
 
 def _enable_hidpi() -> None:
@@ -946,14 +950,16 @@ def main() -> None:
     index_url = (UI_DIR / "index.html").resolve().as_uri()
     api = OnDemandApi()
 
-    init_w, init_h = _calc_initial_window_size(1180, 760)
+    init_w, init_h, init_x, init_y = _calc_initial_window_bounds(1280, 920)
     window = webview.create_window(
         title=title,
         url=index_url,
         js_api=api,
         width=init_w,
         height=init_h,
-        min_size=(920, 620),
+        x=init_x,
+        y=init_y,
+        min_size=(960, 660),
         resizable=True,
         frameless=True,
         easy_drag=False,

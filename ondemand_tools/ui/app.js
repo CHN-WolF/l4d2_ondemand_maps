@@ -63,7 +63,8 @@
       flt_empty_title: "没有符合筛选条件的地图",
       flt_empty_desc: "尝试清空关键词或重置状态、来源筛选条件",
       no_unsub_sel: "请先在列表中勾选至少一个要取消订阅的地图。",
-      confirm_unsub_sel: "确定要从 Steam 账号取消订阅已勾选的 {n} 个创意工坊地图吗？\n\n取消后 Steam 客户端会自动同步退订状态。",
+      confirm_unsub_sel: "确定要从 Steam 账号取消订阅已勾选的 {n} 个创意工坊地图吗？\n\n取消订阅后将自动删除本地已下载的对应地图文件（手动添加列表中的地图将保留）。",
+      ws_unsub_clean_ok: "已取消订阅 {n} 项并清理本地文件（释放 {size}）。",
       sub_auth_qr_unsub: "立即扫码登录并取消订阅",
       col_idx: "#",
       col_chk: "选",
@@ -244,7 +245,8 @@
       flt_empty_title: "No Matching Maps",
       flt_empty_desc: "Try clearing the filter keyword or resetting status/source filters.",
       no_unsub_sel: "Please check at least one map in the list to unsubscribe.",
-      confirm_unsub_sel: "Unsubscribe {n} checked Workshop item(s) from your Steam account?\n\nYour Steam client will automatically sync the change.",
+      confirm_unsub_sel: "Unsubscribe {n} checked Workshop item(s) from your Steam account?\n\nDownloaded local files for these items will be automatically deleted (manually added items are kept).",
+      ws_unsub_clean_ok: "Unsubscribed {n} item(s) and freed {size} locally.",
       sub_auth_qr_unsub: "QR Login & Unsubscribe",
       col_idx: "#",
       col_chk: "Sel",
@@ -1633,9 +1635,13 @@
             else state.subscribedWids.add(String(w));
           });
           if (payload.unsubscribe) {
-            state.items = state.items.filter(
-              (it) => !(okSet.has(String(it.wid)) && it.local_source === "仅账号订阅")
-            );
+            const delSet = new Set((payload.deleted_wids || []).map(String));
+            state.items = state.items.filter((it) => {
+              const wid = String(it.wid);
+              if (delSet.has(wid)) return false;
+              if (okSet.has(wid) && it.local_source === "仅账号订阅") return false;
+              return true;
+            });
             state.items.forEach((it) => {
               if (okSet.has(String(it.wid))) {
                 it.subscribed = false;
@@ -1644,7 +1650,11 @@
             okList.forEach((w) => state.checkedWids.delete(String(w)));
             renderTable();
           }
-          showToast(tr(payload.unsubscribe ? "ws_unsub_ok" : "ws_sub_ok", { n: okList.length }), "ok");
+          if (payload.unsubscribe && Number(payload.deleted_files || 0) > 0) {
+            showToast(tr("ws_unsub_clean_ok", { n: okList.length, size: formatSize(payload.freed_bytes || 0) }), "ok");
+          } else {
+            showToast(tr(payload.unsubscribe ? "ws_unsub_ok" : "ws_sub_ok", { n: okList.length }), "ok");
+          }
         } else {
           const err = payload.error || ((payload.failed && payload.failed[0] && payload.failed[0].error) || "Unknown error");
           showToast(tr("ws_sub_err", { err }), "err");

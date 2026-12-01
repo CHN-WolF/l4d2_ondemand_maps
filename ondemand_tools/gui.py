@@ -396,6 +396,137 @@ class _BackendController:
         wids.difference_update(self.runtime_sub_removed.get(aid, set()))
         return sorted(wids)
 
+    def cleanup_unsubscribed_files(self, wids: list[str]) -> dict:
+        """
+        Delete locally downloaded VPK/preview files and library symlinks for unsubscribed items,
+        strictly skipping any item present in manual workshop_sources.txt (including collections).
+        """
+        raw_manual = steam_auth.get_manual_workshop_ids()
+        manual_set = set(raw_manual)
+        if raw_manual:
+            try:
+                expanded, _ = sync_mod.expand_collections(raw_manual)
+                manual_set.update(str(x) for x in expanded)
+            except Exception:
+                pass
+
+        client_l4d2 = sync_mod.resolve_client_l4d2_dir(self.cfg)
+        client_ws_dir = (client_l4d2 / "addons" / "workshop") if str(client_l4d2) else Path("")
+        lib_str = str(self.cfg.get("library_root") or "").strip()
+        lib_root = Path(lib_str) if lib_str else Path("")
+        ws_cache_dir = (lib_root / "_workshop_cache") if lib_str else Path("")
+        meta_cache_path = (lib_root / "_meta_cache.json") if lib_str else Path("")
+
+        deleted_wids: list[str] = []
+        kept_manual_wids: list[str] = []
+        total_files = 0
+        total_bytes = 0
+        meta_dirty = False
+        meta_cache: dict = {}
+        if lib_str and meta_cache_path.is_file():
+            try:
+                meta_cache = json.loads(meta_cache_path.read_text(encoding="utf-8"))
+                if not isinstance(meta_cache, dict):
+                    meta_cache = {}
+            except Exception:
+                meta_cache = {}
+
+        def unlink_file(p: Path) -> tuple[bool, int]:
+            try:
+                if not p.exists() and not p.is_symlink():
+                    return False, 0
+                sz = 0
+                if not p.is_symlink():
+                    try:
+                        sz = p.stat().st_size
+                    except OSError:
+                        sz = 0
+                p.unlink()
+                return True, sz
+            except OSError as exc:
+                self.push_log(f"[警告] 删除文件失败 ({p}): {exc}")
+                return False, 0
+
+        for wid in wids:
+            w = str(wid).strip()
+            if not w.isdigit():
+                continue
+            if w in manual_set:
+                kept_manual_wids.append(w)
+                self.push_log(f"[保留] 工坊 {w} 属于手动添加列表，已保留本地文件不删除。")
+                continue
+
+            wid_files = 0
+            wid_bytes = 0
+
+            # 1. Client addons/workshop/<wid>.vpk & preview image
+            if str(client_l4d2) and client_ws_dir.is_dir():
+                for ext in (".vpk", ".jpg", ".png"):
+                    ok, sz = unlink_file(client_ws_dir / f"{w}{ext}")
+                    if ok:
+                        wid_files += 1
+                        wid_bytes += sz
+
+            # 2. Offline cache _workshop_cache/<wid>.vpk & preview image
+            if lib_str and ws_cache_dir.is_dir():
+                for ext in (".vpk", ".jpg", ".png"):
+                    ok, sz = unlink_file(ws_cache_dir / f"{w}{ext}")
+                    if ok:
+                        wid_files += 1
+                        wid_bytes += sz
+
+            # 3. Symlinks / hardlinks inside library_root/<campaign_key>/
+            if lib_str and lib_root.is_dir():
+                target_names = {f"{w}.vpk", f"ws_{w}.vpk"}
+                for camp_dir in list(lib_root.iterdir()):
+                    if not camp_dir.is_dir() or camp_dir.name.startswith(("_", ".")):
+                        continue
+                    removed_in_camp = False
+                    for entry in list(camp_dir.iterdir()):
+                        match = entry.name.lower() in target_names
+                        if not match and entry.is_symlink():
+                            try:
+                                link_dst = os.readlink(entry)
+                                if Path(link_dst).name.lower() == f"{w}.vpk":
+                                    match = True
+                            except OSError:
+                                pass
+                        if match:
+                            ok, _ = unlink_file(entry)
+                            if ok:
+                                wid_files += 1
+                                removed_in_camp = True
+                    if removed_in_camp:
+                        try:
+                            if not any(camp_dir.iterdir()):
+                                camp_dir.rmdir()
+                        except OSError:
+                            pass
+
+            if w in meta_cache:
+                meta_cache.pop(w, None)
+                meta_dirty = True
+
+            deleted_wids.append(w)
+            total_files += wid_files
+            total_bytes += wid_bytes
+            if wid_files > 0:
+                mb = wid_bytes / 1048576.0
+                self.push_log(f"[完成] 已自动删除取消订阅的本地地图 {w}（清理 {wid_files} 个文件/链接，释放 {mb:.1f} MB）")
+
+        if meta_dirty and lib_str:
+            try:
+                meta_cache_path.write_text(json.dumps(meta_cache, ensure_ascii=False, indent=2), encoding="utf-8")
+            except Exception:
+                pass
+
+        return {
+            "deleted_wids": deleted_wids,
+            "kept_manual_wids": kept_manual_wids,
+            "deleted_files": total_files,
+            "freed_bytes": total_bytes,
+        }
+
     def auto_install_addons(self, srv_l4d2_dir: Path) -> int:
         src_addons = PROJECT_ROOT / "addons"
         if not src_addons.is_dir() or not srv_l4d2_dir.is_dir():
@@ -872,6 +1003,9 @@ class OnDemandApi:
                         added_set.add(wid)
                 action_cn = "取消订阅" if is_unsub else "订阅"
                 _CTRL.push_log(f"[完成] Steam 创意工坊{action_cn}成功：{', '.join(succeeded)}")
+                if is_unsub:
+                    cleanup = _CTRL.cleanup_unsubscribed_files(succeeded)
+                    res.update(cleanup)
             res["account_id"] = aid
             res["subscribed_wids"] = _CTRL.get_subscribed_wids(aid)
             _CTRL.push_event("ws_subscribe_done", res)

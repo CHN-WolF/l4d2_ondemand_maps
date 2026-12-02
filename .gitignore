@@ -3,6 +3,10 @@ __pycache__/
 *$py.class
 ondemand_tools/.steam_sessions.json
 ondemand_tools/ui_config.json
+ondemand_tools/client_config.json
+ondemand_tools/client_presets.json
+ondemand_tools/client_vpk_cache.json
+ondemand_tools/client_meta_cache.json
 
 python_installer/*.exe
 

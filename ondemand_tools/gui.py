@@ -32,8 +32,23 @@ SYNC_SCRIPT = TOOLS_DIR / "sync_workshop_maps.py"
 
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
+import client_addon_manager as client_mgr  # noqa: E402
 import steam_auth  # noqa: E402
 import sync_workshop_maps as sync_mod  # noqa: E402
+
+
+def _parse_launch_mode() -> str | None:
+    argv = sys.argv[1:]
+    for i, tok in enumerate(argv):
+        if tok == "--mode" and i + 1 < len(argv):
+            val = argv[i + 1].strip().lower()
+            return "client" if val == "client" else "server"
+        if tok.startswith("--mode="):
+            val = tok.split("=", 1)[1].strip().lower()
+            return "client" if val == "client" else "server"
+        if tok == "--client":
+            return "client"
+    return None
 
 
 class _POINT(ctypes.Structure):
@@ -286,6 +301,13 @@ class _BackendController:
         self.window: webview.Window | None = None
         self.cfg: dict = _load_json_dict(CONFIG_PATH)
         self.ui_cfg: dict = _load_json_dict(UI_CONFIG_PATH)
+        cli_mode = _parse_launch_mode()
+        saved_mode = str(self.ui_cfg.get("app_mode") or "server").lower()
+        if saved_mode not in ("server", "client"):
+            saved_mode = "server"
+        self.app_mode: str = cli_mode if cli_mode is not None else saved_mode
+        self.ui_cfg["app_mode"] = self.app_mode
+        self.client_cfg: dict = client_mgr.load_client_config()
         if "theme" not in self.ui_cfg:
             self.ui_cfg["theme"] = "light"
         if "lang" not in self.ui_cfg:
@@ -293,23 +315,36 @@ class _BackendController:
         if "log_collapsed" not in self.ui_cfg:
             self.ui_cfg["log_collapsed"] = False
 
+        cfg_dirty = False
+        # Auto-detect client left4dead2 directory if not yet configured
+        if not str(self.cfg.get("client_left4dead2_dir") or "").strip():
+            detected = client_mgr.detect_client_l4d2_dir()
+            if detected:
+                cp = Path(detected)
+                self.cfg["client_left4dead2_dir"] = str(cp)
+                self.cfg["client_root"] = str(cp.parent) if cp.name.lower() == "left4dead2" else str(cp)
+                cfg_dirty = True
+
         # Ensure python_exe is recorded using console python.exe if available
         resolved_py = _resolve_console_python(self.cfg)
         if self.cfg.get("python_exe") != resolved_py:
             self.cfg["python_exe"] = resolved_py
+            cfg_dirty = True
+        if cfg_dirty:
             self.write_cfg()
 
         self.proc: subprocess.Popen | None = None
         self.running: bool = False
         self.is_maximized: bool = False
         self.last_installed_srv: str = ""
+        self.last_a2s_map: str = ""
         self.pending_json_path: Path | None = None
         self.pending_kind: str = ""
         self.qr_cancel_event = threading.Event()
         self.lock = threading.Lock()
         self.runtime_sub_added: dict[str, set[str]] = {}
         self.runtime_sub_removed: dict[str, set[str]] = {}
-        if str(self.cfg.get("left4dead2_dir") or "").strip():
+        if self.app_mode != "client" and str(self.cfg.get("left4dead2_dir") or "").strip():
             self.sync_server_helper(Path(str(self.cfg["left4dead2_dir"])))
 
     def write_cfg(self) -> None:
@@ -522,6 +557,24 @@ class _BackendController:
             except Exception:
                 pass
 
+        # Also prune deleted wids from client_meta_cache.json
+        if deleted_wids and client_mgr.CLIENT_META_CACHE_PATH.is_file():
+            try:
+                cm = json.loads(client_mgr.CLIENT_META_CACHE_PATH.read_text(encoding="utf-8"))
+                if isinstance(cm, dict):
+                    cm_changed = False
+                    for w in deleted_wids:
+                        if w in cm:
+                            cm.pop(w, None)
+                            cm_changed = True
+                    if cm_changed:
+                        client_mgr.CLIENT_META_CACHE_PATH.write_text(
+                            json.dumps(cm, ensure_ascii=False, indent=2),
+                            encoding="utf-8",
+                        )
+            except Exception:
+                pass
+
         return {
             "deleted_wids": deleted_wids,
             "kept_manual_wids": kept_manual_wids,
@@ -597,16 +650,17 @@ class _BackendController:
         steamcmd_str = (steamcmd or "").strip()
         addons_copied = 0
 
-        if srv_str:
-            p = Path(srv_str)
-            if (p / "left4dead2" / "addons").is_dir() or (p / "left4dead2" / "gameinfo.txt").is_file():
-                p = p / "left4dead2"
-            self.cfg["left4dead2_dir"] = str(p)
-            self.cfg["server_root"] = str(p.parent) if p.name.lower() == "left4dead2" else str(p)
-            addons_copied = self.auto_install_addons(p)
-        else:
-            self.cfg.pop("left4dead2_dir", None)
-            self.cfg.pop("server_root", None)
+        if self.app_mode != "client":
+            if srv_str:
+                p = Path(srv_str)
+                if (p / "left4dead2" / "addons").is_dir() or (p / "left4dead2" / "gameinfo.txt").is_file():
+                    p = p / "left4dead2"
+                self.cfg["left4dead2_dir"] = str(p)
+                self.cfg["server_root"] = str(p.parent) if p.name.lower() == "left4dead2" else str(p)
+                addons_copied = self.auto_install_addons(p)
+            else:
+                self.cfg.pop("left4dead2_dir", None)
+                self.cfg.pop("server_root", None)
 
         if client_str:
             cp = Path(client_str)
@@ -618,10 +672,11 @@ class _BackendController:
             self.cfg.pop("client_left4dead2_dir", None)
             self.cfg.pop("client_root", None)
 
-        if lib_str:
-            self.cfg["library_root"] = lib_str
-        else:
-            self.cfg.pop("library_root", None)
+        if self.app_mode != "client":
+            if lib_str:
+                self.cfg["library_root"] = lib_str
+            else:
+                self.cfg.pop("library_root", None)
 
         if steamcmd_str:
             sp = Path(steamcmd_str)
@@ -633,7 +688,7 @@ class _BackendController:
 
         self.cfg["python_exe"] = _resolve_console_python(self.cfg)
         self.write_cfg()
-        if srv_str:
+        if self.app_mode != "client" and srv_str:
             self.sync_server_helper(Path(self.cfg["left4dead2_dir"]))
         accounts, active_id = self.get_merged_accounts()
         return {
@@ -751,8 +806,11 @@ class OnDemandApi:
         accounts, active_id = _CTRL.get_merged_accounts()
         manual_wids = list(steam_auth.get_manual_workshop_ids()) if hasattr(steam_auth, "get_manual_workshop_ids") else []
         return {
+            "app_mode": _CTRL.app_mode,
             "cfg": dict(_CTRL.cfg),
             "ui_cfg": dict(_CTRL.ui_cfg),
+            "client_cfg": dict(_CTRL.client_cfg),
+            "presets": client_mgr.load_presets(),
             "accounts": accounts,
             "active_account_id": active_id,
             "cold_mode": _CTRL.is_cold_mode(),
@@ -763,11 +821,36 @@ class OnDemandApi:
             "subscribed_wids": _CTRL.get_subscribed_wids(active_id),
         }
 
+    def _update_window_title(self) -> None:
+        win = _CTRL.window
+        if win is None or not hasattr(win, "set_title"):
+            return
+        try:
+            is_zh = _CTRL.ui_cfg.get("lang") == "zh"
+            if _CTRL.app_mode == "client":
+                t = "L4D2 创意工坊与地图管理 · 客户端" if is_zh else "L4D2 Workshop & Map Manager · Client"
+            else:
+                t = "L4D2 创意工坊与地图管理 · 服务端" if is_zh else "L4D2 Workshop & Map Manager · Server"
+            win.set_title(t)
+        except Exception:
+            pass
+
+    def set_app_mode(self, mode: str) -> dict:
+        new_mode = "client" if str(mode).lower() == "client" else "server"
+        _CTRL.app_mode = new_mode
+        _CTRL.ui_cfg["app_mode"] = new_mode
+        _CTRL.write_ui_cfg()
+        if new_mode == "server" and str(_CTRL.cfg.get("left4dead2_dir") or "").strip():
+            _CTRL.sync_server_helper(Path(str(_CTRL.cfg["left4dead2_dir"])))
+        self._update_window_title()
+        return {"ok": True, "app_mode": new_mode, "cold_mode": _CTRL.is_cold_mode()}
+
     def save_ui_prefs(self, theme: str, lang: str, log_collapsed: bool) -> dict:
         _CTRL.ui_cfg["theme"] = "dark" if theme == "dark" else "light"
         _CTRL.ui_cfg["lang"] = "en" if lang == "en" else "zh"
         _CTRL.ui_cfg["log_collapsed"] = bool(log_collapsed)
         _CTRL.write_ui_cfg()
+        self._update_window_title()
         return {"ok": True}
 
     def save_paths(self, srv: str, client: str, lib: str, steamcmd: str) -> dict:
@@ -912,23 +995,226 @@ class OnDemandApi:
         _CTRL.qr_cancel_event.set()
         return {"ok": True}
 
-    def check_subscriptions(self, account_id: str) -> dict:
-        if not str(_CTRL.cfg.get("library_root") or "").strip():
-            return {"ok": False, "error_key": "need_lib"}
+    def check_subscriptions(self, account_id: str, include_all_types: bool = False) -> dict:
+        lib_str = str(_CTRL.cfg.get("library_root") or "").strip()
+        client_dir = sync_mod.resolve_client_l4d2_dir(_CTRL.cfg)
+        if not lib_str and not str(client_dir):
+            return {"ok": False, "error_key": "need_client_or_lib"}
         tmp = Path(tempfile.gettempdir()) / "l4d2_ondemand_subs.json"
         _CTRL.pending_json_path = tmp
         args = ["--list-subscriptions-json", str(tmp)]
+        if include_all_types:
+            args.append("--include-all-types")
         if account_id:
             args.extend(["--account-id", str(account_id)])
         return _CTRL.run_sync_task(args, kind="check_subs")
 
-    def download_selected(self, wids: list[str]) -> dict:
-        if not str(_CTRL.cfg.get("library_root") or "").strip():
-            return {"ok": False, "error_key": "need_lib"}
+    def download_selected(self, wids: list[str], account_id: str = "") -> dict:
+        lib_str = str(_CTRL.cfg.get("library_root") or "").strip()
+        client_dir = sync_mod.resolve_client_l4d2_dir(_CTRL.cfg)
+        if not lib_str and not str(client_dir):
+            return {"ok": False, "error_key": "need_client_or_lib"}
         clean = [str(w).strip() for w in (wids or []) if str(w).strip().isdigit()]
         if not clean:
             return {"ok": False, "error_key": "no_selection"}
-        return _CTRL.run_sync_task(["--download-ids", ",".join(clean)], kind="download")
+        aid = str(account_id or _CTRL.cfg.get("active_account_id") or "").strip()
+        args = ["--download-ids", ",".join(clean)]
+        if aid:
+            args.extend(["--account-id", aid])
+        rt_add = sorted(_CTRL.runtime_sub_added.get(aid, set()))
+        rt_rem = sorted(_CTRL.runtime_sub_removed.get(aid, set()))
+        if rt_add:
+            args.extend(["--runtime-sub-added", ",".join(rt_add)])
+        if rt_rem:
+            args.extend(["--runtime-sub-removed", ",".join(rt_rem)])
+        return _CTRL.run_sync_task(args, kind="download")
+
+    # =========================================================================
+    # Client Addons (addonlist.txt, Campaign Grouping, Conflicts, Presets, A2S)
+    # =========================================================================
+
+    def _client_scan_kwargs(self) -> tuple[str, str, str]:
+        cdir = str(sync_mod.resolve_client_l4d2_dir(_CTRL.cfg) or "").strip()
+        lib_str = str(_CTRL.cfg.get("library_root") or "").strip()
+        srv_str = str(_CTRL.cfg.get("left4dead2_dir") or "").strip()
+        return cdir, lib_str, srv_str
+
+    def scan_client_addons(self) -> dict:
+        cdir, lib_str, srv_str = self._client_scan_kwargs()
+        return client_mgr.scan_client_addons(cdir, library_root=lib_str, server_left4dead2_dir=srv_str)
+
+    def set_client_addon_states(self, state_map: dict) -> dict:
+        cdir, lib_str, srv_str = self._client_scan_kwargs()
+        res = client_mgr.commit_client_states(cdir, state_map or {}, library_root=lib_str, server_left4dead2_dir=srv_str)
+        if res.get("ok"):
+            _CTRL.push_log(f"[客户端] 已更新 addonlist.txt：启用 {res.get('applied_enabled', 0)} 项，禁用 {res.get('applied_disabled', 0)} 项。")
+        return res
+
+    def toggle_client_group(self, group_key: str, enabled: bool) -> dict:
+        cdir, lib_str, srv_str = self._client_scan_kwargs()
+        cur = client_mgr.scan_client_addons(cdir, library_root=lib_str, server_left4dead2_dir=srv_str)
+        if not cur.get("ok"):
+            return cur
+        gkey = str(group_key or "")
+        grp = next((g for g in cur["groups"] if g["key"] == gkey), None)
+        if grp is None:
+            return cur
+        updates = {rk: bool(enabled) for rk in grp.get("rel_keys", [])}
+        res = client_mgr.commit_client_states(cdir, updates, library_root=lib_str, server_left4dead2_dir=srv_str)
+        if res.get("ok"):
+            act = "启用" if enabled else "禁用"
+            _CTRL.push_log(f"[客户端] 已整组{act}战役「{grp['title']}」（共 {len(updates)} 个 VPK）。")
+        return res
+
+    def enable_only_client_campaigns(self, rel_keys: list[str], group_keys: list[str], keep_mods: bool = True) -> dict:
+        cdir, lib_str, srv_str = self._client_scan_kwargs()
+        cur = client_mgr.scan_client_addons(cdir, library_root=lib_str, server_left4dead2_dir=srv_str)
+        if not cur.get("ok"):
+            return cur
+        sel_rel = {str(k).replace("/", "\\").lower() for k in (rel_keys or [])}
+        sel_grp = {str(g) for g in (group_keys or []) if g}
+        # Expand any selected VPK that belongs to a campaign group so all companion parts stay together!
+        for it in cur["items"]:
+            if it["rel_key"].lower() in sel_rel and it.get("group_key"):
+                sel_grp.add(it["group_key"])
+        for g in cur["groups"]:
+            if g["key"] in sel_grp:
+                for rk in g.get("rel_keys", []):
+                    sel_rel.add(rk.lower())
+
+        updates: dict[str, bool] = {}
+        for it in cur["items"]:
+            rk_l = it["rel_key"].lower()
+            if rk_l in sel_rel:
+                updates[it["rel_key"]] = True
+            elif it["is_campaign"]:
+                updates[it["rel_key"]] = False
+            else:
+                updates[it["rel_key"]] = bool(keep_mods)
+        res = client_mgr.commit_client_states(cdir, updates, library_root=lib_str, server_left4dead2_dir=srv_str)
+        if res.get("ok"):
+            _CTRL.push_log(f"[客户端] 已仅启用选中战役并写入 addonlist.txt（启用 {res.get('applied_enabled', 0)} / 禁用 {res.get('applied_disabled', 0)}）。")
+        return res
+
+    def disable_all_client_campaigns(self, keep_mods: bool = True) -> dict:
+        cdir, lib_str, srv_str = self._client_scan_kwargs()
+        cur = client_mgr.scan_client_addons(cdir, library_root=lib_str, server_left4dead2_dir=srv_str)
+        if not cur.get("ok"):
+            return cur
+        updates: dict[str, bool] = {}
+        for it in cur["items"]:
+            if it["is_campaign"]:
+                updates[it["rel_key"]] = False
+            elif keep_mods:
+                updates[it["rel_key"]] = True
+        res = client_mgr.commit_client_states(cdir, updates, library_root=lib_str, server_left4dead2_dir=srv_str)
+        if res.get("ok"):
+            _CTRL.push_log(f"[客户端] 已禁用全部三方战役（当前启用 {res.get('applied_enabled', 0)} 项）。")
+        return res
+
+    def set_all_client_addons(self, enabled: bool) -> dict:
+        cdir, lib_str, srv_str = self._client_scan_kwargs()
+        cur = client_mgr.scan_client_addons(cdir, library_root=lib_str, server_left4dead2_dir=srv_str)
+        if not cur.get("ok"):
+            return cur
+        updates = {it["rel_key"]: bool(enabled) for it in cur["items"]}
+        res = client_mgr.commit_client_states(cdir, updates, library_root=lib_str, server_left4dead2_dir=srv_str)
+        if res.get("ok"):
+            act = "全部启用" if enabled else "全部禁用"
+            _CTRL.push_log(f"[客户端] 已{act}所有本地 VPK（共 {len(updates)} 项）。")
+        return res
+
+    def save_client_prefs(self, prefs: dict) -> dict:
+        _CTRL.client_cfg = client_mgr.save_client_config(prefs or {})
+        return {"ok": True, "client_cfg": dict(_CTRL.client_cfg)}
+
+    def get_client_presets(self) -> dict:
+        return {"ok": True, "presets": client_mgr.load_presets()}
+
+    def save_client_preset(self, name: str, preset_id: str = "") -> dict:
+        cdir, lib_str, srv_str = self._client_scan_kwargs()
+        cur = client_mgr.scan_client_addons(cdir, library_root=lib_str, server_left4dead2_dir=srv_str)
+        if not cur.get("ok"):
+            return cur
+        enabled_keys = [it["rel_key"] for it in cur["items"] if it["enabled"]]
+        res = client_mgr.save_preset(name, enabled_keys, preset_id=preset_id)
+        if res.get("ok"):
+            _CTRL.push_log(f"[客户端] 已保存启用预设「{name}」（记录 {len(enabled_keys)} 个已启用 VPK）。")
+        return res
+
+    def delete_client_preset(self, preset_id: str) -> dict:
+        return client_mgr.delete_preset(preset_id)
+
+    def apply_client_preset(self, preset_id: str) -> dict:
+        cdir, lib_str, srv_str = self._client_scan_kwargs()
+        res = client_mgr.apply_preset(cdir, preset_id, library_root=lib_str, server_left4dead2_dir=srv_str)
+        if res.get("ok"):
+            _CTRL.push_log(
+                f"[客户端] 已应用预设「{res.get('preset_name', '')}」：启用 {res.get('applied_enabled', 0)} 项，"
+                f"禁用 {res.get('applied_disabled', 0)} 项。"
+            )
+        return res
+
+    def sync_client_a2s(
+        self,
+        server_addr: str,
+        keep_mods: bool = True,
+        connect_after: bool = False,
+        silent: bool = False,
+    ) -> dict:
+        addr = str(server_addr or "").strip()
+        _CTRL.client_cfg = client_mgr.save_client_config({"server_addr": addr, "keep_mods": bool(keep_mods)})
+        cdir, lib_str, srv_str = self._client_scan_kwargs()
+
+        if silent:
+            ok, srv_name, map_or_err = client_mgr.query_a2s_info(addr)
+            if not ok:
+                return {"ok": False, "silent": True, "a2s_error": map_or_err}
+            if map_or_err == _CTRL.last_a2s_map:
+                return {"ok": True, "unchanged": True, "server_name": srv_name, "map_name": map_or_err}
+
+        res = client_mgr.sync_client_with_a2s(
+            cdir,
+            addr,
+            keep_mods=bool(keep_mods),
+            library_root=lib_str,
+            server_left4dead2_dir=srv_str,
+        )
+        if res.get("ok"):
+            _CTRL.last_a2s_map = str(res.get("map_name") or "")
+            titles = ", ".join(res.get("matched_titles") or [])
+            if titles:
+                _CTRL.push_log(
+                    f"[A2S] 服务器「{res.get('server_name')}」地图 {res.get('map_name')} → 已整组启用：{titles}（{res.get('matched_vpk_count', 0)} 个 VPK）"
+                )
+            else:
+                _CTRL.push_log(
+                    f"[A2S] 服务器「{res.get('server_name')}」运行官方图或未匹配三方图 ({res.get('map_name')}) → 已禁用全部三方战役"
+                )
+            if connect_after and addr:
+                try:
+                    os.startfile(f"steam://connect/{addr}")
+                except Exception:
+                    webbrowser.open(f"steam://connect/{addr}")
+        elif not silent and res.get("a2s_error"):
+            _CTRL.push_log(f"[警告] A2S 查服失败 ({addr})：{res.get('a2s_error')}")
+        return res
+
+    def open_client_addons_dir(self) -> dict:
+        cdir, _, _ = self._client_scan_kwargs()
+        addons = Path(cdir) / "addons" if cdir else Path("")
+        if cdir and addons.is_dir():
+            os.startfile(str(addons))
+            return {"ok": True}
+        return {"ok": False, "error_key": "client_bad_dir"}
+
+    def launch_l4d2(self) -> dict:
+        try:
+            os.startfile("steam://rungameid/550")
+            return {"ok": True}
+        except Exception:
+            webbrowser.open("steam://rungameid/550")
+            return {"ok": True}
 
     def rebuild_index(self) -> dict:
         if not str(_CTRL.cfg.get("left4dead2_dir") or "").strip() or not str(_CTRL.cfg.get("library_root") or "").strip():
@@ -952,8 +1238,9 @@ class OnDemandApi:
     def relaunch_as_admin(self) -> dict:
         pyw = Path(sys.executable).with_name("pythonw.exe")
         exe = str(pyw) if pyw.is_file() else sys.executable
+        mode_arg = f' --mode {_CTRL.app_mode}' if _CTRL.app_mode else ""
         ret = ctypes.windll.shell32.ShellExecuteW(
-            None, "runas", exe, f'"{Path(__file__).resolve()}"', str(TOOLS_DIR), 1
+            None, "runas", exe, f'"{Path(__file__).resolve()}"{mode_arg}', str(TOOLS_DIR), 1
         )
         if ret > 32:
             self.win_close()
@@ -1114,11 +1401,11 @@ class OnDemandApi:
 def main() -> None:
     _enable_hidpi()
     bg = "#111113" if _CTRL.ui_cfg.get("theme") == "dark" else "#F6F5F1"
-    title = (
-        "L4D2 三方图按需加载 / 创意工坊订阅管理"
-        if _CTRL.ui_cfg.get("lang") == "zh"
-        else "L4D2 On-Demand Map Library & Workshop Manager"
-    )
+    is_zh = _CTRL.ui_cfg.get("lang") == "zh"
+    if _CTRL.app_mode == "client":
+        title = "L4D2 创意工坊与地图管理 · 客户端" if is_zh else "L4D2 Workshop & Map Manager · Client"
+    else:
+        title = "L4D2 创意工坊与地图管理 · 服务端" if is_zh else "L4D2 Workshop & Map Manager · Server"
     index_url = (UI_DIR / "index.html").resolve().as_uri()
     api = OnDemandApi()
 

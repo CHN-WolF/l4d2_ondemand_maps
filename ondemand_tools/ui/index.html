@@ -19,15 +19,19 @@
               <polyline points="2 12 12 17 22 12"></polyline>
             </svg>
           </span>
-          <h1 class="brand-title" data-i18n="title">L4D2 三方图按需加载 / 创意工坊订阅管理</h1>
+          <h1 class="brand-title" data-i18n="title">L4D2 创意工坊与地图管理 · 服务端</h1>
         </div>
-        <p class="brand-subtitle" data-i18n="subtitle">Steam 扫码/多账号切换 · 工坊浏览预览与下载 · 客户端只读 · 零空间软连接图库</p>
+        <p class="brand-subtitle" data-i18n="subtitle">按需冷加载 · 零空间软连接图库 · 离线工坊同步与订阅管理</p>
       </div>
 
       <nav class="nav-tabs" role="tablist" aria-label="Views">
+        <button type="button" class="nav-tab client-only-tab" id="tab-client" data-view="client">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg>
+          <span data-i18n="nav_client">VPK 启停</span>
+        </button>
         <button type="button" class="nav-tab active" id="tab-manager" data-view="manager">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
-          <span data-i18n="nav_manager">订阅与按需管理</span>
+          <span id="tab-manager-label" data-i18n="nav_manager">订阅与按需管理</span>
         </button>
         <button type="button" class="nav-tab" id="tab-workshop" data-view="workshop">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -36,20 +40,18 @@
       </nav>
 
       <div class="header-controls">
-        <div class="status-badge" id="status-badge">
+        <div class="segmented mode-switcher" role="group" aria-label="App Mode">
+          <button type="button" class="seg-btn active" id="mode-btn-server" data-app-mode="server" data-i18n="mode_tab_server">服务端</button>
+          <button type="button" class="seg-btn" id="mode-btn-client" data-app-mode="client" data-i18n="mode_tab_client">客户端</button>
+        </div>
+
+        <div class="status-badge running hidden" id="status-badge">
           <span class="dot"></span>
-          <span id="status-badge-text" data-i18n="badge_idle">就绪</span>
+          <span id="status-badge-text" data-i18n="badge_running">执行中...</span>
         </div>
 
-        <div class="segmented" role="group" aria-label="Language">
-          <button type="button" class="seg-btn active" id="lang-zh" data-lang="zh">中文</button>
-          <button type="button" class="seg-btn" id="lang-en" data-lang="en">EN</button>
-        </div>
-
-        <div class="segmented" role="group" aria-label="Theme">
-          <button type="button" class="seg-btn active" id="theme-light" data-theme-btn="light" title="Warm Alabaster">☀</button>
-          <button type="button" class="seg-btn" id="theme-dark" data-theme-btn="dark" title="Obsidian Studio">☾</button>
-        </div>
+        <button type="button" class="header-icon-btn" id="btn-toggle-lang" title="Switch Language">EN</button>
+        <button type="button" class="header-icon-btn" id="btn-toggle-theme" title="Switch Theme">☾</button>
 
         <div class="win-controls">
           <button type="button" class="win-btn" id="btn-win-min" title="Minimize">
@@ -73,13 +75,201 @@
     </header>
 
     <!-- ====================================================================
+         VIEW 0: Client VPK & addonlist.txt Manager (Groups, Conflicts, Presets, A2S)
+         ==================================================================== -->
+    <main class="view-pane hidden" id="view-client">
+      <!-- Card 1: Client Dir, A2S Server Sync & Preset Bar -->
+      <section class="card card-hub client-hub">
+        <div class="client-top-row">
+          <div class="path-field" style="flex:1 1 auto;">
+            <label class="path-label" for="inp-client-view" data-i18n="lbl_client">客户端目录</label>
+            <div class="path-input-wrap">
+              <span class="path-icon" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+              </span>
+              <input id="inp-client-view" class="path-input mono" type="text" data-i18n-ph="ph_client" placeholder="选择客户端 left4dead2 目录..." />
+              <button type="button" class="btn-browse-inline" data-browse="client" data-i18n="btn_browse">浏览</button>
+            </div>
+          </div>
+          <div class="btn-group">
+            <button type="button" class="btn btn-accent-soft" id="btn-client-rescan">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+              <span data-i18n="cli_rescan">重新扫描 VPK</span>
+            </button>
+            <button type="button" class="btn btn-neutral" id="btn-client-open-dir" data-i18n="cli_open_dir">打开 addons</button>
+            <button type="button" class="btn btn-success-soft" id="btn-client-launch-game">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+              <span data-i18n="cli_launch_game">启动 L4D2</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hub-divider"></div>
+
+        <!-- Row 2: A2S Server Sync & Auto-Listen -->
+        <div class="client-bar-row">
+          <div class="client-bar-group">
+            <span class="field-inline-label" data-i18n="cli_a2s_label">服务器地址 (A2S)</span>
+            <div class="filter-search-wrap" style="width:190px;height:28px;">
+              <input id="inp-a2s-addr" class="filter-input mono" type="text" placeholder="127.0.0.1:27015" />
+            </div>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-a2s-sync" data-i18n="cli_a2s_sync">查服并启用当前图</button>
+            <button type="button" class="btn btn-sm btn-success-soft" id="btn-a2s-connect" data-i18n="cli_a2s_connect">启用并连服</button>
+            <label class="inline-check-pill" id="lbl-a2s-auto">
+              <input type="checkbox" id="chk-a2s-auto" />
+              <span data-i18n="cli_a2s_auto">每 5 秒自动监听换图</span>
+            </label>
+          </div>
+          <div class="a2s-status-pill" id="a2s-status-pill">
+            <span class="dot"></span>
+            <span id="a2s-status-text" data-i18n="cli_a2s_idle">A2S 未监听</span>
+          </div>
+        </div>
+
+        <div class="hub-divider"></div>
+
+        <!-- Row 3: Preset Profiles & Keep Non-Map Mods Option -->
+        <div class="client-bar-row">
+          <div class="client-bar-group">
+            <span class="field-inline-label" data-i18n="cli_preset_label">启用预设</span>
+            <div class="select-wrap">
+              <select id="sel-client-preset" class="filter-select" style="min-width:175px;height:28px;"></select>
+              <span class="select-caret" aria-hidden="true">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </span>
+            </div>
+            <button type="button" class="btn btn-sm btn-accent-soft" id="btn-preset-apply" data-i18n="cli_preset_apply">应用预设</button>
+            <button type="button" class="btn btn-sm btn-neutral" id="btn-preset-save" data-i18n="cli_preset_save">保存预设</button>
+            <button type="button" class="btn btn-sm btn-danger-soft" id="btn-preset-del" data-i18n="cli_preset_del">删除</button>
+          </div>
+          <label class="inline-check-pill">
+            <input type="checkbox" id="chk-client-keep-mods" checked />
+            <span data-i18n="cli_keep_mods">切图时保持非地图 Mod 启用</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Card 2: Client VPK & Campaign Groups Table -->
+      <section class="card card-table">
+        <div class="table-toolbar">
+          <div class="table-title-group">
+            <h2 class="section-title" data-i18n="cli_table_title">本地 VPK 启停列表 (addonlist.txt)</h2>
+            <div class="stats-pills tabular">
+              <button type="button" class="stat-chip stat-filter-chip" id="cli-chip-total"><span data-i18n="stat_total">共</span> <strong id="cli-stat-total">0</strong></button>
+              <button type="button" class="stat-chip stat-filter-chip" id="cli-chip-groups"><span data-i18n="cli_stat_groups">战役</span> <strong id="cli-stat-groups">0</strong></button>
+              <button type="button" class="stat-chip stat-filter-chip" id="cli-chip-mods"><span data-i18n="cli_stat_mods">Mod</span> <strong id="cli-stat-mods">0</strong></button>
+              <button type="button" class="stat-chip stat-filter-chip accent" id="cli-chip-enabled"><span data-i18n="cli_stat_enabled">已启用</span> <strong id="cli-stat-enabled">0</strong></button>
+              <button type="button" class="stat-chip stat-filter-chip accent hidden" id="cli-stat-sel-pill"><span data-i18n="stat_checked">已勾选</span> <strong id="cli-stat-checked">0</strong></button>
+              <button type="button" class="stat-chip conflict-chip" id="btn-client-conflicts" title="Inspect VPK Conflicts">
+                <span id="cli-stat-conflicts-text">✓ 无冲突</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="btn-group">
+            <button type="button" class="btn btn-sm btn-success-soft" id="btn-cli-enable-sel" data-i18n="cli_enable_sel">启用</button>
+            <button type="button" class="btn btn-sm btn-danger-soft" id="btn-cli-disable-sel" data-i18n="cli_disable_sel">禁用</button>
+
+            <span class="toolbar-vsep" aria-hidden="true"></span>
+
+            <div class="segmented" role="group" aria-label="View Mode">
+              <button type="button" class="seg-btn active" id="btn-cli-grouped" data-i18n="cli_view_grouped">按战役成组</button>
+              <button type="button" class="seg-btn" id="btn-cli-flat" data-i18n="cli_view_flat">逐个 VPK</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inline Client Filter Bar -->
+        <div class="table-filterbar">
+          <div class="filter-left">
+            <div class="filter-search-wrap" style="width:255px;">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-muted);flex-shrink:0;"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+              <input id="inp-cli-filter" class="filter-input" type="text" data-i18n-ph="cli_filter_ph" placeholder="搜索名称、地图代码、工坊 ID、文件名..." />
+              <button type="button" class="ws-clear-btn hidden" id="btn-clear-cli-filter" title="Clear">✕</button>
+            </div>
+
+            <div class="select-wrap">
+              <select id="sel-cli-cat" class="filter-select">
+                <option value="all" data-i18n="cat_all">全部分类</option>
+                <option value="campaign" data-i18n="cat_campaign">三方战役</option>
+                <option value="all_mods" data-i18n="cat_all_mods">全部 Mod (非地图)</option>
+                <option value="weapon" data-i18n="cat_weapon">武器 / 物品</option>
+                <option value="survivor" data-i18n="cat_survivor">人物 / 特感</option>
+                <option value="sound" data-i18n="cat_sound">音效 / 音乐</option>
+                <option value="ui" data-i18n="cat_ui">界面 / 脚本</option>
+                <option value="mod" data-i18n="cat_mod">其他 Mod</option>
+              </select>
+              <span class="select-caret" aria-hidden="true">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </span>
+            </div>
+
+            <div class="select-wrap">
+              <select id="sel-cli-state" class="filter-select">
+                <option value="all" data-i18n="cli_st_all">全部状态</option>
+                <option value="enabled" data-i18n="cli_st_on">已启用</option>
+                <option value="disabled" data-i18n="cli_st_off">已禁用</option>
+                <option value="checked" data-i18n="flt_st_checked">已勾选</option>
+                <option value="conflict" data-i18n="cli_st_conflict">存在冲突</option>
+              </select>
+              <span class="select-caret" aria-hidden="true">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </span>
+            </div>
+          </div>
+
+          <div class="filter-right">
+            <span class="filter-match-hint tabular hidden" id="cli-filter-count"></span>
+            <button type="button" class="btn btn-sm btn-ghost hidden" id="btn-reset-cli-filter" data-i18n="ws_reset_filters">重置</button>
+          </div>
+        </div>
+
+        <div class="table-scroll" id="cli-table-scroll">
+          <table class="data-table resizable-table" id="cli-data-table">
+            <colgroup>
+              <col data-col-key="idx" data-min-w="38" style="width: 44px;" />
+              <col data-col-key="chk" data-min-w="38" style="width: 42px;" />
+              <col data-col-key="state" data-min-w="68" style="width: 78px;" />
+              <col data-col-key="cat" data-min-w="84" style="width: 98px;" />
+              <col data-col-key="title" data-min-w="160" style="width: 27%;" />
+              <col data-col-key="maps" data-min-w="150" data-flex="1" />
+              <col data-col-key="size" data-min-w="72" style="width: 88px;" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th class="col-center" data-cli-sort="idx"><span data-i18n="col_idx">#</span><span class="sort-ind" id="cli-sort-idx"></span></th>
+                <th class="col-center cli-chk-th" id="cli-th-chk" title="Select / Clear All">
+                  <span class="chk-box" id="cli-chk-all"></span>
+                </th>
+                <th class="col-center" data-cli-sort="state"><span data-i18n="col_status">状态</span><span class="sort-ind" id="cli-sort-state"></span></th>
+                <th class="col-center" data-cli-sort="cat"><span data-i18n="cli_col_cat">分类</span><span class="sort-ind" id="cli-sort-cat"></span></th>
+                <th data-cli-sort="title"><span data-i18n="cli_col_title">战役 / Mod 名称</span><span class="sort-ind" id="cli-sort-title"></span></th>
+                <th><span data-i18n="cli_col_maps">包含地图 / 文件与冲突</span></th>
+                <th class="col-right" data-cli-sort="size"><span data-i18n="col_size">大小</span><span class="sort-ind" id="cli-sort-size"></span></th>
+              </tr>
+            </thead>
+            <tbody id="cli-tbody"></tbody>
+          </table>
+
+          <div class="empty-state hidden" id="cli-empty-state">
+            <div class="empty-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+            </div>
+            <div class="empty-title" id="cli-empty-title" data-i18n="cli_empty_title">未扫描到客户端 VPK</div>
+            <div class="empty-desc" id="cli-empty-desc" data-i18n="cli_empty_desc">请确认上方客户端 left4dead2 目录正确，或前往「创意工坊浏览」订阅下载</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ====================================================================
          VIEW 1: Subscription & On-Demand Manager
          ==================================================================== -->
     <main class="view-pane" id="view-manager">
       <!-- Card 1: Environment Paths, Account & Action Hub -->
       <section class="card card-hub">
         <div class="paths-grid">
-          <div class="path-field">
+          <div class="path-field server-only">
             <label class="path-label" for="inp-srv" data-i18n="lbl_srv">服务端目录</label>
             <div class="path-input-wrap">
               <span class="path-icon" aria-hidden="true">
@@ -101,7 +291,7 @@
             </div>
           </div>
 
-          <div class="path-field">
+          <div class="path-field server-only">
             <label class="path-label" for="inp-lib" data-i18n="lbl_lib">按需地图库</label>
             <div class="path-input-wrap">
               <span class="path-icon" aria-hidden="true">
@@ -142,9 +332,15 @@
             <button type="button" class="btn btn-sm btn-danger-soft" id="btn-logout" data-i18n="btn_logout">退出/注销</button>
           </div>
 
-          <div class="mode-pill" id="mode-pill">
-            <span class="dot"></span>
-            <span id="mode-pill-text" data-i18n="mode_full">未开启按需模式</span>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div class="segmented" role="group" aria-label="Subscription Scan Scope" title="Scan Scope">
+              <button type="button" class="seg-btn active" id="btn-scope-all" data-i18n="scope_all">全部物品 (地图+Mod)</button>
+              <button type="button" class="seg-btn" id="btn-scope-maps" data-i18n="scope_maps">仅三方战役</button>
+            </div>
+            <div class="mode-pill server-only" id="mode-pill">
+              <span class="dot"></span>
+              <span id="mode-pill-text" data-i18n="mode_full">未开启按需模式</span>
+            </div>
           </div>
         </div>
 
@@ -161,16 +357,25 @@
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                 <span data-i18n="btn_download">下载 / 更新</span>
               </button>
-              <button type="button" class="btn btn-neutral" id="btn-index" data-i18n="btn_index">重建索引</button>
+              <button type="button" class="btn btn-neutral server-only" id="btn-index" data-i18n="btn_index">重建索引</button>
             </div>
 
-            <button type="button" class="btn btn-danger-soft" id="btn-stop" disabled>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>
-              <span data-i18n="btn_stop">中止任务</span>
-            </button>
+            <div class="btn-group">
+              <div class="search-group client-only-inline">
+                <div class="search-input-wrap" style="height:29px;width:225px;">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-muted);flex-shrink:0;"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                  <input id="inp-search-cli" class="search-input" type="text" data-i18n-ph="search_ph" placeholder="关键词 / 工坊 ID / 链接..." />
+                </div>
+                <button type="button" class="btn btn-accent-soft" id="btn-search-cli" data-i18n="btn_search">搜索创意工坊</button>
+              </div>
+              <button type="button" class="btn btn-danger-soft" id="btn-stop" disabled>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>
+                <span data-i18n="btn_stop">中止任务</span>
+              </button>
+            </div>
           </div>
 
-          <div class="action-row">
+          <div class="action-row server-only">
             <div class="btn-group">
               <div class="mode-btn-pair">
                 <button type="button" class="btn btn-success-soft" id="btn-enable" data-i18n="btn_enable">开启按需加载模式</button>
@@ -199,16 +404,15 @@
           <div class="table-title-group">
             <h2 class="section-title" data-i18n="sub_title">Steam 创意工坊订阅列表</h2>
             <div class="stats-pills tabular" id="stats-pills">
-              <span class="stat-chip"><span data-i18n="stat_total">共</span> <strong id="stat-total">0</strong></span>
-              <span class="stat-chip"><span data-i18n="stat_missing">未下载</span> <strong id="stat-missing">0</strong></span>
-              <span class="stat-chip warn"><span data-i18n="stat_update">可更新</span> <strong id="stat-update">0</strong></span>
-              <span class="stat-chip accent"><span data-i18n="stat_checked">已勾选</span> <strong id="stat-checked">0</strong></span>
+              <button type="button" class="stat-chip stat-filter-chip" id="sub-chip-total"><span data-i18n="stat_total">共</span> <strong id="stat-total">0</strong></button>
+              <button type="button" class="stat-chip stat-filter-chip" id="sub-chip-missing"><span data-i18n="stat_missing">未下载</span> <strong id="stat-missing">0</strong></button>
+              <button type="button" class="stat-chip stat-filter-chip warn" id="sub-chip-update"><span data-i18n="stat_update">可更新</span> <strong id="stat-update">0</strong></button>
+              <button type="button" class="stat-chip stat-filter-chip accent" id="sub-chip-checked"><span data-i18n="stat_checked">已勾选</span> <strong id="stat-checked">0</strong></button>
             </div>
           </div>
 
           <div class="btn-group">
             <button type="button" class="btn btn-sm btn-neutral" id="btn-sel-all" data-i18n="btn_sel_all">全选</button>
-            <button type="button" class="btn btn-sm btn-accent-soft" id="btn-sel-pending" data-i18n="btn_sel_pending">仅选未下载/需更新</button>
             <button type="button" class="btn btn-sm btn-neutral" id="btn-sel-none" data-i18n="btn_sel_none">取消全选</button>
             <button type="button" class="btn btn-sm btn-danger-soft" id="btn-unsub-selected" data-i18n="btn_unsub_selected">取消订阅选中</button>
             <button type="button" class="btn btn-sm btn-danger-soft" id="btn-del-manual" data-i18n="btn_del_manual">删除选中手动项</button>
@@ -237,6 +441,22 @@
               </span>
             </div>
 
+            <div class="select-wrap" id="sub-filter-cat-wrap">
+              <select id="sel-filter-category" class="filter-select">
+                <option value="all" data-i18n="cat_all">全部分类</option>
+                <option value="campaign" data-i18n="cat_campaign">三方战役</option>
+                <option value="all_mods" data-i18n="cat_all_mods">全部 Mod (非地图)</option>
+                <option value="weapon" data-i18n="cat_weapon">武器 / 物品</option>
+                <option value="survivor" data-i18n="cat_survivor">人物 / 特感</option>
+                <option value="sound" data-i18n="cat_sound">音效 / 音乐</option>
+                <option value="ui" data-i18n="cat_ui">界面 / 脚本</option>
+                <option value="mod" data-i18n="cat_mod">其他 Mod</option>
+              </select>
+              <span class="select-caret" aria-hidden="true">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </span>
+            </div>
+
             <div class="select-wrap">
               <select id="sel-filter-source" class="filter-select">
                 <option value="all" data-i18n="flt_src_all">全部来源</option>
@@ -258,22 +478,24 @@
         </div>
 
         <div class="table-scroll" id="table-scroll">
-          <table class="data-table">
+          <table class="data-table resizable-table" id="sub-data-table">
             <colgroup>
-              <col style="width: 48px;" />
-              <col style="width: 46px;" />
-              <col style="width: 118px;" />
-              <col />
-              <col style="width: 94px;" />
-              <col style="width: 102px;" />
-              <col style="width: 122px;" />
+              <col data-col-key="idx" data-min-w="38" style="width: 44px;" />
+              <col data-col-key="chk" data-min-w="38" style="width: 44px;" />
+              <col data-col-key="wid" data-min-w="90" style="width: 112px;" />
+              <col data-col-key="cat" data-min-w="84" style="width: 98px;" />
+              <col data-col-key="title" data-min-w="160" data-flex="1" />
+              <col data-col-key="size" data-min-w="72" style="width: 90px;" />
+              <col data-col-key="status" data-min-w="78" style="width: 98px;" />
+              <col data-col-key="source" data-min-w="90" style="width: 118px;" />
             </colgroup>
             <thead>
               <tr>
                 <th class="col-center" data-sort="idx"><span data-i18n="col_idx">#</span><span class="sort-ind" id="sort-idx"></span></th>
                 <th class="col-center" data-sort="chk"><span data-i18n="col_chk">选</span><span class="sort-ind" id="sort-chk"></span></th>
                 <th class="col-center" data-sort="wid"><span data-i18n="col_wid">工坊 ID</span><span class="sort-ind" id="sort-wid"></span></th>
-                <th data-sort="title"><span data-i18n="col_title">地图名称</span><span class="sort-ind" id="sort-title"></span></th>
+                <th class="col-center" data-sort="category"><span data-i18n="cli_col_cat">分类</span><span class="sort-ind" id="sort-category"></span></th>
+                <th data-sort="title"><span data-i18n="col_title">物品名称</span><span class="sort-ind" id="sort-title"></span></th>
                 <th class="col-right" data-sort="size"><span data-i18n="col_size">大小</span><span class="sort-ind" id="sort-size"></span></th>
                 <th class="col-center" data-sort="status"><span data-i18n="col_status">状态</span><span class="sort-ind" id="sort-status"></span></th>
                 <th class="col-center" data-sort="source"><span data-i18n="col_source">来源</span><span class="sort-ind" id="sort-source"></span></th>
@@ -612,6 +834,57 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-neutral" id="btn-sub-open-client" data-i18n="sub_auth_client">在 Steam 客户端打开</button>
         <button type="button" class="btn btn-primary" id="btn-sub-qr-now" data-i18n="sub_auth_qr">立即扫码登录并订阅</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 6: VPK Conflict Inspector -->
+  <div class="modal-overlay" id="modal-conflicts" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <h3 class="modal-title" data-i18n="conflict_modal_title">已启用 VPK 文件冲突检测</h3>
+          <span class="stat-chip tabular" id="conflict-modal-badge">0</span>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="modal-conflicts">✕</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="conflict-tip-bar hidden" id="conflict-camp-tip">
+          <span id="conflict-camp-tip-text"></span>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-conflict-disable-camps" data-i18n="cli_disable_maps">禁全部战役</button>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div class="segmented" role="group">
+            <button type="button" class="seg-btn active" data-conflict-tab="all" data-i18n="conflict_tab_all">全部冲突</button>
+            <button type="button" class="seg-btn" data-conflict-tab="mod_conflict" data-i18n="conflict_tab_mod">Mod 冲突</button>
+            <button type="button" class="seg-btn" data-conflict-tab="campaign_overlap" data-i18n="conflict_tab_camp">战役重叠</button>
+          </div>
+          <span style="font-size:11.5px;color:var(--text-muted);" id="conflict-shown-hint"></span>
+        </div>
+        <div class="conflict-list" id="conflict-list"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="modal-conflicts" data-i18n="btn_close">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 7: Save Preset Dialog -->
+  <div class="modal-overlay" id="modal-preset" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 class="modal-title" data-i18n="preset_modal_title">保存当前启用状态为预设</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-preset">✕</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
+        <p class="confirm-text" id="preset-modal-desc" data-i18n="preset_modal_desc">输入预设名称，系统将记录当前所有已启用的 VPK 组合，方便下次一键切换。</p>
+        <div class="path-input-wrap" style="height:34px;">
+          <input id="inp-preset-name" class="path-input" type="text" maxlength="60" data-i18n-ph="preset_name_ph" placeholder="例如：纯净联机 / 仅常驻 Mod / 整活娱乐..." />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-neutral" data-close-modal="modal-preset" data-i18n="btn_cancel">取消</button>
+        <button type="button" class="btn btn-primary" id="btn-preset-confirm" data-i18n="btn_confirm">确认保存</button>
       </div>
     </div>
   </div>

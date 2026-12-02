@@ -1,27 +1,33 @@
 **中文** | [English](README_EN.md)
 
-# L4D2 On-Demand Cold Map Loader (`l4d2_ondemand_maps`)
+# L4D2 On-Demand Cold Map Loader & Client Workshop Manager (`l4d2_ondemand_maps`)
 
-面向 **Windows 平台 Left 4 Dead 2 专用服务器（SRCDS）** 的第三方地图**零拷贝按需冷加载**与**创意工坊可视化管理**工具。
+面向 **Windows 平台 Left 4 Dead 2 专用服务器（SRCDS）与客户端玩家** 的一体双模式桌面工具：统一从 [l4d2_ondemand_maps.bat](../l4d2_ondemand_maps.bat) 启动，在顶栏一键实时切换 **「服务端 | 客户端」** 界面（自动记忆上次所用模式）。
 
-通过 **Windows NTFS 目录联接（Junction）** 与 **0 字节符号/硬链接地图库**，服务器平时仅挂载空目录（`_empty`），在玩家投票或管理员切换三方图时才在毫秒级时间内将目标战役目录瞬时联接到 `addons/workshop`，并刷新路径执行换图；切回官方图或服务器休眠时自动卸载，大幅缩短开服扫描时间、降低内存与句柄占用，同时完全不改动客户端原有的 `addons` 目录。
+- **服务端模式**：通过 **Windows NTFS 目录联接（Junction）** 与 **0 字节软连接地图库**，服务器平时仅挂载空目录（`_empty`），在投票或换图时毫秒级挂载目标战役并在切回官图/休眠时自动卸载。
+- **客户端模式**：面向玩家与联机好友，完全隐藏服务端与按需图库选项，开箱自动识别本机 Steam 客户端目录，无需管理员权限即可完成**全类型工坊（战役 / 武器 / 人物 / 音效 / UI / Mod）订阅、离线下载更新、多卷战役成组启停（支持悬停一键「只启此图」）、VPK 文件冲突检测、启用预设方案与 A2S 查服自动换图**。
 
 ---
 
 ## 核心特性
 
-- **零拷贝瞬时换图**：基于 NTFS 目录联接（Junction）切换 `addons/workshop` 指向，无需复制数 GB 的 `.vpk` 文件。
+- **一体双模式切换（服务端 / 客户端）**：顶栏内置 **「服务端 | 客户端」** 实时切换开关，共享同一套 Steam 账号会话、工坊浏览与下载缓存，切到客户端模式即刻隐藏全部服务端控件。
+- **客户端 VPK 启停与四大体验增强**：
+  - **全类型工坊支持**：订阅检查与列表筛选全面覆盖三方战役、武器/物品、人物/特感、音效/音乐、界面/脚本与其他 Mod。
+  - **多卷战役自动成组启停**：复用 5 信号多卷战役分组算法，一键启用/禁用多卷战役时自动联动其全部 Part 分卷与纯资源依赖包，悬停任意战役可一键 **「只启此图」**，也支持展开单独控制任意分卷。
+  - **实时 VPK 文件冲突检测**：扫描所有已启用 VPK 的内部文件树，分级提示 **Mod 冲突** 与 **多战役并发重叠**，支持查看具体冲突文件路径并在弹窗内一键禁用冲突项。
+  - **启用预设（Presets）+ A2S 查服自动同步**：支持保存/应用/覆盖/删除多套 `addonlist.txt` 启用方案；内置 UDP A2S 查服与每 5 秒自动监听换图，自动整组启用服务器当前三方图并支持一键 `steam://connect/` 连服。
+- **零拷贝瞬时换图（服务端）**：基于 NTFS 目录联接（Junction）切换 `addons/workshop` 指向，无需复制数 GB 的 `.vpk` 文件。
 - **现代高定双主题桌面界面（PyWebView）**：内置 **暖调羊皮纸（浅色）** 与 **曜石黑金（深色）** 实时热切换、中英双语切换、自定义无边框顶栏与实时着色日志终端。
 - **沉浸式 Steam 创意工坊浏览器**：
   - 支持关键词、物品 ID 与链接搜索，内置 6 大 L4D2 官方分类筛选（支持标签中文化）、5 大排序方式、时间范围过滤与分页浏览。
   - 点击卡片查看完整详情画廊：**高清多图预览（支持全屏灯箱放大）**、**YouTube 视频预览播放**、5 星评分、创作者信息、统计数据、必需物品/分卷依赖检测与 BBCode 富文本简介。
-  - 支持 **真实 Steam 账号一键订阅 / 取消订阅 / 批量订阅**、加入手动列表或直接下载；取消订阅后**自动删除本地已下载的对应地图文件与软连接（手动添加项严格保留）**。
-- **订阅列表实时筛选与管理**：支持按地图名/工坊 ID 即时过滤、按状态（已下载/可更新/未下载/已勾选）与来源筛选、表头排序以及在主列表直接勾选批量取消订阅。
+  - 支持 **真实 Steam 账号一键订阅 / 取消订阅 / 批量订阅**、加入手动列表或直接下载；**手动下载或未订阅的工坊文件自动存入 `left4dead2\addons\` 根目录**（防止切换账号或启动游戏时被 L4D2 自动清理 `addons\workshop\` 误删）；取消订阅后**自动删除本地已下载的对应文件与软连接（手动添加项严格保留）**。
 - **Steam App 扫码登录与多账号切换**：优先读取本机 Steam 客户端账号数据，同时支持手机 Steam App 二维码登录、多账号切换与注销。
 - **离线工坊同步与自动分组**：无需启动游戏即可通过 Steam Web API（CDN 直连 + SteamCMD 匿名回退）检查与下载创意工坊更新，按 5 项信号将单部及多部曲战役归类，自动生成 `addons/sourcemod/configs/ondemand_maps.cfg`。
 - **开箱即用与自动化部署**：
   - [l4d2_ondemand_maps.bat](../l4d2_ondemand_maps.bat) 自动检测本机 Python 与 `pywebview`，缺失 Python 时优先调用 `python_installer/` 离线安装包，否则自动在线下载安装。
-  - 在界面中设置服务端 `left4dead2` 目录后，自动将 `addons/` 插件文件与 `<server_root>/ondemand_tools/junction_helper.py` 守护脚本同步安装到服务端目录；所有路径自动持久化到 `config.json`。
+  - 在服务端模式下设置服务端 `left4dead2` 目录后，自动将 `addons/` 插件文件与 `<server_root>/ondemand_tools/junction_helper.py` 守护脚本同步安装到服务端目录；所有路径自动持久化到 `config.json`。
 - **标准 Native API**：提供 `ondemand_maps.inc` 接口，方便现有投票/换图插件直接集成。
 
 ---
@@ -35,7 +41,7 @@ l4d2_ondemand_maps/
 │   └── README_EN.md                        # English Documentation
 ├── examples/
 │   └── l4d2.bat                            # 服务端开服循环启动脚本示例（自动联动 junction_helper.py）
-├── l4d2_ondemand_maps.bat                  # 统一入口：自动检测 Python/pywebview，无参启动 GUI，带参透传 CLI
+├── l4d2_ondemand_maps.bat                  # 统一入口：内置服务端/客户端切换，自动检测 Python/pywebview，带参透传 CLI
 ├── python_installer/                       # 放置离线 Python 安装包（python-*.exe，优先离线安装）
 ├── addons/
 │   └── sourcemod/
@@ -49,9 +55,10 @@ l4d2_ondemand_maps/
     ├── config.json                         # 目录与账号配置（默认空 {}，界面设置后自动保存）
     ├── gui.py                              # PyWebView (EdgeChromium) 现代桌面端入口与 JS-API 桥接
     ├── ui/                                 # 纯净无构建依赖前端（index.html / styles.css / app.js）
+    ├── client_addon_manager.py             # 客户端 VPK 扫描、多卷战役成组、冲突检测、预设与 A2S 同步
     ├── steam_auth.py                       # Steam App 扫码登录、订阅/退订、工坊 SSR 浏览与详情画廊
     ├── junction_helper.py                  # 常驻 NTFS Junction 守护进程（文件 IPC 通信）
-    ├── sync_workshop_maps.py               # 离线工坊同步、战役分组建库与模式切换脚本
+    ├── sync_workshop_maps.py               # 离线工坊同步、全类型分类、战役分组建库与模式切换脚本
     └── workshop_sources.txt                # 手动添加的离线工坊清单（支持单图链接、合集链接或纯 ID）
 ```
 

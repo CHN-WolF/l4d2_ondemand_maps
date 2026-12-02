@@ -23,6 +23,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -650,6 +651,52 @@ def is_likely_map_workshop_item(item: dict, explicit_ids: set[str], local_vpk: V
     return False
 
 
+_WS_WEAPON_TAGS = {
+    "weapons", "pistol", "rifle", "shotgun", "smg", "sniper", "melee", "magnum",
+    "ak47", "m16", "awp", "grenade launcher", "items", "medkit", "molotov",
+    "pipe bomb", "bile bomb", "pills", "adrenaline", "defibrillator", "throwables",
+    "chainsaw", "m60", "scar", "sg552", "mp5", "scout", "spas", "chrome", "pump",
+    "autoshotgun", "hunting rifle", "military sniper", "dual pistols", "deagle",
+}
+_WS_SURVIVOR_TAGS = {
+    "survivors", "infected", "bill", "zoey", "louis", "francis", "nick", "rochelle",
+    "coach", "ellis", "common infected", "special infected", "boomer", "charger",
+    "hunter", "jockey", "smoker", "spitter", "tank", "witch",
+}
+_WS_SOUND_TAGS = {"sounds", "music", "voice", "audio", "soundtrack"}
+_WS_UI_TAGS = {"ui", "hud", "scripts", "mutations", "vscript", "menus", "fonts", "crosshairs", "loading screens"}
+
+
+def classify_workshop_item(item: dict) -> str:
+    """Classify a Steam Workshop detail dict into: campaign | weapon | survivor | sound | ui | mod."""
+    tags = {str(t.get("tag", "")).strip().lower() for t in (item.get("tags") or []) if isinstance(t, dict)}
+    if "campaigns" in tags:
+        return "campaign"
+    if tags & _WS_WEAPON_TAGS:
+        return "weapon"
+    if tags & _WS_SURVIVOR_TAGS:
+        return "survivor"
+    title_l = str(item.get("title", "") or "").lower()
+    if any(k in title_l for k in ("part ", "part1", "part2", "part3", "part4", "music replacement", "required sfx", "musique")):
+        return "campaign"
+    if tags & _WS_UI_TAGS:
+        return "ui"
+    if tags & _WS_SOUND_TAGS:
+        return "sound"
+    if tags & CAMPAIGN_TAGS:
+        return "campaign"
+    if is_likely_map_workshop_item(item, set(), None):
+        return "campaign"
+    return "mod"
+
+
+def resolve_meta_cache_path(cfg: dict) -> Path:
+    lib_str = str(cfg.get("library_root") or "").strip()
+    if lib_str:
+        return Path(lib_str) / "_meta_cache.json"
+    return Path(__file__).resolve().parent / "client_meta_cache.json"
+
+
 # =========================================================================
 # Steam Account & L4D2 (AppID 550) Workshop Subscription Reader
 # =========================================================================
@@ -679,33 +726,41 @@ def find_steam_path(cfg: dict) -> Path | None:
     return None
 
 
+def _read_loginusers_map(steam_path: Path | None) -> dict[str, dict]:
+    users_meta: dict[str, dict] = {}
+    if steam_path is None:
+        return users_meta
+    loginusers_path = steam_path / "config" / "loginusers.vdf"
+    if not loginusers_path.is_file():
+        return users_meta
+    try:
+        kv = parse_kv(decode_text_bytes(loginusers_path.read_bytes()))
+        for _, users_body in kv:
+            if not isinstance(users_body, list):
+                continue
+            for steamid64, ubody in users_body:
+                if not isinstance(ubody, list) or not str(steamid64).isdigit():
+                    continue
+                acc_id = str(int(steamid64) - 76561197960265728)
+                users_meta[acc_id] = {
+                    "account_id": acc_id,
+                    "steamid64": str(steamid64),
+                    "account_name": str(kv_get_first(ubody, "accountname") or ""),
+                    "persona_name": str(kv_get_first(ubody, "personaname") or ""),
+                    "most_recent": str(kv_get_first(ubody, "mostrecent") or "0") == "1",
+                    "timestamp": int(kv_get_first(ubody, "timestamp") or 0),
+                }
+    except Exception:
+        pass
+    return users_meta
+
+
 def list_steam_accounts(steam_path: Path | None) -> list[dict]:
     """Return Steam accounts that have userdata/<id>/ugc/550_subscriptions.vdf."""
     if steam_path is None or not (steam_path / "userdata").is_dir():
         return []
 
-    users_meta: dict[str, dict] = {}
-    loginusers_path = steam_path / "config" / "loginusers.vdf"
-    if loginusers_path.is_file():
-        try:
-            kv = parse_kv(decode_text_bytes(loginusers_path.read_bytes()))
-            for _, users_body in kv:
-                if not isinstance(users_body, list):
-                    continue
-                for steamid64, ubody in users_body:
-                    if not isinstance(ubody, list) or not str(steamid64).isdigit():
-                        continue
-                    acc_id = str(int(steamid64) - 76561197960265728)
-                    users_meta[acc_id] = {
-                        "account_id": acc_id,
-                        "steamid64": str(steamid64),
-                        "account_name": str(kv_get_first(ubody, "accountname") or ""),
-                        "persona_name": str(kv_get_first(ubody, "personaname") or ""),
-                        "most_recent": str(kv_get_first(ubody, "mostrecent") or "0") == "1",
-                        "timestamp": int(kv_get_first(ubody, "timestamp") or 0),
-                    }
-        except Exception:
-            pass
+    users_meta = _read_loginusers_map(steam_path)
 
     accounts: list[dict] = []
     for child in (steam_path / "userdata").iterdir():
@@ -714,14 +769,14 @@ def list_steam_accounts(steam_path: Path | None) -> list[dict]:
         sub_file = child / "ugc" / "550_subscriptions.vdf"
         if not sub_file.is_file():
             continue
-        meta = users_meta.get(child.name, {
+        meta = dict(users_meta.get(child.name, {
             "account_id": child.name,
             "steamid64": str(76561197960265728 + int(child.name)),
             "account_name": "",
             "persona_name": f"Account {child.name}",
             "most_recent": False,
             "timestamp": int(sub_file.stat().st_mtime),
-        })
+        }))
         meta["sub_file"] = str(sub_file)
         accounts.append(meta)
 
@@ -731,15 +786,32 @@ def list_steam_accounts(steam_path: Path | None) -> list[dict]:
 
 def read_steam_subscriptions(steam_path: Path | None, account_id: str = "") -> tuple[dict | None, list[str]]:
     accounts = list_steam_accounts(steam_path)
-    if not accounts:
-        return None, []
+    req_aid = str(account_id or "").strip()
 
-    chosen = accounts[0]
-    if account_id:
+    chosen: dict | None = None
+    if req_aid:
         for a in accounts:
-            if a["account_id"] == account_id:
+            if str(a.get("account_id") or "") == req_aid:
                 chosen = a
                 break
+        if chosen is None:
+            # Explicit account_id has no 550_subscriptions.vdf -> 0 subscriptions (do NOT fall back to another account)
+            users_meta = _read_loginusers_map(steam_path)
+            fallback = users_meta.get(req_aid)
+            if fallback:
+                return dict(fallback), []
+            if req_aid.isdigit():
+                return {
+                    "account_id": req_aid,
+                    "steamid64": str(76561197960265728 + int(req_aid)),
+                    "account_name": "",
+                    "persona_name": f"Account {req_aid}",
+                }, []
+            return None, []
+    else:
+        if not accounts:
+            return None, []
+        chosen = accounts[0]
 
     sub_file = Path(chosen["sub_file"])
     ids: list[str] = []
@@ -760,6 +832,40 @@ def read_steam_subscriptions(steam_path: Path | None, account_id: str = "") -> t
         log(f"  [WARN] 读取 Steam 订阅文件失败 ({sub_file}): {exc}")
 
     return chosen, ids
+
+
+def _scan_numeric_vpks(directory: Path) -> dict[str, Path]:
+    """Return {wid: Path} for numeric Workshop VPKs (<wid>.vpk) in a directory."""
+    found: dict[str, Path] = {}
+    if directory and str(directory) and directory.is_dir():
+        for p in directory.glob("*.vpk"):
+            if p.stem.isdigit():
+                found[p.stem] = p
+    return found
+
+
+def _should_store_in_addons_root(
+    wid: str,
+    sub_set: set[str],
+    manual_set: set[str],
+    addons_path: Path | None,
+    ws_path: Path | None,
+) -> bool:
+    """
+    Decide whether a Workshop VPK should be stored directly in left4dead2\\addons\\<wid>.vpk
+    instead of left4dead2\\addons\\workshop\\<wid>.vpk.
+    L4D2 deletes unsubscribed VPKs from addons\\workshop\\ on startup, so any unsubscribed
+    or manually downloaded item MUST live directly in left4dead2\\addons\\.
+    """
+    ws_exists = bool(ws_path is not None and ws_path.is_file())
+    addons_exists = bool(addons_path is not None and addons_path.is_file())
+    if wid not in sub_set:
+        return True
+    if wid in manual_set and not ws_exists:
+        return True
+    if addons_exists and not ws_exists:
+        return True
+    return False
 
 
 # =========================================================================
@@ -1300,24 +1406,30 @@ def run_sync(cfg: dict, do_download: bool, check_only: bool) -> int:
     log(f"  按需地图库 (软链): {lib_root}")
     log("======================================================================")
 
-    # 1. Discover Workshop IDs from Steam local folder + _workshop_cache + workshop_sources.txt
-    steam_local_vpks: dict[str, Path] = {}
-    if steam_ws_dir.is_dir():
-        for p in steam_ws_dir.glob("*.vpk"):
-            if p.stem.isdigit():
-                steam_local_vpks[p.stem] = p
-
-    cached_vpks: dict[str, Path] = {}
-    for p in ws_cache_dir.glob("*.vpk"):
-        if p.stem.isdigit():
-            cached_vpks[p.stem] = p
+    # 1. Discover Workshop IDs from Steam workshop + client addons/ + _workshop_cache + workshop_sources.txt
+    steam_local_vpks = _scan_numeric_vpks(steam_ws_dir)
+    client_addons_ws_vpks = _scan_numeric_vpks(client_addons_dir)
+    cached_vpks = _scan_numeric_vpks(ws_cache_dir)
 
     raw_source_ids = parse_workshop_sources(sources_file)
     explicit_ids_list, coll_count = expand_collections(raw_source_ids)
     explicit_ids = set(explicit_ids_list)
 
-    all_ws_ids = sorted(set(steam_local_vpks.keys()) | set(cached_vpks.keys()) | explicit_ids)
-    log(f"[1/5] 已发现工坊条目: Steam本地 {len(steam_local_vpks)} | 离线缓存 {len(cached_vpks)} | 清单新增/合集展开 {len(explicit_ids)} (合集 {coll_count} 个)")
+    steam_path = find_steam_path(cfg)
+    active_acc_id = str(cfg.get("active_account_id") or "").strip()
+    _, active_sub_ids = read_steam_subscriptions(steam_path, account_id=active_acc_id)
+    sub_set = set(active_sub_ids)
+
+    all_ws_ids = sorted(
+        set(steam_local_vpks.keys())
+        | set(client_addons_ws_vpks.keys())
+        | set(cached_vpks.keys())
+        | explicit_ids
+    )
+    log(
+        f"[1/5] 已发现工坊条目: Steam工坊 {len(steam_local_vpks)} | 客户端addons {len(client_addons_ws_vpks)} | "
+        f"离线缓存 {len(cached_vpks)} | 清单新增/合集展开 {len(explicit_ids)} (合集 {coll_count} 个)"
+    )
 
     # 2. Query Valve Steam Web API for latest metadata & update timestamps
     log(f"[2/5] 正在向 Steam Web API 查询 {len(all_ws_ids)} 个工坊条目的最新版本信息...")
@@ -1334,10 +1446,12 @@ def run_sync(cfg: dict, do_download: bool, check_only: bool) -> int:
         remote_size = int(detail.get("file_size", 0) or 0)
         cached_p = cached_vpks.get(wid)
         steam_p = steam_local_vpks.get(wid)
+        addons_p = client_addons_ws_vpks.get(wid)
+        local_client_p = addons_p if (addons_p is not None and (wid not in sub_set or steam_p is None)) else steam_p
 
         # Quick local VPK check only if needed to skip non-map weapon skins
         quick_local = None
-        if cached_p is None and steam_p is not None and wid not in explicit_ids:
+        if cached_p is None and local_client_p is not None and wid not in explicit_ids:
             tags = {t.get("tag", "").lower() for t in detail.get("tags", [])}
             if "campaigns" not in tags and (tags & WEAPON_ONLY_TAGS):
                 continue
@@ -1346,21 +1460,13 @@ def run_sync(cfg: dict, do_download: bool, check_only: bool) -> int:
             continue
 
         if cached_p is not None and cached_p.is_file():
-            rec = meta_cache.get(wid, {})
-            rec_updated = int(rec.get("time_updated", 0) or 0)
-            local_sz = cached_p.stat().st_size
-            if rec_updated >= remote_updated and (remote_size == 0 or local_sz == remote_size):
+            if _is_local_vpk_up_to_date(cached_p, wid, remote_updated, remote_size, meta_cache, is_cache_file=True):
                 continue
             pending_downloads.append((wid, "工坊已更新", detail))
-        elif steam_p is not None and steam_p.is_file():
-            st = steam_p.stat()
-            # Steam VPK is considered up-to-date if file size matches and mtime isn't clearly older than remote update
-            if remote_size > 0 and st.st_size == remote_size and int(st.st_mtime) >= (remote_updated - 300):
+        elif local_client_p is not None and local_client_p.is_file():
+            if _is_local_vpk_up_to_date(local_client_p, wid, remote_updated, remote_size, meta_cache, is_cache_file=False):
                 continue
-            # Also if size matches AND Steam hasn't updated it since file creation (common when Steam preserves archive mtime),
-            # only treat as update if size differs OR mtime is strictly older than remote_updated by >1 day!
-            if remote_size > 0 and st.st_size == remote_size and int(st.st_mtime) >= (remote_updated - 86400):
-                continue
+            st = local_client_p.stat()
             reason = "大小变化(已更新)" if (remote_size > 0 and st.st_size != remote_size) else "时间戳较新(已更新)"
             pending_downloads.append((wid, reason, detail))
         else:
@@ -1378,21 +1484,33 @@ def run_sync(cfg: dict, do_download: bool, check_only: bool) -> int:
             return 0
 
         if do_download:
+            client_addons_dir.mkdir(parents=True, exist_ok=True)
             steam_ws_dir.mkdir(parents=True, exist_ok=True)
             ok_cnt = 0
             for idx, (wid, reason, d) in enumerate(pending_downloads, start=1):
                 title = d.get("title", wid)
                 file_url = d.get("file_url", "")
                 exp_size = int(d.get("file_size", 0) or 0)
-                dest = steam_ws_dir / f"{wid}.vpk"
-                log(f"  ({idx}/{len(pending_downloads)}) 正在拉取 [{wid}] {title} ...")
+                use_addons_root = _should_store_in_addons_root(
+                    wid,
+                    sub_set,
+                    explicit_ids,
+                    client_addons_dir / f"{wid}.vpk",
+                    steam_ws_dir / f"{wid}.vpk",
+                )
+                dest = (client_addons_dir / f"{wid}.vpk") if use_addons_root else (steam_ws_dir / f"{wid}.vpk")
+                target_tag = "addons" if use_addons_root else "addons\\workshop"
+                log(f"  ({idx}/{len(pending_downloads)}) 正在拉取 [{wid}] {title} -> {target_tag} ...")
                 success = False
                 if file_url:
                     success = download_via_http(file_url, dest, exp_size)
                 if not success:
                     success = download_via_steamcmd(steamcmd_exe, wid, dest, steamcmd_stage)
                 if success:
-                    steam_local_vpks[wid] = dest
+                    if use_addons_root:
+                        client_addons_ws_vpks[wid] = dest
+                    else:
+                        steam_local_vpks[wid] = dest
                     meta_cache[wid] = {
                         "time_updated": int(d.get("time_updated", 0) or 0),
                         "file_size": dest.stat().st_size,
@@ -1412,16 +1530,28 @@ def run_sync(cfg: dict, do_download: bool, check_only: bool) -> int:
     # 4. Inspect VPKs & group multi-part campaigns
     log("[4/5] 正在解析全部 VPK 结构并自动合并多卷三方图...")
     active_vpks: list[VpkInfo] = []
+    consumed_addons_names: set[str] = set()
 
-    # Workshop VPKs: prefer client addons/workshop so client & server share one copy!
+    # Workshop VPKs: prefer client addons / addons/workshop so client & server share one copy!
     for wid in all_ws_ids:
         chosen_path = None
         source_kind = ""
-        if wid in steam_local_vpks and steam_local_vpks[wid].is_file():
-            chosen_path = steam_local_vpks[wid]
+        addons_p = client_addons_ws_vpks.get(wid)
+        steam_p = steam_local_vpks.get(wid)
+        cached_p = cached_vpks.get(wid)
+
+        if wid in sub_set and steam_p is not None and steam_p.is_file():
+            chosen_path = steam_p
             source_kind = "steam"
-        elif wid in cached_vpks and cached_vpks[wid].is_file():
-            chosen_path = cached_vpks[wid]
+        elif addons_p is not None and addons_p.is_file():
+            chosen_path = addons_p
+            source_kind = "addons_ws"
+            consumed_addons_names.add(addons_p.name.lower())
+        elif steam_p is not None and steam_p.is_file():
+            chosen_path = steam_p
+            source_kind = "steam"
+        elif cached_p is not None and cached_p.is_file():
+            chosen_path = cached_p
             source_kind = "cache"
         if chosen_path is None:
             continue
@@ -1439,15 +1569,17 @@ def run_sync(cfg: dict, do_download: bool, check_only: bool) -> int:
     for p in sorted(manual_cache_dir.glob("*.vpk")):
         active_vpks.append(inspect_vpk(p, "manual_cache"))
 
-    # Client addons/*.vpk (read-only! NEVER modify client's addons folder)
+    # Client addons/*.vpk (non-workshop manual maps; skip numeric workshop VPKs already indexed above)
     client_manual_count = 0
     if client_addons_dir.is_dir():
         for p in sorted(client_addons_dir.glob("*.vpk")):
+            if p.name.lower() in consumed_addons_names or (p.stem.isdigit() and p.stem in steam_local_vpks):
+                continue
             info = inspect_vpk(p, "client_manual")
             if is_manual_map_vpk(info):
                 active_vpks.append(info)
                 client_manual_count += 1
-    log(f"      已读取客户端 addons 手动地图 VPK: {client_manual_count} 个（客户端目录保持只读不变）")
+    log(f"      已读取客户端 addons 手动地图 VPK: {client_manual_count} 个 + 工坊直下 VPK: {len(consumed_addons_names)} 个")
 
     phrases_mname = load_sm_phrases(sm_trans_dir / "missions_name.phrases.txt")
     phrases_mtitle = load_sm_phrases(sm_trans_dir / "missions_displaytitle.phrases.txt")
@@ -1535,53 +1667,69 @@ def run_sync(cfg: dict, do_download: bool, check_only: bool) -> int:
     return 0
 
 
-def inspect_subscriptions(cfg: dict, account_id: str = "", out_json: Path | None = None) -> int:
+def inspect_subscriptions(
+    cfg: dict,
+    account_id: str = "",
+    out_json: Path | None = None,
+    include_all_types: bool = False,
+) -> int:
     """Read Steam account L4D2 (550) Workshop subscriptions, check update status, and optionally save JSON."""
+    tools_dir = Path(__file__).resolve().parent
     client_l4d2_dir = resolve_client_l4d2_dir(cfg)
-    steam_ws_dir = client_l4d2_dir / "addons" / "workshop"
-    lib_root = Path(cfg["library_root"])
-    ws_cache_dir = lib_root / "_workshop_cache"
-    meta_cache_path = lib_root / "_meta_cache.json"
+    client_addons_dir = (client_l4d2_dir / "addons") if str(client_l4d2_dir) else Path("")
+    steam_ws_dir = (client_addons_dir / "workshop") if str(client_l4d2_dir) else Path("")
+    lib_str = str(cfg.get("library_root") or "").strip()
+    lib_root = Path(lib_str) if lib_str else Path("")
+    ws_cache_dir = (lib_root / "_workshop_cache") if lib_str else Path("")
+    meta_cache_path = resolve_meta_cache_path(cfg)
+    client_meta_path = tools_dir / "client_meta_cache.json"
 
-    lib_root.mkdir(parents=True, exist_ok=True)
-    ws_cache_dir.mkdir(parents=True, exist_ok=True)
+    if lib_str:
+        lib_root.mkdir(parents=True, exist_ok=True)
+        ws_cache_dir.mkdir(parents=True, exist_ok=True)
 
     meta_cache: dict[str, dict] = {}
-    if meta_cache_path.is_file():
-        try:
-            meta_cache = json.loads(meta_cache_path.read_text(encoding="utf-8"))
-        except Exception:
-            meta_cache = {}
+    for mp in (client_meta_path, meta_cache_path):
+        if mp.is_file():
+            try:
+                loaded = json.loads(mp.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    meta_cache.update(loaded)
+            except Exception:
+                pass
 
     steam_path = find_steam_path(cfg)
     accounts = list_steam_accounts(steam_path)
     chosen_acc, sub_ids = read_steam_subscriptions(steam_path, account_id=account_id)
     sub_set = set(sub_ids)
 
-    sources_file = Path(__file__).resolve().parent / "workshop_sources.txt"
+    sources_file = tools_dir / "workshop_sources.txt"
     raw_manual_ids = parse_workshop_sources(sources_file)
     expanded_manual_ids, _ = expand_collections(raw_manual_ids)
     manual_set = set(expanded_manual_ids)
 
-    steam_local_vpks: dict[str, Path] = {}
-    if str(client_l4d2_dir) and steam_ws_dir.is_dir():
-        for p in steam_ws_dir.glob("*.vpk"):
-            if p.stem.isdigit():
-                steam_local_vpks[p.stem] = p
+    steam_local_vpks = _scan_numeric_vpks(steam_ws_dir) if str(client_l4d2_dir) else {}
+    client_addons_vpks = _scan_numeric_vpks(client_addons_dir) if str(client_l4d2_dir) else {}
+    cached_vpks = _scan_numeric_vpks(ws_cache_dir) if lib_str else {}
 
-    cached_vpks: dict[str, Path] = {}
-    for p in ws_cache_dir.glob("*.vpk"):
-        if p.stem.isdigit():
-            cached_vpks[p.stem] = p
-
-    all_ids = sorted(sub_set | manual_set | set(steam_local_vpks.keys()) | set(cached_vpks.keys()))
+    all_ids = sorted(
+        sub_set
+        | manual_set
+        | set(steam_local_vpks.keys())
+        | set(client_addons_vpks.keys())
+        | set(cached_vpks.keys())
+    )
     acc_label = (
         f"{chosen_acc.get('persona_name') or chosen_acc.get('account_name')} ({chosen_acc['account_id']})"
         if chosen_acc else "未检测到本地 Steam 账号"
     )
+    scope_label = "全部物品 (地图 + Mod)" if include_all_types else "仅三方战役 / 地图"
     log("======================================================================")
-    log(f"  Steam 账号: {acc_label}")
-    log(f"  账号订阅条目: {len(sub_ids)} | 客户端本地工坊: {len(steam_local_vpks)} | 离线缓存: {len(cached_vpks)}")
+    log(f"  Steam 账号: {acc_label} | 扫描范围: {scope_label}")
+    log(
+        f"  账号订阅条目: {len(sub_ids)} | 客户端工坊: {len(steam_local_vpks)} | "
+        f"客户端 addons: {len(client_addons_vpks)} | 离线缓存: {len(cached_vpks)}"
+    )
     log(f"  正在向 Steam Web API 查询 {len(all_ids)} 个工坊条目的元数据与更新状态...")
 
     ws_details = query_workshop_details(all_ids)
@@ -1589,39 +1737,77 @@ def inspect_subscriptions(cfg: dict, account_id: str = "", out_json: Path | None
     cnt_missing = 0
     cnt_update = 0
     cnt_ok = 0
+    client_meta_dirty = False
+    client_meta_store: dict[str, dict] = {}
+    if client_meta_path.is_file():
+        try:
+            loaded_cm = json.loads(client_meta_path.read_text(encoding="utf-8"))
+            if isinstance(loaded_cm, dict):
+                client_meta_store = loaded_cm
+        except Exception:
+            client_meta_store = {}
 
     for wid in all_ids:
         detail = ws_details.get(wid)
         if not detail:
             continue
-        if not is_likely_map_workshop_item(detail, set(), None):
-            continue
 
+        title = (detail.get("title", "") or wid).replace("\r", " ").replace("\n", " ").strip()
+        tags_list = [str(t.get("tag", "")).strip() for t in (detail.get("tags") or []) if isinstance(t, dict) and t.get("tag")]
+        creator = str(detail.get("creator", "") or "")
+        filename = str(detail.get("filename", "") or "")
+
+        # Persist friendly metadata (title/creator/tags) for client VPK viewer without overwriting download timestamps
+        prev_cm = client_meta_store.get(wid)
+        if not isinstance(prev_cm, dict):
+            prev_cm = {}
+        if (
+            prev_cm.get("title") != title
+            or prev_cm.get("creator") != creator
+            or prev_cm.get("tags") != tags_list
+            or prev_cm.get("filename") != filename
+        ):
+            updated_cm = dict(prev_cm)
+            updated_cm["title"] = title
+            updated_cm["creator"] = creator
+            updated_cm["filename"] = filename
+            updated_cm["tags"] = tags_list
+            client_meta_store[wid] = updated_cm
+            client_meta_dirty = True
+
+        category = classify_workshop_item(detail)
+        if not include_all_types and category != "campaign":
+            continue
         remote_updated = int(detail.get("time_updated", 0) or 0)
         remote_size = int(detail.get("file_size", 0) or 0)
-        title = (detail.get("title", "") or wid).replace("\r", " ").replace("\n", " ").strip()
         cached_p = cached_vpks.get(wid)
         steam_p = steam_local_vpks.get(wid)
+        addons_p = client_addons_vpks.get(wid)
 
         status = "ok"
         reason = "已最新"
         local_source = ""
         if cached_p is not None and cached_p.is_file():
             local_source = "离线缓存"
-            rec = meta_cache.get(wid, {})
-            rec_updated = int(rec.get("time_updated", 0) or 0)
-            local_sz = cached_p.stat().st_size
-            if not (rec_updated >= remote_updated and (remote_size == 0 or local_sz == remote_size)):
+            if not _is_local_vpk_up_to_date(cached_p, wid, remote_updated, remote_size, meta_cache, is_cache_file=True):
                 status = "update"
                 reason = "工坊已更新"
+        elif addons_p is not None and addons_p.is_file() and (wid not in sub_set or steam_p is None):
+            local_source = "客户端 addons"
+            if not _is_local_vpk_up_to_date(addons_p, wid, remote_updated, remote_size, meta_cache, is_cache_file=False):
+                st = addons_p.stat()
+                status = "update"
+                reason = "大小变化(已更新)" if (remote_size > 0 and st.st_size != remote_size) else "时间戳较新(已更新)"
         elif steam_p is not None and steam_p.is_file():
             local_source = "客户端工坊"
-            rec = meta_cache.get(wid, {})
-            rec_updated = int(rec.get("time_updated", 0) or 0)
-            st = steam_p.stat()
-            if rec_updated >= remote_updated and (remote_size == 0 or st.st_size == remote_size):
-                pass
-            elif not (remote_size > 0 and st.st_size == remote_size and int(st.st_mtime) >= (remote_updated - 86400)):
+            if not _is_local_vpk_up_to_date(steam_p, wid, remote_updated, remote_size, meta_cache, is_cache_file=False):
+                st = steam_p.stat()
+                status = "update"
+                reason = "大小变化(已更新)" if (remote_size > 0 and st.st_size != remote_size) else "时间戳较新(已更新)"
+        elif addons_p is not None and addons_p.is_file():
+            local_source = "客户端 addons"
+            if not _is_local_vpk_up_to_date(addons_p, wid, remote_updated, remote_size, meta_cache, is_cache_file=False):
+                st = addons_p.stat()
                 status = "update"
                 reason = "大小变化(已更新)" if (remote_size > 0 and st.st_size != remote_size) else "时间戳较新(已更新)"
         else:
@@ -1646,7 +1832,15 @@ def inspect_subscriptions(cfg: dict, account_id: str = "", out_json: Path | None
             "local_source": local_source,
             "subscribed": wid in sub_set,
             "manual": wid in manual_set,
+            "category": category,
+            "tags": tags_list[:6],
         })
+
+    if client_meta_dirty:
+        try:
+            client_meta_path.write_text(json.dumps(client_meta_store, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
 
     # Sort pending items first (missing, then update, then ok), then by title
     order_map = {"missing": 0, "update": 1, "ok": 2}
@@ -1660,27 +1854,96 @@ def inspect_subscriptions(cfg: dict, account_id: str = "", out_json: Path | None
         }
         out_json.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    log(f"  扫描完成：共 {len(items)} 个地图/资源条目 | 未下载 {cnt_missing} | 可更新 {cnt_update} | 已最新 {cnt_ok}")
+    log(f"  扫描完成：共 {len(items)} 个工坊条目 | 未下载 {cnt_missing} | 可更新 {cnt_update} | 已最新 {cnt_ok}")
     log("======================================================================")
     return 0
 
 
-def download_selected_ids(cfg: dict, target_ids: list[str]) -> int:
-    """Download/update only the user-selected Workshop IDs directly into client addons/workshop."""
+def _is_local_vpk_up_to_date(
+    local_path: Path | None,
+    wid: str,
+    remote_updated: int,
+    remote_size: int,
+    meta_cache: dict[str, dict],
+    is_cache_file: bool = False,
+) -> bool:
+    """Return True if local_path already exists and matches the latest Workshop revision/size."""
+    if local_path is None or not local_path.is_file():
+        return False
+    rec = meta_cache.get(wid, {})
+    rec_updated = int(rec.get("time_updated", 0) or 0)
+    try:
+        st = local_path.stat()
+    except OSError:
+        return False
+    if rec_updated >= remote_updated and (remote_size == 0 or st.st_size == remote_size):
+        return True
+    if not is_cache_file and remote_size > 0 and st.st_size == remote_size and int(st.st_mtime) >= (remote_updated - 86400):
+        return True
+    return False
+
+
+def download_selected_ids(
+    cfg: dict,
+    target_ids: list[str],
+    force: bool = False,
+    account_id: str = "",
+    runtime_sub_added: set[str] | None = None,
+    runtime_sub_removed: set[str] | None = None,
+) -> int:
+    """
+    Download/update the user-selected Workshop IDs:
+    - Subscribed items (for the active Steam account) -> <client_left4dead2>/addons/workshop/<wid>.vpk
+    - Unsubscribed / manual items -> <client_left4dead2>/addons/<wid>.vpk
+      (so L4D2 will NOT auto-delete them on startup when checking account subscriptions!)
+    - If no client directory is configured -> <library_root>/_workshop_cache/<wid>.vpk
+    """
     clean_ids = [w.strip() for w in target_ids if w.strip().isdigit()]
     if not clean_ids:
-        log("[提示] 未选择任何需要下载或更新的工坊地图 ID。")
+        log("[提示] 未选择任何需要下载或更新的工坊物品 ID。")
         return 0
 
+    tools_dir = Path(__file__).resolve().parent
     client_l4d2_dir = resolve_client_l4d2_dir(cfg)
-    lib_root = Path(cfg["library_root"])
-    client_ws_dir = (client_l4d2_dir / "addons" / "workshop") if str(client_l4d2_dir) else (lib_root / "_workshop_cache")
-    steamcmd_stage = lib_root / "_steamcmd_stage"
-    meta_cache_path = lib_root / "_meta_cache.json"
+    lib_str = str(cfg.get("library_root") or "").strip()
+    lib_root = Path(lib_str) if lib_str else Path("")
+    ws_cache_dir = (lib_root / "_workshop_cache") if lib_str else Path("")
+
+    has_client = bool(str(client_l4d2_dir))
+    if has_client:
+        client_addons_dir = client_l4d2_dir / "addons"
+        client_ws_dir = client_addons_dir / "workshop"
+    elif lib_str:
+        client_addons_dir = ws_cache_dir
+        client_ws_dir = ws_cache_dir
+    else:
+        log("[错误] 尚未配置客户端目录或按需地图库路径，无法确定下载目录。")
+        return 1
+
+    steamcmd_stage = (lib_root / "_steamcmd_stage") if lib_str else (Path(tempfile.gettempdir()) / "l4d2_steamcmd_stage")
+    meta_cache_path = resolve_meta_cache_path(cfg)
+    client_meta_path = tools_dir / "client_meta_cache.json"
     steamcmd_exe = resolve_steamcmd_exe(cfg)
 
-    lib_root.mkdir(parents=True, exist_ok=True)
+    if lib_str:
+        lib_root.mkdir(parents=True, exist_ok=True)
+    client_addons_dir.mkdir(parents=True, exist_ok=True)
     client_ws_dir.mkdir(parents=True, exist_ok=True)
+
+    # Determine active Steam account subscriptions + manual list to route manual/unsubscribed items into addons\
+    effective_aid = str(account_id or cfg.get("active_account_id") or "").strip()
+    steam_path = find_steam_path(cfg)
+    _, sub_ids = read_steam_subscriptions(steam_path, account_id=effective_aid)
+    sub_set = set(sub_ids)
+    if runtime_sub_added:
+        sub_set.update(str(x).strip() for x in runtime_sub_added if str(x).strip().isdigit())
+    if runtime_sub_removed:
+        sub_set.difference_update(str(x).strip() for x in runtime_sub_removed if str(x).strip().isdigit())
+
+    sources_file = tools_dir / "workshop_sources.txt"
+    raw_manual_ids = parse_workshop_sources(sources_file)
+    expanded_manual_ids, _ = expand_collections(raw_manual_ids)
+    manual_set = set(expanded_manual_ids)
 
     meta_cache: dict[str, dict] = {}
     if meta_cache_path.is_file():
@@ -1689,37 +1952,131 @@ def download_selected_ids(cfg: dict, target_ids: list[str]) -> int:
         except Exception:
             meta_cache = {}
 
+    client_meta_cache: dict[str, dict] = {}
+    if client_meta_path.is_file():
+        try:
+            client_meta_cache = json.loads(client_meta_path.read_text(encoding="utf-8"))
+        except Exception:
+            client_meta_cache = {}
+
+    merged_meta: dict[str, dict] = {}
+    merged_meta.update(client_meta_cache)
+    merged_meta.update(meta_cache)
+
     log("======================================================================")
-    log(f"  下载目标目录 (客户端与服务端共用): {client_ws_dir}")
-    log(f"  正在获取 {len(clean_ids)} 个已勾选工坊地图的下载地址...")
+    if has_client:
+        log(f"  已订阅目标目录: {client_ws_dir}")
+        log(f"  手动/未订阅目录: {client_addons_dir} (防游戏启动自动删除)")
+    else:
+        log(f"  下载目标目录: {client_ws_dir}")
+    log(f"  正在获取 {len(clean_ids)} 个已勾选工坊物品的版本与下载地址...")
     ws_details = query_workshop_details(clean_ids)
 
     ok_cnt = 0
+    skip_cnt = 0
+    moved_cnt = 0
     for idx, wid in enumerate(clean_ids, start=1):
         d = ws_details.get(wid, {})
         title = (d.get("title", wid) or wid).replace("\r", " ").replace("\n", " ").strip()
         file_url = d.get("file_url", "")
+        remote_updated = int(d.get("time_updated", 0) or 0)
         exp_size = int(d.get("file_size", 0) or 0)
-        dest = client_ws_dir / f"{wid}.vpk"
-        log(f"  ({idx}/{len(clean_ids)}) 正在下载/更新 [{wid}] {title} ...")
+        tags_list = [str(t.get("tag", "")).strip() for t in (d.get("tags") or []) if isinstance(t, dict) and t.get("tag")]
+
+        addons_path = (client_addons_dir / f"{wid}.vpk") if has_client else None
+        ws_path = (client_ws_dir / f"{wid}.vpk") if has_client else None
+        use_addons_root = (
+            _should_store_in_addons_root(wid, sub_set, manual_set, addons_path, ws_path)
+            if has_client
+            else False
+        )
+        dest = (addons_path if use_addons_root else ws_path) if has_client else (ws_cache_dir / f"{wid}.vpk")
+        alt_cache = (ws_cache_dir / f"{wid}.vpk") if (lib_str and ws_cache_dir not in (client_ws_dir, client_addons_dir)) else None
+        target_label = "addons" if use_addons_root else ("addons\\workshop" if has_client else "_workshop_cache")
+
+        if not force and d:
+            if _is_local_vpk_up_to_date(dest, wid, remote_updated, exp_size, merged_meta, is_cache_file=not has_client) or (
+                alt_cache is not None and _is_local_vpk_up_to_date(alt_cache, wid, remote_updated, exp_size, merged_meta, is_cache_file=True)
+            ):
+                log(f"  ({idx}/{len(clean_ids)}) [跳过] [{wid}] {title} 本地已最新 ({target_label})，无需重复下载。")
+                skip_cnt += 1
+                continue
+            # If this manual/unsubscribed item already has an up-to-date copy in addons\workshop\, relocate it into addons\ directly!
+            if (
+                has_client
+                and use_addons_root
+                and ws_path is not None
+                and addons_path is not None
+                and _is_local_vpk_up_to_date(ws_path, wid, remote_updated, exp_size, merged_meta, is_cache_file=False)
+            ):
+                try:
+                    os.replace(ws_path, addons_path)
+                except OSError:
+                    try:
+                        shutil.move(str(ws_path), str(addons_path))
+                    except OSError:
+                        pass
+                if addons_path.is_file():
+                    log(f"  ({idx}/{len(clean_ids)}) [迁移] [{wid}] {title} 已从 addons\\workshop 移至 addons 根目录（防游戏启动删除）。")
+                    rec = {
+                        "time_updated": remote_updated,
+                        "file_size": addons_path.stat().st_size,
+                        "title": title,
+                        "creator": str(d.get("creator", "") or ""),
+                        "filename": str(d.get("filename", "") or ""),
+                        "tags": tags_list,
+                        "downloaded_at": int(time.time()),
+                    }
+                    meta_cache[wid] = rec
+                    client_meta_cache[wid] = rec
+                    moved_cnt += 1
+                    continue
+
+        log(f"  ({idx}/{len(clean_ids)}) 正在下载/更新 [{wid}] {title} -> {target_label} ...")
         success = False
         if file_url:
             success = download_via_http(file_url, dest, exp_size)
         if not success:
             success = download_via_steamcmd(steamcmd_exe, wid, dest, steamcmd_stage)
         if success:
-            meta_cache[wid] = {
-                "time_updated": int(d.get("time_updated", 0) or 0),
+            # Remove stale unsubscribed duplicate in addons\workshop\ if we saved into addons\ root
+            if has_client and use_addons_root and wid not in sub_set and ws_path is not None and ws_path.is_file():
+                try:
+                    ws_path.unlink()
+                except OSError:
+                    pass
+            rec = {
+                "time_updated": remote_updated,
                 "file_size": dest.stat().st_size,
                 "title": title,
+                "creator": str(d.get("creator", "") or ""),
+                "filename": str(d.get("filename", "") or ""),
+                "tags": tags_list,
                 "downloaded_at": int(time.time()),
             }
+            meta_cache[wid] = rec
+            client_meta_cache[wid] = rec
             ok_cnt += 1
 
-    meta_cache_path.write_text(json.dumps(meta_cache, ensure_ascii=False, indent=2), encoding="utf-8")
-    log(f"  下载/更新完成: {ok_cnt} / {len(clean_ids)} 成功。请点击「重建索引」以生成软连接与地图列表。")
+    if ok_cnt > 0 or moved_cnt > 0:
+        meta_cache_path.write_text(json.dumps(meta_cache, ensure_ascii=False, indent=2), encoding="utf-8")
+        if client_meta_path != meta_cache_path:
+            try:
+                client_meta_path.write_text(json.dumps(client_meta_cache, ensure_ascii=False, indent=2), encoding="utf-8")
+            except Exception:
+                pass
+
+    total_done = ok_cnt + moved_cnt + skip_cnt
+    if ok_cnt == 0 and moved_cnt == 0 and skip_cnt == len(clean_ids):
+        log(f"  全部 {skip_cnt} 个条目本地均为最新版本，无需重复下载。")
+    elif str(cfg.get("left4dead2_dir") or "").strip() and lib_str:
+        moved_part = f" | 迁移至 addons {moved_cnt}" if moved_cnt else ""
+        log(f"  下载/更新完成: 成功 {ok_cnt}{moved_part} | 跳过已最新 {skip_cnt} / 共 {len(clean_ids)}。可在客户端管理页启用，或点击「重建索引」同步至服务端冷库。")
+    else:
+        moved_part = f" | 迁移至 addons {moved_cnt}" if moved_cnt else ""
+        log(f"  下载/更新完成: 成功 {ok_cnt}{moved_part} | 跳过已最新 {skip_cnt} / 共 {len(clean_ids)}。可直接在「客户端管理」页启用。")
     log("======================================================================")
-    return 0 if ok_cnt == len(clean_ids) else 1
+    return 0 if total_done == len(clean_ids) else 1
 
 
 def main() -> int:
@@ -1727,8 +2084,12 @@ def main() -> int:
     parser.add_argument("--no-download", action="store_true", help="Skip downloading updates; rebuild index from local VPKs only")
     parser.add_argument("--check-only", action="store_true", help="Only check which Workshop items have updates without downloading")
     parser.add_argument("--list-subscriptions-json", type=str, default="", help="Inspect Steam account subscriptions & write JSON status file")
+    parser.add_argument("--include-all-types", action="store_true", help="Include all Workshop types (weapons/survivors/sounds/UI/mods) in subscription scan")
     parser.add_argument("--account-id", type=str, default="", help="Steam 32-bit account ID for reading 550_subscriptions.vdf")
     parser.add_argument("--download-ids", type=str, default="", help="Comma-separated Workshop IDs to download/update")
+    parser.add_argument("--runtime-sub-added", type=str, default="", help="Comma-separated Workshop IDs newly subscribed in current session")
+    parser.add_argument("--runtime-sub-removed", type=str, default="", help="Comma-separated Workshop IDs newly unsubscribed in current session")
+    parser.add_argument("--force", action="store_true", help="Force re-downloading even if local VPK is already up to date")
     parser.add_argument("--enable-cold-mode", action="store_true", help="Build symlink map library & switch server workshop junction to _empty")
     parser.add_argument("--disable-cold-mode", action="store_true", help="Disable on-demand mode & clear server workshop junction (client addons untouched)")
     args = parser.parse_args()
@@ -1736,14 +2097,42 @@ def main() -> int:
     cfg = load_config()
     srv_str = str(cfg.get("left4dead2_dir") or "").strip()
     lib_str = str(cfg.get("library_root") or "").strip()
+    client_dir = resolve_client_l4d2_dir(cfg)
+
+    if args.list_subscriptions_json:
+        if not lib_str and not str(client_dir):
+            log("[错误] 尚未配置客户端目录或按需地图库路径，请先在界面中设置路径。")
+            return 1
+        return inspect_subscriptions(
+            cfg,
+            account_id=args.account_id,
+            out_json=Path(args.list_subscriptions_json),
+            include_all_types=bool(args.include_all_types),
+        )
+
+    if args.download_ids:
+        if not lib_str and not str(client_dir):
+            log("[错误] 尚未配置客户端目录或按需地图库路径，请先在界面中设置路径。")
+            return 1
+        rt_add = {w.strip() for w in args.runtime_sub_added.split(",") if w.strip().isdigit()}
+        rt_rem = {w.strip() for w in args.runtime_sub_removed.split(",") if w.strip().isdigit()}
+        return download_selected_ids(
+            cfg,
+            args.download_ids.split(","),
+            force=bool(args.force),
+            account_id=args.account_id,
+            runtime_sub_added=rt_add,
+            runtime_sub_removed=rt_rem,
+        )
+
     if not lib_str:
         log("[错误] 尚未配置按需地图库路径 (library_root)，请先在界面中设置路径。")
         return 1
-    if not args.list_subscriptions_json and not args.download_ids and not srv_str:
+    if not srv_str:
         log("[错误] 尚未配置服务端目录 (left4dead2_dir)，请先在界面中设置路径。")
         return 1
 
-    l4d2_dir = Path(srv_str) if srv_str else Path("")
+    l4d2_dir = Path(srv_str)
     addons_dir = l4d2_dir / "addons"
     workshop_junction = addons_dir / "workshop"
     lib_root = Path(lib_str)
@@ -1753,11 +2142,6 @@ def main() -> int:
     cold_marker = lib_root / ".cold_mode_enabled"
 
     try:
-        if args.list_subscriptions_json:
-            return inspect_subscriptions(cfg, account_id=args.account_id, out_json=Path(args.list_subscriptions_json))
-
-        if args.download_ids:
-            return download_selected_ids(cfg, args.download_ids.split(","))
         if args.disable_cold_mode:
             if is_process_running("srcds.exe"):
                 log("[错误] 检测到 srcds.exe 正在运行！请先关闭服务器再执行关闭。")

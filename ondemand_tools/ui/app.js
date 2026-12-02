@@ -9,10 +9,106 @@
 
   const I18N = {
     zh: {
-      title: "L4D2 三方图按需加载 / 创意工坊订阅管理",
-      subtitle: "Steam 扫码/多账号切换 · 工坊浏览预览与下载 · 客户端只读 · 零空间软连接图库",
+      title: "L4D2 创意工坊与地图管理 · 服务端",
+      subtitle: "按需冷加载 · 零空间软连接图库 · 离线工坊同步与订阅管理",
+      title_client: "L4D2 创意工坊与地图管理 · 客户端",
+      subtitle_client: "多卷战役成组启停 · VPK 冲突检测 · 启用预设 · A2S 查服同步",
+      mode_tab_server: "服务端",
+      mode_tab_client: "客户端",
+      nav_client: "VPK 启停",
       nav_manager: "订阅与按需管理",
+      nav_manager_client: "订阅与下载",
       nav_workshop: "创意工坊浏览",
+      scope_all: "全部物品 (地图+Mod)",
+      scope_maps: "仅三方战役",
+      cat_all: "全部分类",
+      cat_campaign: "三方战役",
+      cat_all_mods: "全部 Mod (非地图)",
+      cat_weapon: "武器 / 物品",
+      cat_survivor: "人物 / 特感",
+      cat_sound: "音效 / 音乐",
+      cat_ui: "界面 / 脚本",
+      cat_mod: "其他 Mod",
+      need_client_or_lib: "请先设置「客户端目录」或「按需地图库」路径。",
+      cli_rescan: "重新扫描 VPK",
+      cli_open_dir: "打开 addons",
+      cli_launch_game: "启动 L4D2",
+      cli_a2s_label: "服务器地址 (A2S)",
+      cli_a2s_sync: "查服并启用当前图",
+      cli_a2s_connect: "启用并连服",
+      cli_a2s_auto: "每 5 秒自动监听换图",
+      cli_a2s_idle: "A2S 未监听",
+      cli_a2s_listening: "监听中 · {map}",
+      cli_a2s_listening_wait: "正在监听服务器...",
+      cli_a2s_fail: "A2S 查询失败：{err}",
+      cli_a2s_matched: "服务器「{srv}」地图 {map} → 已整组启用：{titles}",
+      cli_a2s_official: "服务器「{srv}」运行官图或未匹配三方图 ({map}) → 已禁用全部战役",
+      cli_preset_label: "启用预设",
+      cli_preset_empty: "— 暂无预设 —",
+      cli_preset_apply: "应用预设",
+      cli_preset_save: "保存预设",
+      cli_preset_del: "删除",
+      cli_keep_mods: "切图时保持非地图 Mod 启用",
+      cli_table_title: "本地 VPK 启停列表 (addonlist.txt)",
+      cli_stat_groups: "战役",
+      cli_stat_mods: "Mod",
+      cli_stat_enabled: "已启用",
+      cli_no_conflict: "✓ 无冲突",
+      cli_conflict_badge: "⚠ 冲突 {n} 处",
+      cli_view_grouped: "按战役成组",
+      cli_view_flat: "逐个 VPK",
+      cli_enable_sel: "启用",
+      cli_disable_sel: "禁用",
+      cli_batch_btn: "批量",
+      cli_st_partial: "部分启用",
+      cli_select_first: "请先在列表中勾选至少一个条目。",
+      cli_solo_btn: "只启此图",
+      cli_solo_tip: "仅启用此战役，自动禁用其他三方战役（保留常驻 Mod）",
+      cli_detail_btn: "详情",
+      cli_detail_tip: "查看 Steam 创意工坊详情画廊、简介与依赖",
+      cli_size_tip: "总占用 {total} · 已启用 {enabled}",
+      cli_disable_maps: "禁全部战役",
+      cli_enable_all: "全部启用",
+      cli_disable_all: "全部禁用",
+      cli_filter_ph: "搜索名称、地图代码、工坊 ID、文件名...",
+      cli_st_all: "全部状态",
+      cli_st_on: "已启用",
+      cli_st_off: "已禁用",
+      cli_st_conflict: "存在冲突",
+      cli_col_toggle: "启停",
+      cli_col_cat: "分类",
+      cli_col_title: "战役 / Mod 名称",
+      cli_col_maps: "包含地图 / 文件与冲突",
+      cli_empty_title: "未扫描到客户端 VPK",
+      cli_empty_desc: "请确认上方客户端 left4dead2 目录正确，或前往「创意工坊浏览」订阅下载",
+      cli_flt_empty_title: "没有符合筛选条件的本地 VPK",
+      cli_flt_empty_desc: "尝试清空搜索词或重置分类、状态筛选条件",
+      cli_parts_fmt: "{n} 分卷",
+      cli_applied_toast: "已写入 addonlist.txt：启用 {on} 项，禁用 {off} 项。",
+      client_bad_dir: "未找到有效的客户端 left4dead2\\addons 目录，请先检查路径。",
+      conflict_modal_title: "已启用 VPK 文件冲突检测",
+      conflict_tab_all: "全部冲突",
+      conflict_tab_mod: "Mod 冲突",
+      conflict_tab_camp: "战役重叠",
+      conflict_camp_tip_fmt: "当前有 {n} 对三方战役因同时启用产生了资源重叠。建议点击右侧按钮禁用全部战役，或仅启用当前要玩的单张战役。",
+      conflict_shown_fmt: "显示前 {s} / 共 {t} 对冲突（涉及 {a} 个已启用 VPK）",
+      conflict_files_fmt: "重叠 {n} 个文件",
+      conflict_disable_btn: "禁用",
+      conflict_none_msg: "当前所有已启用的 VPK 之间未发现文件覆盖冲突，非常干净！",
+      conflict_kind_mod: "Mod 冲突",
+      conflict_kind_camp: "战役重叠",
+      conflict_item_badge: "⚠ {n} 冲突",
+      preset_modal_title: "保存当前启用状态为预设",
+      preset_modal_desc: "输入预设名称以记录当前已启用的 VPK（共 {n} 项）；保留已有名称将覆盖更新，输入新名称将另存为新预设。",
+      preset_name_ph: "例如：纯净联机 / 仅常驻 Mod / 整活娱乐...",
+      preset_saved_ok: "已保存预设「{name}」。",
+      preset_updated_ok: "已覆盖更新预设「{name}」。",
+      preset_applied_ok: "已应用预设「{name}」：启用 {on} 项，禁用 {off} 项。",
+      preset_applied_missing: "已应用预设「{name}」（启用 {on} 项，跳过 {miss} 个本地不存在的 VPK）。",
+      preset_deleted_ok: "已删除预设。",
+      preset_select_first: "请先在下拉框中选择一个预设。",
+      preset_confirm_del: "确定要删除预设「{name}」吗？",
+      preset_name_empty: "请输入预设名称。",
       badge_idle: "就绪",
       badge_running: "执行中...",
       lbl_srv: "服务端目录",
@@ -69,7 +165,7 @@
       col_idx: "#",
       col_chk: "选",
       col_wid: "工坊 ID",
-      col_title: "地图名称",
+      col_title: "物品名称",
       col_size: "大小",
       col_status: "状态",
       col_source: "来源",
@@ -82,6 +178,8 @@
       btn_expand: "展开",
       no_acc: "未登录 / 未检测到本地 Steam 账号",
       no_selection: "请先在列表中勾选至少一个需要下载或更新的地图。",
+      already_up_to_date: "所选 {n} 个条目本地均已下载且为最新版本，无需重复下载。",
+      dl_skipped_ok: "已自动跳过 {skip} 个已最新条目，开始下载/更新 {n} 项。",
       no_manual_sel: "请先在列表中勾选要删除的「手动添加」条目。",
       del_manual_ok: "已从 workshop_sources.txt 删除 {n} 个手动条目。",
       need_paths: "请先设置「服务端目录」和「按需地图库」路径。",
@@ -107,6 +205,7 @@
       src_manual: "手动添加",
       src_sub: "订阅",
       src_client: "客户端工坊",
+      src_addons: "客户端 addons",
       src_cache: "离线缓存",
       qr_title: "Steam 手机 App 扫码登录",
       qr_hint: "请使用手机 Steam App 扫描下方二维码确认登录",
@@ -191,10 +290,106 @@
       ws_auth_need: "扫码授权订阅",
     },
     en: {
-      title: "L4D2 On-Demand Map Library & Workshop Manager",
-      subtitle: "Steam QR / Multi-Account · Workshop Gallery & Download · Read-Only Client · Zero-Space Symlinks",
+      title: "L4D2 Workshop & Map Manager · Server",
+      subtitle: "On-Demand Cold Loader · Zero-Space Symlinks · Offline Workshop Sync",
+      title_client: "L4D2 Workshop & Map Manager · Client",
+      subtitle_client: "Grouped Campaign Toggle · VPK Conflict Detector · Presets · A2S Sync",
+      mode_tab_server: "Server",
+      mode_tab_client: "Client",
+      nav_client: "VPK Addons",
       nav_manager: "Subscriptions & Library",
+      nav_manager_client: "Subscriptions",
       nav_workshop: "Workshop Browser",
+      scope_all: "All Items (Maps+Mods)",
+      scope_maps: "Campaigns Only",
+      cat_all: "All Categories",
+      cat_campaign: "Campaign",
+      cat_all_mods: "All Mods (Non-Map)",
+      cat_weapon: "Weapon / Item",
+      cat_survivor: "Survivor / Infected",
+      cat_sound: "Sound / Music",
+      cat_ui: "UI / Script",
+      cat_mod: "Other Mod",
+      need_client_or_lib: "Please configure Client Dir or Map Library path first.",
+      cli_rescan: "Rescan VPKs",
+      cli_open_dir: "Open addons",
+      cli_launch_game: "Launch L4D2",
+      cli_a2s_label: "Server Addr (A2S)",
+      cli_a2s_sync: "Query & Match",
+      cli_a2s_connect: "Match & Connect",
+      cli_a2s_auto: "Auto-listen every 5s",
+      cli_a2s_idle: "A2S Idle",
+      cli_a2s_listening: "Listening · {map}",
+      cli_a2s_listening_wait: "Listening to server...",
+      cli_a2s_fail: "A2S query failed: {err}",
+      cli_a2s_matched: "Server '{srv}' map {map} -> Enabled group: {titles}",
+      cli_a2s_official: "Server '{srv}' on official/unmatched map ({map}) -> All campaigns disabled",
+      cli_preset_label: "Preset",
+      cli_preset_empty: "— No Presets —",
+      cli_preset_apply: "Apply",
+      cli_preset_save: "Save Preset",
+      cli_preset_del: "Delete",
+      cli_keep_mods: "Keep non-map Mods enabled when switching campaigns",
+      cli_table_title: "Local VPK Addons (addonlist.txt)",
+      cli_stat_groups: "Campaigns",
+      cli_stat_mods: "Mods",
+      cli_stat_enabled: "Enabled",
+      cli_no_conflict: "✓ No Conflicts",
+      cli_conflict_badge: "⚠ {n} Conflicts",
+      cli_view_grouped: "Grouped",
+      cli_view_flat: "Flat VPKs",
+      cli_enable_sel: "Enable",
+      cli_disable_sel: "Disable",
+      cli_batch_btn: "Batch",
+      cli_st_partial: "Partial",
+      cli_select_first: "Please check at least one item in the list first.",
+      cli_solo_btn: "Solo",
+      cli_solo_tip: "Enable only this campaign and disable all other campaigns (keep Mods)",
+      cli_detail_btn: "Details",
+      cli_detail_tip: "Open Steam Workshop detail gallery & description",
+      cli_size_tip: "Total {total} · Enabled {enabled}",
+      cli_disable_maps: "Disable All Campaigns",
+      cli_enable_all: "Enable All",
+      cli_disable_all: "Disable All",
+      cli_filter_ph: "Search title, map name, Workshop ID, filename...",
+      cli_st_all: "All States",
+      cli_st_on: "Enabled",
+      cli_st_off: "Disabled",
+      cli_st_conflict: "Conflicted",
+      cli_col_toggle: "State",
+      cli_col_cat: "Category",
+      cli_col_title: "Campaign / Mod Title",
+      cli_col_maps: "Maps / File & Conflicts",
+      cli_empty_title: "No Client VPKs Found",
+      cli_empty_desc: "Verify the client left4dead2 directory above, or switch to Workshop Browser to subscribe and download.",
+      cli_flt_empty_title: "No Matching Local VPKs",
+      cli_flt_empty_desc: "Try clearing the search query or resetting category/state filters.",
+      cli_parts_fmt: "{n} parts",
+      cli_applied_toast: "Updated addonlist.txt: {on} enabled, {off} disabled.",
+      client_bad_dir: "Valid client left4dead2\\addons directory not found. Please check the path.",
+      conflict_modal_title: "Enabled VPK File Conflict Inspector",
+      conflict_tab_all: "All Conflicts",
+      conflict_tab_mod: "Mod Conflicts",
+      conflict_tab_camp: "Campaign Overlaps",
+      conflict_camp_tip_fmt: "{n} pairs of enabled campaigns share overlapping assets. Disable unused campaigns or enable only your active campaign.",
+      conflict_shown_fmt: "Showing top {s} / {t} conflict pairs ({a} enabled VPKs involved)",
+      conflict_files_fmt: "{n} overlapping files",
+      conflict_disable_btn: "Disable",
+      conflict_none_msg: "No file-override conflicts detected among currently enabled VPKs!",
+      conflict_kind_mod: "Mod Conflict",
+      conflict_kind_camp: "Campaign Overlap",
+      conflict_item_badge: "⚠ {n} conflicts",
+      preset_modal_title: "Save Current Enabled Loadout as Preset",
+      preset_modal_desc: "Enter a name to save the {n} enabled VPK(s). Keeping an existing name overwrites it; a new name creates a new preset.",
+      preset_name_ph: "e.g. Clean Co-op / Core Mods Only / Fun Pack...",
+      preset_saved_ok: "Saved preset '{name}'.",
+      preset_updated_ok: "Updated preset '{name}'.",
+      preset_applied_ok: "Applied preset '{name}': {on} enabled, {off} disabled.",
+      preset_applied_missing: "Applied preset '{name}' ({on} enabled, {miss} missing local VPKs skipped).",
+      preset_deleted_ok: "Preset deleted.",
+      preset_select_first: "Please select a preset from the dropdown first.",
+      preset_confirm_del: "Delete preset '{name}'?",
+      preset_name_empty: "Please enter a preset name.",
       badge_idle: "Ready",
       badge_running: "Running...",
       lbl_srv: "Server Dir",
@@ -251,7 +446,7 @@
       col_idx: "#",
       col_chk: "Sel",
       col_wid: "Workshop ID",
-      col_title: "Map Title",
+      col_title: "Item Title",
       col_size: "Size",
       col_status: "Status",
       col_source: "Source",
@@ -264,6 +459,8 @@
       btn_expand: "Expand",
       no_acc: "Not signed in / No local Steam account",
       no_selection: "Please check at least one map to download or update.",
+      already_up_to_date: "All {n} selected item(s) are already downloaded and up to date.",
+      dl_skipped_ok: "Skipped {skip} up-to-date item(s); downloading {n} pending item(s).",
       no_manual_sel: "Please check at least one manually added item to delete.",
       del_manual_ok: "Removed {n} manual item(s) from workshop_sources.txt.",
       need_paths: "Please configure Server Dir and Map Library first.",
@@ -289,6 +486,7 @@
       src_manual: "Manual",
       src_sub: "Subscribed",
       src_client: "Client Workshop",
+      src_addons: "Client addons",
       src_cache: "Offline Cache",
       qr_title: "Steam Mobile App QR Login",
       qr_hint: "Scan the QR code below with the Steam Mobile App to sign in",
@@ -375,7 +573,8 @@
   };
 
   const state = {
-    view: "manager",
+    appMode: "server", // "server" | "client"
+    view: "manager", // "client" | "manager" | "workshop"
     lang: "zh",
     theme: "light",
     logCollapsed: false,
@@ -384,6 +583,7 @@
     isMaximized: false,
     accounts: [],
     activeAccountId: "",
+    subScope: "all", // "all" | "maps"
     items: [],
     manualWids: new Set(),
     subscribedWids: new Set(),
@@ -393,10 +593,37 @@
     downloadingWids: new Set(),
     subFilterQuery: "",
     subFilterStatus: "all",
+    subFilterCategory: "all",
     subFilterSource: "all",
     sortCol: "",
     sortDesc: false,
     confirmResolver: null,
+    // Client Addon Manager state
+    cliLoadedOnce: false,
+    cliScanning: false,
+    cliItems: [],
+    cliGroups: [],
+    cliConflicts: { pair_count: 0, shown_count: 0, mod_conflict_count: 0, campaign_overlap_count: 0, addon_count: 0, pairs: [] },
+    cliStats: { total: 0, campaigns: 0, campaign_groups: 0, mods: 0, enabled: 0, conflicts: 0, conflicted_addons: 0 },
+    cliPresets: [],
+    cliGroupView: true,
+    cliExpandedGroups: new Set(),
+    cliCheckedKeys: new Set(),
+    cliVisibleCheckKeys: [],
+    cliLastCheckIdx: -1,
+    cliFilterQuery: "",
+    cliFilterCat: "all",
+    cliFilterState: "all",
+    cliSortCol: "",
+    cliSortDesc: false,
+    cliKeepMods: true,
+    cliA2sAddr: "127.0.0.1:27015",
+    cliA2sAuto: false,
+    cliA2sTimer: null,
+    cliA2sStatusKind: "idle", // "idle" | "listening" | "err"
+    cliA2sStatusText: "",
+    conflictModalTab: "all",
+    conflictModalFilterKey: "",
     // Workshop browser state
     tagGroups: [],
     tagZhLookup: {},
@@ -612,18 +839,104 @@
     }
   }
 
+  function translateCategory(cat) {
+    const key = `cat_${cat || "mod"}`;
+    const dict = I18N[state.lang] || I18N.zh;
+    return dict[key] || tr("cat_mod");
+  }
+
   // =========================================================================
-  // View Switcher (Manager <-> Workshop Browser)
+  // View Switcher (Client <-> Manager <-> Workshop Browser) & App Mode
   // =========================================================================
 
+  function applyAppModeUI() {
+    const isClient = state.appMode === "client";
+    document.body.classList.toggle("mode-client", isClient);
+    document.body.classList.toggle("mode-server", !isClient);
+    const btnSrv = $("mode-btn-server");
+    const btnCli = $("mode-btn-client");
+    if (btnSrv) btnSrv.classList.toggle("active", !isClient);
+    if (btnCli) btnCli.classList.toggle("active", isClient);
+    const titleEl = document.querySelector(".brand-title");
+    const subEl = document.querySelector(".brand-subtitle");
+    if (titleEl) titleEl.textContent = tr(isClient ? "title_client" : "title");
+    if (subEl) subEl.textContent = tr(isClient ? "subtitle_client" : "subtitle");
+    const mgrLbl = $("tab-manager-label");
+    if (mgrLbl) mgrLbl.textContent = tr(isClient ? "nav_manager_client" : "nav_manager");
+    updateSubScopeUI();
+  }
+
+  async function switchAppMode(newMode, persist = true) {
+    const target = newMode === "client" ? "client" : "server";
+    const changed = state.appMode !== target;
+    state.appMode = target;
+
+    if (target === "client") {
+      state.subScope = "all";
+    } else if (changed) {
+      state.subScope = "maps";
+    }
+    applyAppModeUI();
+    renderTable();
+
+    if (persist && api()) {
+      const res = await api().set_app_mode(target);
+      if (res && typeof res.cold_mode === "boolean") {
+        state.coldMode = res.cold_mode;
+        updateModeUI();
+      }
+    }
+
+    // Smoothly align current view with the active mode
+    if (target === "server" && state.view === "client") {
+      switchView("manager");
+    } else if (target === "client" && (changed && state.view === "manager")) {
+      switchView("client");
+    } else if (target === "client" && state.view === "client" && !state.cliLoadedOnce) {
+      refreshClientAddons();
+    }
+
+    // Update Workshop default Campaigns filter when user hasn't loaded Workshop yet
+    if (!state.wsLoadedOnce) {
+      if (target === "client") {
+        state.wsSelectedTags = new Set();
+        state.wsCollapsedGroups = new Set();
+      } else {
+        state.wsSelectedTags = new Set(["Campaigns"]);
+        state.wsCollapsedGroups = new Set(["survivors", "infected", "weapons", "items"]);
+      }
+      renderTagSidebar();
+    }
+  }
+
+  function updateSubScopeUI() {
+    const isAll = state.subScope === "all";
+    const btnAll = $("btn-scope-all");
+    const btnMaps = $("btn-scope-maps");
+    if (btnAll) btnAll.classList.toggle("active", isAll);
+    if (btnMaps) btnMaps.classList.toggle("active", !isAll);
+    const catWrap = $("sub-filter-cat-wrap");
+    if (catWrap) catWrap.classList.toggle("hidden", !isAll);
+    if (!isAll && state.subFilterCategory !== "all") {
+      state.subFilterCategory = "all";
+      const selCat = $("sel-filter-category");
+      if (selCat) selCat.value = "all";
+    }
+  }
+
   function switchView(view) {
-    state.view = view === "workshop" ? "workshop" : "manager";
+    if (view !== "client" && view !== "workshop") view = "manager";
+    state.view = view;
+    $("tab-client").classList.toggle("active", state.view === "client");
     $("tab-manager").classList.toggle("active", state.view === "manager");
     $("tab-workshop").classList.toggle("active", state.view === "workshop");
+    $("view-client").classList.toggle("hidden", state.view !== "client");
     $("view-manager").classList.toggle("hidden", state.view !== "manager");
     $("view-workshop").classList.toggle("hidden", state.view !== "workshop");
 
-    if (state.view === "workshop" && !state.wsLoadedOnce) {
+    if (state.view === "client" && !state.cliLoadedOnce) {
+      refreshClientAddons();
+    } else if (state.view === "workshop" && !state.wsLoadedOnce) {
       fetchWorkshopBrowse(1);
     }
   }
@@ -635,8 +948,11 @@
   function applyTheme(theme, persist = false) {
     state.theme = theme === "dark" ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", state.theme);
-    $("theme-light").classList.toggle("active", state.theme === "light");
-    $("theme-dark").classList.toggle("active", state.theme === "dark");
+    const btnTheme = $("btn-toggle-theme");
+    if (btnTheme) {
+      btnTheme.textContent = state.theme === "dark" ? "☀" : "☾";
+      btnTheme.title = state.theme === "dark" ? "Warm Alabaster (Light)" : "Obsidian Studio (Dark)";
+    }
     if (persist && api()) {
       api().save_ui_prefs(state.theme, state.lang, state.logCollapsed);
     }
@@ -645,8 +961,11 @@
   function applyLang(lang, persist = false) {
     state.lang = lang === "en" ? "en" : "zh";
     document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
-    $("lang-zh").classList.toggle("active", state.lang === "zh");
-    $("lang-en").classList.toggle("active", state.lang === "en");
+    const btnLang = $("btn-toggle-lang");
+    if (btnLang) {
+      btnLang.textContent = state.lang === "zh" ? "EN" : "中文";
+      btnLang.title = state.lang === "zh" ? "Switch to English" : "切换为中文";
+    }
 
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       const k = el.getAttribute("data-i18n");
@@ -657,10 +976,17 @@
       if (k) el.setAttribute("placeholder", tr(k));
     });
 
+    applyAppModeUI();
     updateRunningUI();
     updateModeUI();
     renderAccounts();
     renderTable();
+    renderClientPresets();
+    updateA2sStatusUI();
+    renderClientTable();
+    if ($("modal-conflicts").classList.contains("open")) {
+      renderConflictModal();
+    }
     updateLogCollapseUI();
     renderTagSidebar();
     renderWorkshopGrid();
@@ -675,8 +1001,12 @@
 
   function updateRunningUI() {
     const badge = $("status-badge");
-    badge.classList.toggle("running", state.running);
-    $("status-badge-text").textContent = tr(state.running ? "badge_running" : "badge_idle");
+    if (badge) {
+      badge.classList.toggle("hidden", !state.running);
+      badge.classList.toggle("running", state.running);
+    }
+    const txt = $("status-badge-text");
+    if (txt) txt.textContent = tr("badge_running");
 
     ["btn-check", "btn-download", "btn-index", "btn-enable", "btn-disable"].forEach((id) => {
       const el = $(id);
@@ -702,11 +1032,13 @@
     const map = [
       ["inp-srv", cfg.left4dead2_dir || ""],
       ["inp-client", cfg.client_left4dead2_dir || ""],
+      ["inp-client-view", cfg.client_left4dead2_dir || ""],
       ["inp-lib", cfg.library_root || ""],
       ["inp-steamcmd", cfg.steamcmd_exe || ""],
     ];
     for (const [id, val] of map) {
       const el = $(id);
+      if (!el) continue;
       el.value = val;
       el.title = val;
     }
@@ -768,6 +1100,7 @@
       if (raw === "手动添加") return { text: tr("src_manual"), manual: true };
       if (raw === "仅账号订阅") return { text: tr("src_sub"), manual: false };
       if (raw === "客户端工坊") return { text: isManual ? `${tr("src_client")} · ${tr("src_manual")}` : tr("src_client"), manual: isManual };
+      if (raw === "客户端 addons") return { text: isManual ? `${tr("src_addons")} · ${tr("src_manual")}` : tr("src_addons"), manual: isManual };
       if (raw === "离线缓存") return { text: isManual ? `${tr("src_cache")} · ${tr("src_manual")}` : tr("src_cache"), manual: isManual };
       return { text: raw || tr("src_sub"), manual: isManual };
     }
@@ -778,10 +1111,18 @@
     return { text: raw || tr("src_sub"), manual: isManual };
   }
 
+  function getSubScopeItems() {
+    if (state.subScope === "maps") {
+      return state.items.filter((it) => String(it.category || "campaign") === "campaign");
+    }
+    return state.items;
+  }
+
   function hasActiveSubFilter() {
     return Boolean(
       state.subFilterQuery.trim() ||
       state.subFilterStatus !== "all" ||
+      (state.subScope === "all" && state.subFilterCategory !== "all") ||
       state.subFilterSource !== "all"
     );
   }
@@ -789,9 +1130,10 @@
   function getFilteredSubItems() {
     const q = state.subFilterQuery.trim().toLowerCase();
     const stFlt = state.subFilterStatus;
+    const catFlt = state.subScope === "maps" ? "all" : state.subFilterCategory;
     const srcFlt = state.subFilterSource;
 
-    return state.items.filter((it) => {
+    return getSubScopeItems().filter((it) => {
       const wid = String(it.wid);
       if (q) {
         const title = String(it.title || "").toLowerCase();
@@ -804,12 +1146,20 @@
           return false;
         }
       }
+      if (catFlt !== "all") {
+        const cat = String(it.category || "campaign");
+        if (catFlt === "all_mods") {
+          if (cat === "campaign") return false;
+        } else if (cat !== catFlt) {
+          return false;
+        }
+      }
       if (srcFlt !== "all") {
         const rawSrc = String(it.local_source || "");
         const isManual = Boolean(it.manual) || rawSrc.includes("手动");
-        if (srcFlt === "client" && rawSrc !== "客户端工坊") return false;
+        if (srcFlt === "client" && rawSrc !== "客户端工坊" && rawSrc !== "客户端 addons") return false;
         if (srcFlt === "cache" && rawSrc !== "离线缓存") return false;
-        if (srcFlt === "manual" && !isManual) return false;
+        if (srcFlt === "manual" && !isManual && rawSrc !== "客户端 addons") return false;
         if (srcFlt === "sub_only" && rawSrc !== "仅账号订阅") return false;
       }
       return true;
@@ -821,11 +1171,14 @@
     const empty = $("empty-state");
     tbody.innerHTML = "";
 
+    const scoped = getSubScopeItems();
     let cntMissing = 0;
     let cntUpdate = 0;
-    for (const it of state.items) {
+    let cntChecked = 0;
+    for (const it of scoped) {
       if (it.status === "missing") cntMissing++;
       else if (it.status === "update") cntUpdate++;
+      if (state.checkedWids.has(String(it.wid))) cntChecked++;
     }
 
     const filtered = getFilteredSubItems();
@@ -834,8 +1187,8 @@
     $("btn-clear-sub-filter").classList.toggle("hidden", !state.subFilterQuery.trim());
     $("btn-reset-sub-filter").classList.toggle("hidden", !activeFilter);
     const matchHint = $("sub-filter-count");
-    if (activeFilter && state.items.length > 0) {
-      matchHint.textContent = tr("flt_match_fmt", { m: filtered.length, t: state.items.length });
+    if (activeFilter && scoped.length > 0) {
+      matchHint.textContent = tr("flt_match_fmt", { m: filtered.length, t: scoped.length });
       matchHint.classList.remove("hidden");
     } else {
       matchHint.classList.add("hidden");
@@ -843,8 +1196,8 @@
 
     if (!filtered.length) {
       empty.classList.remove("hidden");
-      $("empty-state-title").textContent = tr(activeFilter && state.items.length ? "flt_empty_title" : "empty_title");
-      $("empty-state-desc").textContent = tr(activeFilter && state.items.length ? "flt_empty_desc" : "empty_desc");
+      $("empty-state-title").textContent = tr(activeFilter && scoped.length ? "flt_empty_title" : "empty_title");
+      $("empty-state-desc").textContent = tr(activeFilter && scoped.length ? "flt_empty_desc" : "empty_desc");
     } else {
       empty.classList.add("hidden");
       const frag = document.createDocumentFragment();
@@ -883,6 +1236,14 @@
         tdWid.className = "col-center col-wid-cell mono";
         tdWid.textContent = wid;
 
+        const tdCat = document.createElement("td");
+        tdCat.className = "col-center";
+        const catKey = String(it.category || "campaign");
+        const catBadge = document.createElement("span");
+        catBadge.className = `badge-cat ${catKey}`;
+        catBadge.textContent = translateCategory(catKey);
+        tdCat.appendChild(catBadge);
+
         const tdTitle = document.createElement("td");
         tdTitle.className = "col-title-cell";
         tdTitle.textContent = it.title || wid;
@@ -906,18 +1267,23 @@
         srcBadge.textContent = srcInfo.text;
         tdSource.appendChild(srcBadge);
 
-        trEl.append(tdIdx, tdChk, tdWid, tdTitle, tdSize, tdStatus, tdSource);
+        trEl.append(tdIdx, tdChk, tdWid, tdCat, tdTitle, tdSize, tdStatus, tdSource);
         frag.appendChild(trEl);
       });
       tbody.appendChild(frag);
     }
 
-    $("stat-total").textContent = String(state.items.length);
+    $("stat-total").textContent = String(scoped.length);
     $("stat-missing").textContent = String(cntMissing);
     $("stat-update").textContent = String(cntUpdate);
-    $("stat-checked").textContent = String(state.checkedWids.size);
+    $("stat-checked").textContent = String(cntChecked);
 
-    ["idx", "chk", "wid", "title", "size", "status", "source"].forEach((col) => {
+    $("sub-chip-total").classList.toggle("active", state.subFilterStatus === "all" && state.subFilterCategory === "all" && state.subFilterSource === "all" && !state.subFilterQuery.trim());
+    $("sub-chip-missing").classList.toggle("active", state.subFilterStatus === "missing");
+    $("sub-chip-update").classList.toggle("active", state.subFilterStatus === "update");
+    $("sub-chip-checked").classList.toggle("active", state.subFilterStatus === "checked");
+
+    ["idx", "chk", "wid", "category", "title", "size", "status", "source"].forEach((col) => {
       const ind = $(`sort-${col}`);
       if (!ind) return;
       ind.textContent = state.sortCol === col ? (state.sortDesc ? "↓" : "↑") : "";
@@ -939,6 +1305,9 @@
       state.items.sort((a, b) => ((state.checkedWids.has(String(b.wid)) ? 1 : 0) - (state.checkedWids.has(String(a.wid)) ? 1 : 0)) * dir);
     } else if (col === "wid") {
       state.items.sort((a, b) => (Number(a.wid) - Number(b.wid)) * dir);
+    } else if (col === "category") {
+      const catOrder = { campaign: 0, weapon: 1, survivor: 2, sound: 3, ui: 4, mod: 5 };
+      state.items.sort((a, b) => ((catOrder[a.category] ?? 9) - (catOrder[b.category] ?? 9)) * dir);
     } else if (col === "title") {
       state.items.sort((a, b) => String(a.title || "").localeCompare(String(b.title || ""), undefined, { sensitivity: "base" }) * dir);
     } else if (col === "size") {
@@ -1363,6 +1732,7 @@
       chip.addEventListener("click", () => {
         state.wsSelectedTags = new Set([t]);
         closeModal("modal-ws-detail");
+        switchView("workshop");
         renderTagSidebar();
         fetchWorkshopBrowse(1);
       });
@@ -1434,6 +1804,986 @@
   }
 
   // =========================================================================
+  // Client VPK & addonlist.txt Manager (Groups, Conflicts, Presets, A2S)
+  // =========================================================================
+
+  function applyClientScanPayload(res) {
+    if (!res) return;
+    if (!res.ok) {
+      if (res.error_key) showToast(tr(res.error_key), "warn");
+      state.cliItems = [];
+      state.cliGroups = [];
+      state.cliConflicts = { pair_count: 0, shown_count: 0, mod_conflict_count: 0, campaign_overlap_count: 0, addon_count: 0, pairs: [] };
+      state.cliStats = { total: 0, campaigns: 0, campaign_groups: 0, mods: 0, enabled: 0, conflicts: 0, conflicted_addons: 0 };
+      renderClientTable();
+      return;
+    }
+    state.cliLoadedOnce = true;
+    state.cliItems = Array.isArray(res.items) ? res.items : [];
+    state.cliGroups = Array.isArray(res.groups) ? res.groups : [];
+    state.cliConflicts = res.conflicts || { pair_count: 0, shown_count: 0, mod_conflict_count: 0, campaign_overlap_count: 0, addon_count: 0, pairs: [] };
+    state.cliStats = res.stats || { total: 0, campaigns: 0, campaign_groups: 0, mods: 0, enabled: 0, conflicts: 0, conflicted_addons: 0 };
+
+    const validKeys = new Set();
+    state.cliGroups.forEach((g) => validKeys.add(`g:${g.key}`));
+    state.cliItems.forEach((it) => validKeys.add(`v:${it.rel_key}`));
+    state.cliCheckedKeys.forEach((k) => {
+      if (!validKeys.has(k)) state.cliCheckedKeys.delete(k);
+    });
+
+    renderClientTable();
+    if ($("modal-conflicts").classList.contains("open")) {
+      renderConflictModal();
+    }
+  }
+
+  async function refreshClientAddons(showNotice = false) {
+    if (!api() || state.cliScanning) return;
+    state.cliScanning = true;
+    try {
+      const res = await api().scan_client_addons();
+      applyClientScanPayload(res);
+      if (showNotice && res && res.ok) {
+        showToast(
+          tr("cli_applied_toast", {
+            on: res.stats ? res.stats.enabled : 0,
+            off: res.stats ? Math.max(0, res.stats.total - res.stats.enabled) : 0,
+          }),
+          "ok"
+        );
+      }
+    } finally {
+      state.cliScanning = false;
+    }
+  }
+
+  function persistClientPrefsNow() {
+    if (!api()) return;
+    api().save_client_prefs({
+      server_addr: state.cliA2sAddr,
+      keep_mods: state.cliKeepMods,
+      auto_listen: state.cliA2sAuto,
+      group_view: state.cliGroupView,
+      sub_scope: state.subScope,
+    });
+  }
+
+  function renderClientPresets(selectedId) {
+    const sel = $("sel-client-preset");
+    if (!sel) return;
+    const prev = selectedId !== undefined ? selectedId : sel.value;
+    sel.innerHTML = "";
+    if (!state.cliPresets || !state.cliPresets.length) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = tr("cli_preset_empty");
+      sel.appendChild(opt);
+      return;
+    }
+    for (const p of state.cliPresets) {
+      const opt = document.createElement("option");
+      opt.value = p.id;
+      const cnt = Array.isArray(p.enabled_keys) ? p.enabled_keys.length : 0;
+      opt.textContent = `${p.name} (${cnt})`;
+      if (p.id === prev) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  }
+
+  function updateA2sStatusUI() {
+    const pill = $("a2s-status-pill");
+    const txt = $("a2s-status-text");
+    const lblAuto = $("lbl-a2s-auto");
+    if (!pill || !txt) return;
+    pill.className = `a2s-status-pill${state.cliA2sStatusKind !== "idle" ? ` ${state.cliA2sStatusKind}` : ""}`;
+    txt.textContent = state.cliA2sStatusText || (state.cliA2sAuto ? tr("cli_a2s_listening_wait") : tr("cli_a2s_idle"));
+    if (lblAuto) lblAuto.classList.toggle("active", state.cliA2sAuto);
+    const chk = $("chk-a2s-auto");
+    if (chk) chk.checked = state.cliA2sAuto;
+  }
+
+  function stopA2sAutoTimer() {
+    if (state.cliA2sTimer) {
+      clearInterval(state.cliA2sTimer);
+      state.cliA2sTimer = null;
+    }
+  }
+
+  function startA2sAutoTimer() {
+    stopA2sAutoTimer();
+    if (!state.cliA2sAuto) return;
+    state.cliA2sStatusKind = "listening";
+    if (!state.cliA2sStatusText) state.cliA2sStatusText = tr("cli_a2s_listening_wait");
+    updateA2sStatusUI();
+    state.cliA2sTimer = setInterval(() => {
+      if (state.cliA2sAuto) runA2sSync(false, true);
+    }, 5000);
+  }
+
+  async function runA2sSync(connectAfter = false, silent = false) {
+    if (!api()) return;
+    const addr = ($("inp-a2s-addr").value || "").trim();
+    state.cliA2sAddr = addr;
+    if (!addr) {
+      if (!silent) showToast(tr("cli_a2s_fail", { err: "Empty address" }), "warn");
+      return;
+    }
+    const res = await api().sync_client_a2s(addr, state.cliKeepMods, Boolean(connectAfter), Boolean(silent));
+    if (!res) return;
+    if (!res.ok) {
+      const err = res.a2s_error || (res.error_key ? tr(res.error_key) : "Error");
+      if (!silent) {
+        state.cliA2sStatusKind = "err";
+        state.cliA2sStatusText = tr("cli_a2s_fail", { err });
+        updateA2sStatusUI();
+        showToast(tr("cli_a2s_fail", { err }), "err");
+      }
+      return;
+    }
+    if (res.unchanged) {
+      state.cliA2sStatusKind = "listening";
+      state.cliA2sStatusText = tr("cli_a2s_listening", { map: res.map_name || "" });
+      updateA2sStatusUI();
+      return;
+    }
+    applyClientScanPayload(res);
+    state.cliA2sStatusKind = state.cliA2sAuto ? "listening" : "idle";
+    state.cliA2sStatusText = tr("cli_a2s_listening", { map: res.map_name || "" });
+    updateA2sStatusUI();
+    const titles = (res.matched_titles || []).join(", ");
+    const msg = titles
+      ? tr("cli_a2s_matched", { srv: res.server_name || addr, map: res.map_name || "", titles })
+      : tr("cli_a2s_official", { srv: res.server_name || addr, map: res.map_name || "" });
+    if (!silent) showToast(msg, "ok");
+  }
+
+  function hasActiveClientFilter() {
+    return Boolean(
+      state.cliFilterQuery.trim() ||
+      state.cliFilterCat !== "all" ||
+      state.cliFilterState !== "all"
+    );
+  }
+
+  function updateClientViewModeUI() {
+    $("btn-cli-grouped").classList.toggle("active", state.cliGroupView);
+    $("btn-cli-flat").classList.toggle("active", !state.cliGroupView);
+  }
+
+  function renderClientStatsAndConflicts() {
+    const st = state.cliStats || {};
+    $("cli-stat-total").textContent = String(st.total || 0);
+    $("cli-stat-groups").textContent = String(st.campaign_groups || 0);
+    $("cli-stat-mods").textContent = String(st.mods || 0);
+    $("cli-stat-enabled").textContent = String(st.enabled || 0);
+
+    // Compute total & enabled disk footprint for hover tooltip
+    let totalBytes = 0;
+    let enabledBytes = 0;
+    for (const it of state.cliItems) {
+      const sz = Number(it.size || 0);
+      totalBytes += sz;
+      if (it.enabled) enabledBytes += sz;
+    }
+    const sizeTip = tr("cli_size_tip", { total: formatSize(totalBytes), enabled: formatSize(enabledBytes) });
+    $("cli-chip-total").title = sizeTip;
+    $("cli-chip-enabled").title = sizeTip;
+
+    // Sync active highlight ring on clickable stat filter chips
+    const noFlt = !hasActiveClientFilter();
+    $("cli-chip-total").classList.toggle("active", noFlt);
+    $("cli-chip-groups").classList.toggle("active", state.cliFilterCat === "campaign");
+    $("cli-chip-mods").classList.toggle("active", state.cliFilterCat === "all_mods");
+    $("cli-chip-enabled").classList.toggle("active", state.cliFilterState === "enabled");
+    $("cli-stat-sel-pill").classList.toggle("active", state.cliFilterState === "checked");
+
+    const c = state.cliConflicts || {};
+    const pairs = Number(c.pair_count || 0);
+    const modPairs = Number(c.mod_conflict_count || 0);
+    const chip = $("btn-client-conflicts");
+    const txt = $("cli-stat-conflicts-text");
+    if (pairs > 0) {
+      chip.className = `stat-chip conflict-chip ${modPairs > 0 ? "danger" : "warn"}`;
+      txt.textContent = tr("cli_conflict_badge", { n: pairs });
+    } else {
+      chip.className = "stat-chip conflict-chip ok";
+      txt.textContent = tr("cli_no_conflict");
+    }
+  }
+
+  function makeClientStatusBadge(mode) {
+    const sp = document.createElement("span");
+    if (mode === "on") {
+      sp.className = "badge-status ok";
+      sp.textContent = tr("cli_st_on");
+    } else if (mode === "partial") {
+      sp.className = "badge-status update";
+      sp.textContent = tr("cli_st_partial");
+    } else {
+      sp.className = "badge-status missing";
+      sp.textContent = tr("cli_st_off");
+    }
+    return sp;
+  }
+
+  function makeChkBoxEl(checked) {
+    const box = document.createElement("span");
+    box.className = `chk-box${checked ? " on" : ""}`;
+    box.innerHTML = checked
+      ? '<svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2 6.5 4.8 9.2 10 3.2"></polyline></svg>'
+      : "";
+    return box;
+  }
+
+  function updateClientSelectionUI() {
+    const cnt = state.cliCheckedKeys.size;
+    const pill = $("cli-stat-sel-pill");
+    const cntEl = $("cli-stat-checked");
+    if (cntEl) cntEl.textContent = String(cnt);
+    if (pill) pill.classList.toggle("hidden", cnt === 0);
+
+    const btnEn = $("btn-cli-enable-sel");
+    const btnDis = $("btn-cli-disable-sel");
+    if (btnEn) {
+      btnEn.disabled = cnt === 0;
+      btnEn.textContent = cnt > 0 ? `${tr("cli_enable_sel")} (${cnt})` : tr("cli_enable_sel");
+    }
+    if (btnDis) {
+      btnDis.disabled = cnt === 0;
+      btnDis.textContent = cnt > 0 ? `${tr("cli_disable_sel")} (${cnt})` : tr("cli_disable_sel");
+    }
+
+    const allChk = $("cli-chk-all");
+    if (allChk) {
+      const vis = state.cliVisibleCheckKeys || [];
+      const allSelected = vis.length > 0 && vis.every((k) => state.cliCheckedKeys.has(k));
+      allChk.className = `chk-box${allSelected ? " on" : ""}`;
+      allChk.innerHTML = allSelected
+        ? '<svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2 6.5 4.8 9.2 10 3.2"></polyline></svg>'
+        : "";
+    }
+  }
+
+  function toggleClientRowCheck(ck, shiftKey) {
+    const vis = state.cliVisibleCheckKeys || [];
+    const idx = vis.indexOf(ck);
+    if (shiftKey && state.cliLastCheckIdx >= 0 && idx >= 0) {
+      const targetChecked = !state.cliCheckedKeys.has(ck);
+      const lo = Math.min(state.cliLastCheckIdx, idx);
+      const hi = Math.max(state.cliLastCheckIdx, idx);
+      for (let i = lo; i <= hi; i++) {
+        if (targetChecked) state.cliCheckedKeys.add(vis[i]);
+        else state.cliCheckedKeys.delete(vis[i]);
+      }
+    } else {
+      if (state.cliCheckedKeys.has(ck)) state.cliCheckedKeys.delete(ck);
+      else state.cliCheckedKeys.add(ck);
+    }
+    if (idx >= 0) state.cliLastCheckIdx = idx;
+    renderClientTable();
+  }
+
+  async function applyClientSelectionEnabled(enabled) {
+    if (!api()) return;
+    if (!state.cliCheckedKeys.size) {
+      showToast(tr("cli_select_first"), "warn");
+      return;
+    }
+    const groupsByKey = new Map();
+    for (const g of state.cliGroups) groupsByKey.set(g.key, g);
+
+    const updates = {};
+    state.cliCheckedKeys.forEach((ck) => {
+      if (ck.startsWith("g:")) {
+        const g = groupsByKey.get(ck.slice(2));
+        if (g && Array.isArray(g.rel_keys)) {
+          g.rel_keys.forEach((rk) => {
+            updates[rk] = Boolean(enabled);
+          });
+        }
+      } else if (ck.startsWith("v:")) {
+        updates[ck.slice(2)] = Boolean(enabled);
+      }
+    });
+
+    if (!Object.keys(updates).length) return;
+    const res = await api().set_client_addon_states(updates);
+    applyClientScanPayload(res);
+    if (res && res.ok) {
+      showToast(tr("cli_applied_toast", { on: res.applied_enabled, off: res.applied_disabled }), "ok");
+    }
+  }
+
+  function renderClientTable() {
+    const tbody = $("cli-tbody");
+    const empty = $("cli-empty-state");
+    if (!tbody || !empty) return;
+    tbody.innerHTML = "";
+    renderClientStatsAndConflicts();
+    updateClientViewModeUI();
+
+    const q = state.cliFilterQuery.trim().toLowerCase();
+    const catFlt = state.cliFilterCat;
+    const stFlt = state.cliFilterState;
+    const activeFilter = hasActiveClientFilter();
+
+    $("btn-clear-cli-filter").classList.toggle("hidden", !q);
+    $("btn-reset-cli-filter").classList.toggle("hidden", !activeFilter);
+
+    // Build rows according to Grouped View vs Flat View
+    const itemsByRel = new Map();
+    for (const it of state.cliItems) itemsByRel.set(it.rel_key, it);
+
+    const displayUnits = [];
+    if (state.cliGroupView) {
+      const groupedRels = new Set();
+      for (const g of state.cliGroups) {
+        const members = (g.rel_keys || []).map((rk) => itemsByRel.get(rk)).filter(Boolean);
+        members.forEach((m) => groupedRels.add(m.rel_key));
+        const totalConflicts = members.reduce((acc, m) => acc + Number(m.conflict_count || 0), 0);
+        const anyConflict = members.some((m) => Number(m.conflict_count || 0) > 0);
+        const anyEnabled = members.some((m) => Boolean(m.enabled));
+        const allEnabled = members.length > 0 && members.every((m) => Boolean(m.enabled));
+        displayUnits.push({
+          kind: "group",
+          checkKey: `g:${g.key}`,
+          group: g,
+          members,
+          category: "campaign",
+          title: g.title,
+          maps: g.maps || [],
+          size: g.total_size || 0,
+          enabled: allEnabled,
+          partial: anyEnabled && !allEnabled,
+          anyEnabled,
+          conflictCount: totalConflicts,
+          anyConflict,
+          haystack: `${g.title} ${g.mission_name || ""} ${(g.maps || []).join(" ")} ${members.map((m) => `${m.title} ${m.wid} ${m.filename} ${m.author}`).join(" ")}`.toLowerCase(),
+        });
+      }
+      for (const it of state.cliItems) {
+        if (groupedRels.has(it.rel_key)) continue;
+        displayUnits.push({
+          kind: "vpk",
+          checkKey: `v:${it.rel_key}`,
+          item: it,
+          category: it.category || "mod",
+          title: it.title,
+          maps: it.maps || [],
+          size: it.size || 0,
+          enabled: Boolean(it.enabled),
+          partial: false,
+          anyEnabled: Boolean(it.enabled),
+          conflictCount: Number(it.conflict_count || 0),
+          anyConflict: Number(it.conflict_count || 0) > 0,
+          haystack: `${it.title} ${it.addon_title || ""} ${it.wid || ""} ${it.filename || ""} ${it.author || ""} ${(it.maps || []).join(" ")}`.toLowerCase(),
+        });
+      }
+    } else {
+      for (const it of state.cliItems) {
+        displayUnits.push({
+          kind: "vpk",
+          checkKey: `v:${it.rel_key}`,
+          item: it,
+          category: it.category || "mod",
+          title: it.title,
+          maps: it.maps || [],
+          size: it.size || 0,
+          enabled: Boolean(it.enabled),
+          partial: false,
+          anyEnabled: Boolean(it.enabled),
+          conflictCount: Number(it.conflict_count || 0),
+          anyConflict: Number(it.conflict_count || 0) > 0,
+          haystack: `${it.title} ${it.group_title || ""} ${it.addon_title || ""} ${it.wid || ""} ${it.filename || ""} ${it.author || ""} ${(it.maps || []).join(" ")}`.toLowerCase(),
+        });
+      }
+    }
+
+    const filtered = displayUnits.filter((u) => {
+      if (catFlt === "all_mods") {
+        if (u.category === "campaign") return false;
+      } else if (catFlt !== "all" && u.category !== catFlt) {
+        return false;
+      }
+      if (stFlt === "enabled" && !u.anyEnabled) return false;
+      if (stFlt === "disabled" && u.enabled) return false;
+      if (stFlt === "checked" && !state.cliCheckedKeys.has(u.checkKey)) return false;
+      if (stFlt === "conflict" && !u.anyConflict) return false;
+      if (q && !u.haystack.includes(q)) return false;
+      return true;
+    });
+
+    // Apply column sort when user clicked a Client table header
+    if (state.cliSortCol) {
+      const dir = state.cliSortDesc ? -1 : 1;
+      const catRank = { campaign: 0, weapon: 1, survivor: 2, sound: 3, ui: 4, mod: 5 };
+      const stRank = (u) => (u.enabled ? 0 : (u.partial ? 1 : 2));
+      if (state.cliSortCol === "idx") {
+        if (state.cliSortDesc) filtered.reverse();
+      } else if (state.cliSortCol === "state") {
+        filtered.sort((a, b) => (stRank(a) - stRank(b)) * dir || a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
+      } else if (state.cliSortCol === "cat") {
+        filtered.sort((a, b) => ((catRank[a.category] ?? 9) - (catRank[b.category] ?? 9)) * dir || a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
+      } else if (state.cliSortCol === "title") {
+        filtered.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }) * dir);
+      } else if (state.cliSortCol === "size") {
+        filtered.sort((a, b) => ((Number(a.size) || 0) - (Number(b.size) || 0)) * dir);
+      }
+    }
+
+    ["idx", "state", "cat", "title", "size"].forEach((col) => {
+      const ind = $(`cli-sort-${col}`);
+      if (ind) ind.textContent = state.cliSortCol === col ? (state.cliSortDesc ? "↓" : "↑") : "";
+    });
+
+    state.cliVisibleCheckKeys = filtered.map((u) => u.checkKey);
+
+    const matchHint = $("cli-filter-count");
+    if (activeFilter && displayUnits.length > 0) {
+      matchHint.textContent = tr("flt_match_fmt", { m: filtered.length, t: displayUnits.length });
+      matchHint.classList.remove("hidden");
+    } else {
+      matchHint.classList.add("hidden");
+    }
+
+    if (!filtered.length) {
+      empty.classList.remove("hidden");
+      $("cli-empty-title").textContent = tr(activeFilter && displayUnits.length ? "cli_flt_empty_title" : "cli_empty_title");
+      $("cli-empty-desc").textContent = tr(activeFilter && displayUnits.length ? "cli_flt_empty_desc" : "cli_empty_desc");
+      updateClientSelectionUI();
+      return;
+    }
+    empty.classList.add("hidden");
+
+    const frag = document.createDocumentFragment();
+    filtered.forEach((u, rowIndex) => {
+      const isChecked = state.cliCheckedKeys.has(u.checkKey);
+      const trEl = document.createElement("tr");
+      trEl.className = `${isChecked ? "checked " : ""}${u.anyEnabled ? "" : "cli-row-off"}`.trim();
+
+      const doToggleUnit = async () => {
+        if (!api()) return;
+        if (u.kind === "group") {
+          const targetOn = !u.enabled;
+          const res = await api().toggle_client_group(u.group.key, targetOn);
+          applyClientScanPayload(res);
+        } else {
+          const targetOn = !u.item.enabled;
+          const res = await api().set_client_addon_states({ [u.item.rel_key]: targetOn });
+          applyClientScanPayload(res);
+        }
+      };
+
+      trEl.addEventListener("click", (ev) => {
+        if (ev.target.closest("button")) return;
+        toggleClientRowCheck(u.checkKey, ev.shiftKey);
+      });
+
+      trEl.addEventListener("dblclick", (ev) => {
+        if (ev.target.closest("button")) return;
+        doToggleUnit();
+      });
+
+      // Col 1: Index (#)
+      const tdIdx = document.createElement("td");
+      tdIdx.className = "col-center col-idx-cell mono";
+      tdIdx.textContent = String(rowIndex + 1);
+
+      // Col 2: Select Checkbox
+      const tdChk = document.createElement("td");
+      tdChk.className = "col-center";
+      tdChk.appendChild(makeChkBoxEl(isChecked));
+
+      // Col 3: Pure Status Badge (已启用 / 部分启用 / 已禁用)
+      const tdStatus = document.createElement("td");
+      tdStatus.className = "col-center";
+      const stMode = u.enabled ? "on" : (u.partial ? "partial" : "off");
+      tdStatus.appendChild(makeClientStatusBadge(stMode));
+
+      // Col 4: Category badge
+      const tdCat = document.createElement("td");
+      tdCat.className = "col-center";
+      const catBadge = document.createElement("span");
+      catBadge.className = `badge-cat ${u.category}`;
+      catBadge.textContent = translateCategory(u.category);
+      tdCat.appendChild(catBadge);
+
+      // Col 5: Title + Multi-part Group Expander + Hover "Solo" Button
+      const tdTitle = document.createElement("td");
+      const wrap = document.createElement("div");
+      wrap.className = "cli-title-wrap";
+      const titleSpan = document.createElement("span");
+      titleSpan.className = "cli-title-text";
+      titleSpan.textContent = u.title;
+      titleSpan.title = u.title;
+      wrap.appendChild(titleSpan);
+
+      if (u.kind === "group" && u.members.length > 1) {
+        const isExp = state.cliExpandedGroups.has(u.group.key);
+        const expBtn = document.createElement("button");
+        expBtn.type = "button";
+        expBtn.className = "group-expand-btn";
+        expBtn.textContent = `${tr("cli_parts_fmt", { n: u.members.length })} ${isExp ? "▾" : "▸"}`;
+        expBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          if (state.cliExpandedGroups.has(u.group.key)) state.cliExpandedGroups.delete(u.group.key);
+          else state.cliExpandedGroups.add(u.group.key);
+          renderClientTable();
+        });
+        wrap.appendChild(expBtn);
+      } else if (u.kind === "vpk" && u.item.group_size > 1 && u.item.group_title) {
+        const tag = document.createElement("span");
+        tag.className = "badge-source";
+        tag.textContent = u.item.group_title;
+        tag.title = u.item.group_title;
+        wrap.appendChild(tag);
+      }
+
+      const rowActions = document.createElement("span");
+      rowActions.className = "cli-row-actions";
+
+      if (u.category === "campaign") {
+        const soloBtn = document.createElement("button");
+        soloBtn.type = "button";
+        soloBtn.className = "cli-solo-btn";
+        soloBtn.textContent = tr("cli_solo_btn");
+        soloBtn.title = tr("cli_solo_tip");
+        soloBtn.addEventListener("click", async (ev) => {
+          ev.stopPropagation();
+          if (!api()) return;
+          const relKeys = u.kind === "vpk" ? [u.item.rel_key] : [];
+          const grpKeys = u.kind === "group" ? [u.group.key] : [];
+          const res = await api().enable_only_client_campaigns(relKeys, grpKeys, state.cliKeepMods);
+          applyClientScanPayload(res);
+          if (res && res.ok) {
+            showToast(tr("cli_applied_toast", { on: res.applied_enabled, off: res.applied_disabled }), "ok");
+          }
+        });
+        rowActions.appendChild(soloBtn);
+      }
+
+      const primaryWid = u.kind === "vpk"
+        ? (u.item.wid || "")
+        : ((u.members.find((m) => m.wid) || {}).wid || "");
+      if (primaryWid) {
+        const detBtn = document.createElement("button");
+        detBtn.type = "button";
+        detBtn.className = "cli-detail-btn";
+        detBtn.textContent = tr("cli_detail_btn");
+        detBtn.title = tr("cli_detail_tip");
+        detBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          openWorkshopDetail(primaryWid);
+        });
+        rowActions.appendChild(detBtn);
+      }
+
+      if (rowActions.childNodes.length > 0) {
+        wrap.appendChild(rowActions);
+      }
+      tdTitle.appendChild(wrap);
+
+      // Col 6: Maps / Filename + Conflict Pill
+      const tdMaps = document.createElement("td");
+      const mWrap = document.createElement("div");
+      mWrap.className = "cli-maps-cell";
+      const mText = document.createElement("span");
+      mText.className = "cli-maps-text mono";
+      if (u.maps.length > 0) {
+        const preview = u.maps.slice(0, 6).join(", ") + (u.maps.length > 6 ? ` (+${u.maps.length - 6})` : "");
+        mText.textContent = preview;
+        mText.title = u.maps.join(", ");
+      } else if (u.kind === "vpk") {
+        const info = u.item.wid ? `ID ${u.item.wid} · ${u.item.filename}` : u.item.rel_key;
+        mText.textContent = info;
+        mText.title = info;
+      } else {
+        mText.textContent = u.group.mission_name || "";
+      }
+      mWrap.appendChild(mText);
+
+      if (u.anyConflict) {
+        const cTag = document.createElement("button");
+        cTag.type = "button";
+        cTag.className = "conflict-inline-tag";
+        const firstConflictKey = u.kind === "group"
+          ? ((u.members.find((m) => m.conflict_count > 0) || {}).rel_key || "")
+          : u.item.rel_key;
+        const cPartners = u.kind === "group"
+          ? u.members.reduce((acc, m) => acc + Number(m.conflicts_with_total || 0), 0)
+          : Number(u.item.conflicts_with_total || 1);
+        cTag.textContent = tr("conflict_item_badge", { n: cPartners || 1 });
+        cTag.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          openConflictModal(firstConflictKey);
+        });
+        mWrap.appendChild(cTag);
+      }
+      tdMaps.appendChild(mWrap);
+
+      // Col 7: Size
+      const tdSize = document.createElement("td");
+      tdSize.className = "col-right col-size-cell mono";
+      tdSize.textContent = formatSize(u.size);
+
+      trEl.append(tdIdx, tdChk, tdStatus, tdCat, tdTitle, tdMaps, tdSize);
+      frag.appendChild(trEl);
+
+      // Render expanded member VPK rows inside multi-part campaign
+      if (u.kind === "group" && u.members.length > 1 && state.cliExpandedGroups.has(u.group.key)) {
+        for (const m of u.members) {
+          const childKey = `v:${m.rel_key}`;
+          const childChecked = state.cliCheckedKeys.has(childKey);
+          const ctr = document.createElement("tr");
+          ctr.className = `child-vpk-row${childChecked ? " checked" : ""}${m.enabled ? "" : " cli-row-off"}`;
+
+          ctr.addEventListener("click", (ev) => {
+            if (ev.target.closest("button")) return;
+            if (state.cliCheckedKeys.has(childKey)) state.cliCheckedKeys.delete(childKey);
+            else state.cliCheckedKeys.add(childKey);
+            renderClientTable();
+          });
+
+          ctr.addEventListener("dblclick", async (ev) => {
+            if (ev.target.closest("button") || !api()) return;
+            const res = await api().set_client_addon_states({ [m.rel_key]: !m.enabled });
+            applyClientScanPayload(res);
+          });
+
+          const cIdx = document.createElement("td");
+          const cChk = document.createElement("td");
+          cChk.className = "col-center";
+          cChk.appendChild(makeChkBoxEl(childChecked));
+
+          const cStatus = document.createElement("td");
+          cStatus.className = "col-center";
+          cStatus.appendChild(makeClientStatusBadge(m.enabled ? "on" : "off"));
+
+          const cCat = document.createElement("td");
+          cCat.className = "col-center";
+          const srcPill = document.createElement("span");
+          srcPill.className = "badge-source mono";
+          srcPill.textContent = m.wid || "VPK";
+          cCat.appendChild(srcPill);
+
+          const cTitle = document.createElement("td");
+          const cWrap = document.createElement("div");
+          cWrap.className = "cli-title-wrap";
+          cWrap.innerHTML = `<div class="child-indent"><span style="color:var(--text-muted);">↳</span><span class="cli-title-text" title="${escapeHtml(m.title)}">${escapeHtml(m.title)}</span></div>`;
+          if (m.wid) {
+            const cAct = document.createElement("span");
+            cAct.className = "cli-row-actions";
+            const cDet = document.createElement("button");
+            cDet.type = "button";
+            cDet.className = "cli-detail-btn";
+            cDet.textContent = tr("cli_detail_btn");
+            cDet.title = tr("cli_detail_tip");
+            cDet.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              openWorkshopDetail(m.wid);
+            });
+            cAct.appendChild(cDet);
+            cWrap.appendChild(cAct);
+          }
+          cTitle.appendChild(cWrap);
+
+          const cMaps = document.createElement("td");
+          const cmWrap = document.createElement("div");
+          cmWrap.className = "cli-maps-cell";
+          const cmText = document.createElement("span");
+          cmText.className = "cli-maps-text mono";
+          cmText.textContent = m.maps.length ? m.maps.join(", ") : m.rel_key;
+          cmText.title = cmText.textContent;
+          cmWrap.appendChild(cmText);
+          if (m.conflict_count > 0) {
+            const ct = document.createElement("button");
+            ct.type = "button";
+            ct.className = "conflict-inline-tag";
+            ct.textContent = tr("conflict_item_badge", { n: m.conflicts_with_total || 1 });
+            ct.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              openConflictModal(m.rel_key);
+            });
+            cmWrap.appendChild(ct);
+          }
+          cMaps.appendChild(cmWrap);
+
+          const cSize = document.createElement("td");
+          cSize.className = "col-right col-size-cell mono";
+          cSize.textContent = formatSize(m.size);
+
+          ctr.append(cIdx, cChk, cStatus, cCat, cTitle, cMaps, cSize);
+          frag.appendChild(ctr);
+        }
+      }
+    });
+    tbody.appendChild(frag);
+    updateClientSelectionUI();
+  }
+
+  // =========================================================================
+  // Adaptive & Manual Draggable Table Column Resizer (with Double-Click AutoFit)
+  // =========================================================================
+
+  let lastColResizeTime = 0;
+  let _measureCtx = null;
+
+  function measureIntrinsicCellWidth(el) {
+    if (!el) return 0;
+    if (!_measureCtx) {
+      const cv = document.createElement("canvas");
+      _measureCtx = cv.getContext("2d");
+    }
+    const cs = window.getComputedStyle(el);
+    _measureCtx.font = cs.font || `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    return _measureCtx.measureText((el.textContent || "").trim()).width;
+  }
+
+  function initResizableTable(tableId) {
+    const table = $(tableId);
+    if (!table) return;
+    const cols = Array.from(table.querySelectorAll("colgroup col"));
+    const ths = Array.from(table.querySelectorAll("thead th"));
+    if (cols.length !== ths.length || cols.length < 2) return;
+
+    const storageKey = `l4d2_col_widths_${tableId}`;
+    const flexIdx = cols.findIndex((c) => c.getAttribute("data-flex") === "1");
+
+    // Restore saved widths safely (never lock the flexible column so it stays responsive)
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) || "{}");
+      if (saved && typeof saved === "object") {
+        cols.forEach((col, i) => {
+          if (i === flexIdx) return;
+          const k = col.getAttribute("data-col-key");
+          const w = Number(saved[k]);
+          const minW = Number(col.getAttribute("data-min-w") || 48);
+          if (k && Number.isFinite(w) && w >= minW && w <= 760) {
+            col.style.width = `${Math.round(w)}px`;
+          }
+        });
+      }
+    } catch (_err) {
+      // Ignore storage errors
+    }
+
+    const persistWidths = () => {
+      try {
+        const out = {};
+        cols.forEach((col, i) => {
+          if (i === flexIdx) return;
+          const k = col.getAttribute("data-col-key");
+          if (k && col.style.width && col.style.width.endsWith("px")) {
+            out[k] = parseInt(col.style.width, 10);
+          }
+        });
+        localStorage.setItem(storageKey, JSON.stringify(out));
+      } catch (_err) {
+        // Ignore storage errors
+      }
+    };
+
+    const getMaxAllowedWidth = (targetIdx) => {
+      const tableW = table.getBoundingClientRect().width || 960;
+      let otherFixed = 0;
+      cols.forEach((c, i) => {
+        if (i === targetIdx) return;
+        if (i === flexIdx) {
+          otherFixed += Number(c.getAttribute("data-min-w") || 140);
+        } else {
+          otherFixed += ths[i].getBoundingClientRect().width || Number(c.getAttribute("data-min-w") || 48);
+        }
+      });
+      return Math.max(Number(cols[targetIdx].getAttribute("data-min-w") || 48), Math.floor(tableW - otherFixed));
+    };
+
+    const autoFitColumn = (idx) => {
+      const targetIdx = idx === flexIdx ? idx + 1 : idx;
+      if (targetIdx >= cols.length) return;
+      const col = cols[targetIdx];
+      const th = ths[targetIdx];
+      const minW = Number(col.getAttribute("data-min-w") || 44);
+
+      // Measure header intrinsic width cleanly (never use current stretched th.scrollWidth!)
+      const thLabel = th.querySelector("span:not(.col-resizer)");
+      let maxW = thLabel ? Math.ceil(measureIntrinsicCellWidth(thLabel)) + 30 : minW;
+
+      const rows = table.querySelectorAll("tbody tr");
+      const sampleLimit = Math.min(rows.length, 200);
+      for (let r = 0; r < sampleLimit; r++) {
+        const cell = rows[r].children[targetIdx];
+        if (!cell) continue;
+        const textEl = cell.querySelector(".cli-title-text, .cli-maps-text, .badge-status, .badge-cat, .badge-source") || cell;
+        let w = Math.ceil(measureIntrinsicCellWidth(textEl)) + 26;
+        if (cell.querySelector(".group-expand-btn")) w += 76;
+        if (cell.querySelector(".cli-solo-btn")) w += 64;
+        if (cell.querySelector(".conflict-inline-tag")) w += 74;
+        if (cell.querySelector(".child-indent")) w += 26;
+        if (w > maxW) maxW = w;
+      }
+
+      const maxAllowed = Math.min(620, getMaxAllowedWidth(targetIdx));
+      const clamped = Math.max(minW, Math.min(maxAllowed, maxW));
+      col.style.width = `${clamped}px`;
+      persistWidths();
+    };
+
+    ths.forEach((th, idx) => {
+      if (idx === ths.length - 1) return;
+      const handle = document.createElement("span");
+      handle.className = "col-resizer";
+      handle.title = "Drag to resize · Double-click to auto-fit";
+
+      handle.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        ev.preventDefault();
+      });
+
+      handle.addEventListener("dblclick", (ev) => {
+        ev.stopPropagation();
+        ev.preventDefault();
+        lastColResizeTime = Date.now();
+        autoFitColumn(idx);
+      });
+
+      handle.addEventListener("mousedown", (ev) => {
+        if (ev.button !== 0) return;
+        ev.stopPropagation();
+        ev.preventDefault();
+
+        const startX = ev.clientX;
+        const isFlexCol = idx === flexIdx;
+        const targetIdx = isFlexCol ? idx + 1 : idx;
+        const col = cols[targetIdx];
+        const startW = ths[targetIdx].getBoundingClientRect().width;
+        const minW = Number(col.getAttribute("data-min-w") || 44);
+        const maxW = Math.min(720, getMaxAllowedWidth(targetIdx));
+
+        col.style.width = `${Math.round(startW)}px`;
+        handle.classList.add("active");
+        document.body.classList.add("col-resizing");
+
+        const onMove = (mev) => {
+          const delta = mev.clientX - startX;
+          const raw = Math.round(startW + (isFlexCol ? -delta : delta));
+          const nextW = Math.max(minW, Math.min(maxW, raw));
+          col.style.width = `${nextW}px`;
+        };
+
+        const onUp = () => {
+          lastColResizeTime = Date.now();
+          handle.classList.remove("active");
+          document.body.classList.remove("col-resizing");
+          window.removeEventListener("mousemove", onMove);
+          window.removeEventListener("mouseup", onUp);
+          persistWidths();
+        };
+
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("mouseup", onUp);
+      });
+
+      th.appendChild(handle);
+    });
+  }
+
+  function openConflictModal(filterRelKey = "") {
+    state.conflictModalFilterKey = filterRelKey || "";
+    const c = state.cliConflicts || {};
+    if (!filterRelKey && Number(c.mod_conflict_count || 0) > 0) {
+      state.conflictModalTab = "mod_conflict";
+    } else {
+      state.conflictModalTab = "all";
+    }
+    renderConflictModal();
+    openModal("modal-conflicts");
+  }
+
+  function renderConflictModal() {
+    const c = state.cliConflicts || {};
+    const allPairs = Array.isArray(c.pairs) ? c.pairs : [];
+    const totalPairs = Number(c.pair_count || 0);
+    const campPairs = Number(c.campaign_overlap_count || 0);
+    const addonCnt = Number(c.addon_count || 0);
+
+    $("conflict-modal-badge").textContent = String(totalPairs);
+
+    const tipBar = $("conflict-camp-tip");
+    if (campPairs > 0) {
+      $("conflict-camp-tip-text").textContent = tr("conflict_camp_tip_fmt", { n: campPairs });
+      tipBar.classList.remove("hidden");
+    } else {
+      tipBar.classList.add("hidden");
+    }
+
+    document.querySelectorAll("[data-conflict-tab]").forEach((btn) => {
+      btn.classList.toggle("active", btn.getAttribute("data-conflict-tab") === state.conflictModalTab);
+    });
+
+    let pairs = allPairs;
+    if (state.conflictModalFilterKey) {
+      const fk = state.conflictModalFilterKey;
+      pairs = pairs.filter((p) => p.a_key === fk || p.b_key === fk);
+    }
+    if (state.conflictModalTab !== "all") {
+      pairs = pairs.filter((p) => p.kind === state.conflictModalTab);
+    }
+
+    $("conflict-shown-hint").textContent = totalPairs > 0
+      ? tr("conflict_shown_fmt", { s: pairs.length, t: totalPairs, a: addonCnt })
+      : "";
+
+    const listEl = $("conflict-list");
+    listEl.innerHTML = "";
+    if (!pairs.length) {
+      listEl.innerHTML = `<div class="conflict-empty">${escapeHtml(tr("conflict_none_msg"))}</div>`;
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const p of pairs) {
+      const card = document.createElement("div");
+      card.className = `conflict-card ${p.kind || ""}`;
+
+      const kindLabel = p.kind === "mod_conflict" ? tr("conflict_kind_mod") : tr("conflict_kind_camp");
+      const kindCls = p.kind === "mod_conflict" ? "conflict-inline-tag" : "stat-chip warn";
+      const filesHtml = (p.sample_files || []).map((f) => escapeHtml(f)).join("<br/>") +
+        (p.overlap_count > (p.sample_files || []).length ? `<br/>... (+${p.overlap_count - p.sample_files.length})` : "");
+
+      card.innerHTML = `
+        <div class="conflict-card-head">
+          <div class="conflict-pair-names">
+            <span class="${kindCls}" style="cursor:default;">${escapeHtml(kindLabel)}</span>
+            <span class="badge-cat ${escapeHtml(p.a_category || "mod")}">${escapeHtml(translateCategory(p.a_category))}</span>
+            <span>${escapeHtml(p.a_title)}</span>
+            <span style="color:var(--text-muted);">⇄</span>
+            <span class="badge-cat ${escapeHtml(p.b_category || "mod")}">${escapeHtml(translateCategory(p.b_category))}</span>
+            <span>${escapeHtml(p.b_title)}</span>
+          </div>
+          <div class="btn-group">
+            <span class="stat-chip mono">${escapeHtml(tr("conflict_files_fmt", { n: p.overlap_count }))}</span>
+            <button type="button" class="btn btn-sm btn-danger-soft" data-dis-key="${escapeHtml(p.a_key)}" title="${escapeHtml(p.a_title)}">${escapeHtml(tr("conflict_disable_btn"))} A</button>
+            <button type="button" class="btn btn-sm btn-danger-soft" data-dis-key="${escapeHtml(p.b_key)}" title="${escapeHtml(p.b_title)}">${escapeHtml(tr("conflict_disable_btn"))} B</button>
+          </div>
+        </div>
+        <div class="conflict-files-box mono">${filesHtml}</div>
+      `;
+
+      card.querySelectorAll("[data-dis-key]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          if (!api()) return;
+          const rk = btn.getAttribute("data-dis-key");
+          const res = await api().set_client_addon_states({ [rk]: false });
+          applyClientScanPayload(res);
+        });
+      });
+
+      frag.appendChild(card);
+    }
+    listEl.appendChild(frag);
+  }
+
+  // =========================================================================
   // Terminal Log Stream with Soft Semantic Highlighting
   // =========================================================================
 
@@ -1497,7 +2847,7 @@
       case "subscriptions":
         state.items = Array.isArray(payload.items) ? payload.items : [];
         state.checkedWids = new Set(
-          state.items
+          getSubScopeItems()
             .filter((it) => it.status === "missing" || it.status === "update")
             .map((it) => String(it.wid))
         );
@@ -1521,7 +2871,11 @@
           appendLogs([tr("done_ok")]);
           if (payload.kind === "download") {
             const accId = $("sel-account").value || "";
-            api().check_subscriptions(accId);
+            api().check_subscriptions(accId, true);
+            if (state.cliLoadedOnce) refreshClientAddons();
+          } else if (payload.kind === "check_subs" && state.cliLoadedOnce) {
+            // Refresh client addons to pick up newly cached Steam Workshop titles/tags
+            refreshClientAddons();
           }
         } else if (payload.rc === 2) {
           appendLogs([tr("done_err", { rc: payload.rc })]);
@@ -1656,6 +3010,7 @@
           }
           if (payload.unsubscribe && Number(payload.deleted_files || 0) > 0) {
             showToast(tr("ws_unsub_clean_ok", { n: okList.length, size: formatSize(payload.freed_bytes || 0) }), "ok");
+            if (state.cliLoadedOnce) refreshClientAddons();
           } else {
             showToast(tr(payload.unsubscribe ? "ws_unsub_ok" : "ws_sub_ok", { n: okList.length }), "ok");
           }
@@ -1710,9 +3065,290 @@
   // =========================================================================
 
   function bindEvents() {
+    // Top Header App Mode Switcher (Server <-> Client)
+    $("mode-btn-server").addEventListener("click", () => switchAppMode("server", true));
+    $("mode-btn-client").addEventListener("click", () => switchAppMode("client", true));
+
     // View Switcher Tabs
+    $("tab-client").addEventListener("click", () => switchView("client"));
     $("tab-manager").addEventListener("click", () => switchView("manager"));
     $("tab-workshop").addEventListener("click", () => switchView("workshop"));
+
+    // Subscription Scan Scope Switcher (All Items vs Campaigns Only - instant filter!)
+    $("btn-scope-all").addEventListener("click", () => {
+      if (state.subScope === "all") return;
+      state.subScope = "all";
+      updateSubScopeUI();
+      persistClientPrefsNow();
+      renderTable();
+    });
+    $("btn-scope-maps").addEventListener("click", () => {
+      if (state.subScope === "maps") return;
+      state.subScope = "maps";
+      updateSubScopeUI();
+      persistClientPrefsNow();
+      renderTable();
+    });
+
+    // Client View: Path Sync, Rescan, Open Folder, Launch L4D2
+    $("inp-client-view").addEventListener("input", () => {
+      $("inp-client").value = $("inp-client-view").value;
+      $("inp-client-view").title = $("inp-client-view").value;
+      scheduleSavePaths();
+    });
+    $("inp-client-view").addEventListener("blur", async () => {
+      $("inp-client").value = $("inp-client-view").value;
+      await persistPathsNow();
+      refreshClientAddons();
+    });
+    $("inp-client-view").addEventListener("keydown", async (ev) => {
+      if (ev.key === "Enter") {
+        $("inp-client").value = $("inp-client-view").value;
+        await persistPathsNow();
+        refreshClientAddons();
+      }
+    });
+    $("btn-client-rescan").addEventListener("click", async () => {
+      await persistPathsNow();
+      refreshClientAddons(true);
+    });
+    $("btn-client-open-dir").addEventListener("click", async () => {
+      if (!api()) return;
+      const res = await api().open_client_addons_dir();
+      if (res && !res.ok && res.error_key) showToast(tr(res.error_key), "warn");
+    });
+    $("btn-client-launch-game").addEventListener("click", () => api() && api().launch_l4d2());
+
+    // Client View: A2S Server Sync & Auto-Listen
+    $("inp-a2s-addr").addEventListener("blur", () => {
+      state.cliA2sAddr = $("inp-a2s-addr").value.trim();
+      persistClientPrefsNow();
+    });
+    $("inp-a2s-addr").addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") runA2sSync(false, false);
+    });
+    $("btn-a2s-sync").addEventListener("click", () => runA2sSync(false, false));
+    $("btn-a2s-connect").addEventListener("click", () => runA2sSync(true, false));
+    $("chk-a2s-auto").addEventListener("change", (ev) => {
+      state.cliA2sAuto = Boolean(ev.target.checked);
+      persistClientPrefsNow();
+      if (state.cliA2sAuto) {
+        runA2sSync(false, false);
+        startA2sAutoTimer();
+      } else {
+        stopA2sAutoTimer();
+        state.cliA2sStatusKind = "idle";
+        state.cliA2sStatusText = tr("cli_a2s_idle");
+        updateA2sStatusUI();
+      }
+    });
+
+    // Client View: Keep Non-Map Mods Option
+    $("chk-client-keep-mods").addEventListener("change", (ev) => {
+      state.cliKeepMods = Boolean(ev.target.checked);
+      persistClientPrefsNow();
+    });
+
+    // Client View: Presets CRUD
+    $("btn-preset-apply").addEventListener("click", async () => {
+      if (!api()) return;
+      const pid = $("sel-client-preset").value;
+      if (!pid) {
+        showToast(tr("preset_select_first"), "warn");
+        return;
+      }
+      const res = await api().apply_client_preset(pid);
+      applyClientScanPayload(res);
+      if (res && res.ok) {
+        const msg = Number(res.missing_count || 0) > 0
+          ? tr("preset_applied_missing", { name: res.preset_name, on: res.applied_enabled, miss: res.missing_count })
+          : tr("preset_applied_ok", { name: res.preset_name, on: res.applied_enabled, off: res.applied_disabled });
+        showToast(msg, "ok");
+      }
+    });
+
+    $("btn-preset-save").addEventListener("click", () => {
+      const enCnt = (state.cliStats && state.cliStats.enabled) || 0;
+      $("preset-modal-desc").textContent = tr("preset_modal_desc", { n: enCnt });
+      const curPid = $("sel-client-preset").value;
+      const curPreset = curPid ? state.cliPresets.find((x) => x.id === curPid) : null;
+      const inp = $("inp-preset-name");
+      inp.value = curPreset ? curPreset.name : "";
+      openModal("modal-preset");
+      setTimeout(() => {
+        inp.focus();
+        if (inp.value) inp.select();
+      }, 60);
+    });
+
+    const submitSavePreset = async () => {
+      if (!api()) return;
+      const name = ($("inp-preset-name").value || "").trim();
+      if (!name) {
+        showToast(tr("preset_name_empty"), "warn");
+        return;
+      }
+      const existing = state.cliPresets.find(
+        (x) => String(x.name || "").trim().toLowerCase() === name.toLowerCase()
+      );
+      const res = await api().save_client_preset(name, existing ? existing.id : "");
+      if (res && res.ok) {
+        state.cliPresets = Array.isArray(res.presets) ? res.presets : [];
+        renderClientPresets(res.preset_id);
+        closeModal("modal-preset");
+        showToast(tr(existing ? "preset_updated_ok" : "preset_saved_ok", { name }), "ok");
+      } else if (res && res.error_key) {
+        showToast(tr(res.error_key), "warn");
+      }
+    };
+    $("btn-preset-confirm").addEventListener("click", submitSavePreset);
+    $("inp-preset-name").addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") submitSavePreset();
+    });
+
+    $("btn-preset-del").addEventListener("click", async () => {
+      if (!api()) return;
+      const pid = $("sel-client-preset").value;
+      if (!pid) {
+        showToast(tr("preset_select_first"), "warn");
+        return;
+      }
+      const p = state.cliPresets.find((x) => x.id === pid);
+      const ok = await showConfirm(tr("preset_confirm_del", { name: p ? p.name : pid }));
+      if (!ok) return;
+      const res = await api().delete_client_preset(pid);
+      if (res && res.ok) {
+        state.cliPresets = Array.isArray(res.presets) ? res.presets : [];
+        renderClientPresets();
+        showToast(tr("preset_deleted_ok"), "ok");
+      }
+    });
+
+    // Client View: Grouped / Flat View Mode & Bulk Actions
+    $("btn-cli-grouped").addEventListener("click", () => {
+      if (state.cliGroupView) return;
+      state.cliGroupView = true;
+      persistClientPrefsNow();
+      renderClientTable();
+    });
+    $("btn-cli-flat").addEventListener("click", () => {
+      if (!state.cliGroupView) return;
+      state.cliGroupView = false;
+      persistClientPrefsNow();
+      renderClientTable();
+    });
+
+    $("btn-cli-enable-sel").addEventListener("click", () => applyClientSelectionEnabled(true));
+    $("btn-cli-disable-sel").addEventListener("click", () => applyClientSelectionEnabled(false));
+
+    $("cli-th-chk").addEventListener("click", () => {
+      if (Date.now() - lastColResizeTime < 180) return;
+      const vis = state.cliVisibleCheckKeys || [];
+      if (!vis.length) return;
+      const allSelected = vis.every((k) => state.cliCheckedKeys.has(k));
+      if (allSelected) {
+        vis.forEach((k) => state.cliCheckedKeys.delete(k));
+      } else {
+        vis.forEach((k) => state.cliCheckedKeys.add(k));
+      }
+      renderClientTable();
+    });
+
+    // Client View: Clickable Stat Filter Chips (toggle filter + sync dropdowns)
+    const setCliCatFilter = (cat) => {
+      state.cliFilterCat = cat;
+      $("sel-cli-cat").value = cat;
+      renderClientTable();
+    };
+    const setCliStateFilter = (st) => {
+      state.cliFilterState = st;
+      $("sel-cli-state").value = st;
+      renderClientTable();
+    };
+
+    $("cli-chip-total").addEventListener("click", () => {
+      state.cliFilterQuery = "";
+      state.cliFilterCat = "all";
+      state.cliFilterState = "all";
+      $("inp-cli-filter").value = "";
+      $("sel-cli-cat").value = "all";
+      $("sel-cli-state").value = "all";
+      renderClientTable();
+    });
+    $("cli-chip-groups").addEventListener("click", () => {
+      setCliCatFilter(state.cliFilterCat === "campaign" ? "all" : "campaign");
+    });
+    $("cli-chip-mods").addEventListener("click", () => {
+      setCliCatFilter(state.cliFilterCat === "all_mods" ? "all" : "all_mods");
+    });
+    $("cli-chip-enabled").addEventListener("click", () => {
+      setCliStateFilter(state.cliFilterState === "enabled" ? "all" : "enabled");
+    });
+    $("cli-stat-sel-pill").addEventListener("click", () => {
+      setCliStateFilter(state.cliFilterState === "checked" ? "all" : "checked");
+    });
+
+    // Client View: Column Header Sorting
+    document.querySelectorAll("thead th[data-cli-sort]").forEach((th) => {
+      th.addEventListener("click", () => {
+        if (Date.now() - lastColResizeTime < 180) return;
+        const col = th.getAttribute("data-cli-sort");
+        if (state.cliSortCol === col) {
+          state.cliSortDesc = !state.cliSortDesc;
+        } else {
+          state.cliSortCol = col;
+          state.cliSortDesc = col === "size"; // Default largest first when sorting by size
+        }
+        renderClientTable();
+      });
+    });
+
+    // Client View: Conflict Pill & Modal Controls
+    $("btn-client-conflicts").addEventListener("click", () => openConflictModal(""));
+    document.querySelectorAll("[data-conflict-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.conflictModalTab = btn.getAttribute("data-conflict-tab") || "all";
+        state.conflictModalFilterKey = "";
+        renderConflictModal();
+      });
+    });
+    $("btn-conflict-disable-camps").addEventListener("click", async () => {
+      if (!api()) return;
+      const res = await api().disable_all_client_campaigns(state.cliKeepMods);
+      applyClientScanPayload(res);
+      if (res && res.ok) {
+        showToast(tr("cli_applied_toast", { on: res.applied_enabled, off: res.applied_disabled }), "ok");
+      }
+    });
+
+    // Client View: Filter Bar
+
+    $("inp-cli-filter").addEventListener("input", (ev) => {
+      state.cliFilterQuery = ev.target.value;
+      renderClientTable();
+    });
+    $("btn-clear-cli-filter").addEventListener("click", () => {
+      state.cliFilterQuery = "";
+      $("inp-cli-filter").value = "";
+      renderClientTable();
+    });
+    $("sel-cli-cat").addEventListener("change", (ev) => {
+      state.cliFilterCat = ev.target.value;
+      renderClientTable();
+    });
+    $("sel-cli-state").addEventListener("change", (ev) => {
+      state.cliFilterState = ev.target.value;
+      renderClientTable();
+    });
+    $("btn-reset-cli-filter").addEventListener("click", () => {
+      state.cliFilterQuery = "";
+      state.cliFilterCat = "all";
+      state.cliFilterState = "all";
+      $("inp-cli-filter").value = "";
+      $("sel-cli-cat").value = "all";
+      $("sel-cli-state").value = "all";
+      renderClientTable();
+    });
 
     // Native Win32 Frameless Window Drag (entire top bar except interactive buttons/inputs)
     const isHeaderInteractive = (target) =>
@@ -1739,15 +3375,14 @@
       if (res) updateMaxIcon(Boolean(res.maximized));
     });
     $("btn-win-close").addEventListener("click", async () => {
+      stopA2sAutoTimer();
       await persistPathsNow();
       if (api()) api().win_close();
     });
 
-    // Theme & Language toggles
-    $("lang-zh").addEventListener("click", () => applyLang("zh", true));
-    $("lang-en").addEventListener("click", () => applyLang("en", true));
-    $("theme-light").addEventListener("click", () => applyTheme("light", true));
-    $("theme-dark").addEventListener("click", () => applyTheme("dark", true));
+    // Compact single-click Language & Theme toggles
+    $("btn-toggle-lang").addEventListener("click", () => applyLang(state.lang === "zh" ? "en" : "zh", true));
+    $("btn-toggle-theme").addEventListener("click", () => applyTheme(state.theme === "light" ? "dark" : "light", true));
 
     // Path inputs & native browse dialogs
     ["inp-srv", "inp-client", "inp-lib", "inp-steamcmd"].forEach((id) => {
@@ -1781,6 +3416,9 @@
         }
         if (res.addons_copied && res.addons_copied > 0) {
           showToast(tr("addons_installed", { n: res.addons_copied }), "ok");
+        }
+        if (kind === "client" && (state.view === "client" || state.cliLoadedOnce)) {
+          refreshClientAddons();
         }
       });
     });
@@ -1836,30 +3474,44 @@
     // Primary task buttons
     $("btn-check").addEventListener("click", async () => {
       await persistPathsNow();
-      if (!$("inp-lib").value.trim()) {
-        showToast(tr("need_lib"), "warn");
+      if (!$("inp-lib").value.trim() && !$("inp-client").value.trim()) {
+        showToast(tr("need_client_or_lib"), "warn");
         return;
       }
-      const res = await api().check_subscriptions($("sel-account").value || "");
+      // Always fetch full metadata once so All <-> Campaigns-only toggle is 0ms instant
+      const res = await api().check_subscriptions($("sel-account").value || "", true);
       if (res && !res.ok && res.error_key) showToast(tr(res.error_key), "warn");
     });
 
     $("btn-download").addEventListener("click", async () => {
       await persistPathsNow();
-      if (!$("inp-lib").value.trim()) {
-        showToast(tr("need_lib"), "warn");
+      if (!$("inp-lib").value.trim() && !$("inp-client").value.trim()) {
+        showToast(tr("need_client_or_lib"), "warn");
         return;
       }
-      const selected = state.items
-        .map((it) => String(it.wid))
-        .filter((wid) => state.checkedWids.has(wid));
-      if (!selected.length) {
+      const checkedItems = getSubScopeItems().filter((it) => state.checkedWids.has(String(it.wid)));
+      if (!checkedItems.length) {
         showToast(tr("no_selection"), "warn");
         return;
       }
+      const pendingItems = checkedItems.filter((it) => it.status === "missing" || it.status === "update");
+      const skippedCnt = checkedItems.length - pendingItems.length;
+      if (!pendingItems.length) {
+        const msg = tr("already_up_to_date", { n: checkedItems.length });
+        appendLogs([`[跳过] ${msg}`]);
+        showToast(msg, "ok");
+        return;
+      }
+      if (skippedCnt > 0) {
+        const skipMsg = tr("dl_skipped_ok", { skip: skippedCnt, n: pendingItems.length });
+        appendLogs([`[跳过] ${skipMsg}`]);
+        showToast(skipMsg, "ok");
+      }
+      const selected = pendingItems.map((it) => String(it.wid));
+      const accId = $("sel-account").value || "";
       state.downloadingWids = new Set(selected);
       renderTable();
-      const res = await api().download_selected(selected);
+      const res = await api().download_selected(selected, accId);
       if (res && !res.ok) {
         state.downloadingWids.clear();
         renderTable();
@@ -1917,16 +3569,25 @@
     $("btn-report-open-ext").addEventListener("click", () => api() && api().open_sync_report_external());
 
     // Quick Search from Manager Tab -> Opens Workshop Browser Tab directly
-    const jumpToWorkshopSearch = () => {
-      const q = $("inp-search").value.trim();
+    const jumpToWorkshopSearch = (srcInputId = "inp-search") => {
+      const el = $(srcInputId);
+      const q = el ? el.value.trim() : "";
       $("ws-search-input").value = q;
       switchView("workshop");
       fetchWorkshopBrowse(1);
     };
-    $("btn-search").addEventListener("click", jumpToWorkshopSearch);
+    $("btn-search").addEventListener("click", () => jumpToWorkshopSearch("inp-search"));
     $("inp-search").addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter") jumpToWorkshopSearch();
+      if (ev.key === "Enter") jumpToWorkshopSearch("inp-search");
     });
+    if ($("btn-search-cli")) {
+      $("btn-search-cli").addEventListener("click", () => jumpToWorkshopSearch("inp-search-cli"));
+    }
+    if ($("inp-search-cli")) {
+      $("inp-search-cli").addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") jumpToWorkshopSearch("inp-search-cli");
+      });
+    }
 
     // Workshop Browser Controls
     $("ws-btn-go").addEventListener("click", () => fetchWorkshopBrowse(1));
@@ -2057,15 +3718,21 @@
     $("ws-detail-btn-dl").addEventListener("click", async () => {
       if (!state.wsDetail || !api()) return;
       await persistPathsNow();
-      if (!$("inp-lib").value.trim()) {
-        showToast(tr("need_lib"), "warn");
+      if (!$("inp-lib").value.trim() && !$("inp-client").value.trim()) {
+        showToast(tr("need_client_or_lib"), "warn");
         return;
       }
       const d = state.wsDetail;
+      const existing = state.items.find((it) => String(it.wid) === String(d.wid));
+      if (existing && existing.status === "ok") {
+        showToast(tr("already_up_to_date", { n: 1 }), "ok");
+        return;
+      }
       if (!isWidInLocalList(d.wid)) {
         await addWorkshopItemsToList([d]);
       }
-      const res = await api().download_selected([String(d.wid)]);
+      const accId = $("sel-account").value || "";
+      const res = await api().download_selected([String(d.wid)], accId);
       if (res && res.ok) {
         showToast(tr("ws_dl_started", { title: d.title || d.wid }), "ok");
         closeModal("modal-ws-detail");
@@ -2118,7 +3785,37 @@
     });
 
     document.querySelectorAll("thead th[data-sort]").forEach((th) => {
-      th.addEventListener("click", () => sortByColumn(th.getAttribute("data-sort")));
+      th.addEventListener("click", () => {
+        if (Date.now() - lastColResizeTime < 180) return;
+        sortByColumn(th.getAttribute("data-sort"));
+      });
+    });
+
+    // Subscription Table Clickable Stat Filter Chips
+    const setSubStatusFilter = (st) => {
+      state.subFilterStatus = st;
+      $("sel-filter-status").value = st;
+      renderTable();
+    };
+    $("sub-chip-total").addEventListener("click", () => {
+      state.subFilterQuery = "";
+      state.subFilterStatus = "all";
+      state.subFilterCategory = "all";
+      state.subFilterSource = "all";
+      $("inp-sub-filter").value = "";
+      $("sel-filter-status").value = "all";
+      $("sel-filter-category").value = "all";
+      $("sel-filter-source").value = "all";
+      renderTable();
+    });
+    $("sub-chip-missing").addEventListener("click", () => {
+      setSubStatusFilter(state.subFilterStatus === "missing" ? "all" : "missing");
+    });
+    $("sub-chip-update").addEventListener("click", () => {
+      setSubStatusFilter(state.subFilterStatus === "update" ? "all" : "update");
+    });
+    $("sub-chip-checked").addEventListener("click", () => {
+      setSubStatusFilter(state.subFilterStatus === "checked" ? "all" : "checked");
     });
 
     // Subscription Table Inline Filter Bar
@@ -2135,6 +3832,10 @@
       state.subFilterStatus = ev.target.value;
       renderTable();
     });
+    $("sel-filter-category").addEventListener("change", (ev) => {
+      state.subFilterCategory = ev.target.value;
+      renderTable();
+    });
     $("sel-filter-source").addEventListener("change", (ev) => {
       state.subFilterSource = ev.target.value;
       renderTable();
@@ -2142,9 +3843,11 @@
     $("btn-reset-sub-filter").addEventListener("click", () => {
       state.subFilterQuery = "";
       state.subFilterStatus = "all";
+      state.subFilterCategory = "all";
       state.subFilterSource = "all";
       $("inp-sub-filter").value = "";
       $("sel-filter-status").value = "all";
+      $("sel-filter-category").value = "all";
       $("sel-filter-source").value = "all";
       renderTable();
     });
@@ -2152,14 +3855,6 @@
     $("btn-sel-all").addEventListener("click", () => {
       const visible = getFilteredSubItems();
       visible.forEach((it) => state.checkedWids.add(String(it.wid)));
-      renderTable();
-    });
-
-    $("btn-sel-pending").addEventListener("click", () => {
-      const visible = getFilteredSubItems();
-      state.checkedWids = new Set(
-        visible.filter((it) => it.status === "missing" || it.status === "update").map((it) => String(it.wid))
-      );
       renderTable();
     });
 
@@ -2173,7 +3868,7 @@
     });
 
     $("btn-unsub-selected").addEventListener("click", async () => {
-      const targets = state.items
+      const targets = getSubScopeItems()
         .map((it) => String(it.wid))
         .filter((wid) => state.checkedWids.has(wid));
       if (!targets.length) {
@@ -2186,7 +3881,7 @@
     });
 
     $("btn-del-manual").addEventListener("click", async () => {
-      const targets = state.items
+      const targets = getSubScopeItems()
         .filter(
           (it) =>
             state.checkedWids.has(String(it.wid)) &&
@@ -2247,7 +3942,7 @@
         } else if ($("modal-confirm").classList.contains("open")) {
           resolveConfirm(false);
         } else {
-          const openIds = ["modal-qr", "modal-sub-auth", "modal-ws-detail", "modal-report"].filter(
+          const openIds = ["modal-qr", "modal-sub-auth", "modal-ws-detail", "modal-report", "modal-conflicts", "modal-preset"].filter(
             (id) => $(id) && $(id).classList.contains("open")
           );
           if (openIds.length) {
@@ -2286,6 +3981,7 @@
     if (!api()) return;
     const data = await api().get_initial_state();
     if (!data) return;
+    state.appMode = data.app_mode === "client" ? "client" : "server";
     state.coldMode = Boolean(data.cold_mode);
     state.running = Boolean(data.running);
     state.accounts = Array.isArray(data.accounts) ? data.accounts : [];
@@ -2294,6 +3990,25 @@
     state.tagGroups = Array.isArray(data.tag_groups) ? data.tag_groups : [];
     state.manualWids = new Set((data.manual_wids || []).map(String));
     state.subscribedWids = new Set((data.subscribed_wids || []).map(String));
+
+    // Hydrate client config & presets
+    const ccfg = data.client_cfg || {};
+    state.cliA2sAddr = String(ccfg.server_addr || "127.0.0.1:27015");
+    state.cliKeepMods = ccfg.keep_mods !== undefined ? Boolean(ccfg.keep_mods) : true;
+    state.cliA2sAuto = Boolean(ccfg.auto_listen);
+    state.cliGroupView = true;
+    state.subScope = state.appMode === "client" ? "all" : (ccfg.sub_scope === "all" ? "all" : "maps");
+    state.cliPresets = Array.isArray(data.presets) ? data.presets : [];
+
+    $("inp-a2s-addr").value = state.cliA2sAddr;
+    $("chk-client-keep-mods").checked = state.cliKeepMods;
+    $("chk-a2s-auto").checked = state.cliA2sAuto;
+
+    // In client mode, let Workshop Browser show ALL categories by default (not locked to Campaigns)
+    if (state.appMode === "client") {
+      state.wsSelectedTags = new Set();
+      state.wsCollapsedGroups = new Set();
+    }
 
     state.tagZhLookup = {};
     for (const grp of state.tagGroups) {
@@ -2307,10 +4022,22 @@
     applyLang((data.ui_cfg && data.ui_cfg.lang) || "zh", false);
     updateMaxIcon(Boolean(data.is_maximized));
     renderTagSidebar();
+
+    if (state.appMode === "client") {
+      switchView("client");
+    } else {
+      switchView("manager");
+    }
+
+    if (state.cliA2sAuto) {
+      startA2sAutoTimer();
+    }
   }
 
   document.addEventListener("DOMContentLoaded", () => {
     bindEvents();
+    initResizableTable("cli-data-table");
+    initResizableTable("sub-data-table");
     if (window.pywebview && window.pywebview.api) {
       initApp();
     } else {

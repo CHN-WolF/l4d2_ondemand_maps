@@ -13,5 +13,3 @@
 
 # 示例（已注释，取消前面的 # 即可生效）：
 # https://steamcommunity.com/sharedfiles/filedetails/?id=121086524
-https://steamcommunity.com/sharedfiles/filedetails/?id=3712335840  # Dead Center 2025
-https://steamcommunity.com/sharedfiles/filedetails/?id=2498978864  # Yama (Finale Fixed)

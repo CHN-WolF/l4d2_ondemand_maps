@@ -309,6 +309,8 @@ class _BackendController:
         self.lock = threading.Lock()
         self.runtime_sub_added: dict[str, set[str]] = {}
         self.runtime_sub_removed: dict[str, set[str]] = {}
+        if str(self.cfg.get("left4dead2_dir") or "").strip():
+            self.sync_server_helper(Path(str(self.cfg["left4dead2_dir"])))
 
     def write_cfg(self) -> None:
         CONFIG_PATH.write_text(json.dumps(self.cfg, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -527,12 +529,46 @@ class _BackendController:
             "freed_bytes": total_bytes,
         }
 
+    def sync_server_helper(self, srv_l4d2_dir: Path) -> bool:
+        """Keep <server_root>/ondemand_tools/junction_helper.py & config.json synced for server startup scripts."""
+        if not srv_l4d2_dir.is_dir():
+            return False
+        srv_root = srv_l4d2_dir.parent if srv_l4d2_dir.name.lower() == "left4dead2" else srv_l4d2_dir
+        if not srv_root.is_dir():
+            return False
+        dst_tools = srv_root / "ondemand_tools"
+        try:
+            if dst_tools.resolve() == TOOLS_DIR.resolve():
+                return True
+        except Exception:
+            pass
+        src_helper = TOOLS_DIR / "junction_helper.py"
+        if not src_helper.is_file():
+            return False
+        try:
+            dst_tools.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_helper, dst_tools / "junction_helper.py")
+            helper_cfg = {
+                "server_root": str(srv_root),
+                "left4dead2_dir": str(srv_l4d2_dir),
+                "library_root": str(self.cfg.get("library_root") or ""),
+            }
+            (dst_tools / "config.json").write_text(
+                json.dumps(helper_cfg, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            return True
+        except Exception as exc:
+            self.push_log(f"[警告] 同步服务端守护脚本失败：{exc}")
+            return False
+
     def auto_install_addons(self, srv_l4d2_dir: Path) -> int:
         src_addons = PROJECT_ROOT / "addons"
         if not src_addons.is_dir() or not srv_l4d2_dir.is_dir():
             return 0
         if srv_l4d2_dir.name.lower() != "left4dead2" and not (srv_l4d2_dir / "gameinfo.txt").is_file():
             return 0
+        self.sync_server_helper(srv_l4d2_dir)
         norm_key = str(srv_l4d2_dir.resolve()).lower()
         dst_smx = srv_l4d2_dir / "addons" / "sourcemod" / "plugins" / "l4d2_ondemand_maps.smx"
         if self.last_installed_srv == norm_key and dst_smx.is_file():
@@ -548,7 +584,7 @@ class _BackendController:
                     shutil.copy2(item, target)
                     copied += 1
             self.last_installed_srv = norm_key
-            self.push_log(f"[插件] 已自动将 addons 安装/更新到服务端目录：{srv_l4d2_dir}（共复制 {copied} 个文件）")
+            self.push_log(f"[插件] 已自动将 addons 与守护脚本安装/更新到服务端目录：{srv_l4d2_dir}（共复制 {copied} 个插件文件）")
             return copied
         except Exception as exc:
             self.push_log(f"[警告] 自动安装 addons 到服务端目录失败：{exc}")
@@ -597,6 +633,8 @@ class _BackendController:
 
         self.cfg["python_exe"] = _resolve_console_python(self.cfg)
         self.write_cfg()
+        if srv_str:
+            self.sync_server_helper(Path(self.cfg["left4dead2_dir"]))
         accounts, active_id = self.get_merged_accounts()
         return {
             "ok": True,

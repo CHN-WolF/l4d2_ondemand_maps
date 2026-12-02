@@ -52,11 +52,10 @@ def is_process_running(image_name: str = "srcds.exe") -> bool:
         res = subprocess.run(
             ["tasklist", "/FI", f"IMAGENAME eq {image_name}", "/NH"],
             capture_output=True,
-            text=True,
             timeout=5,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        return image_name.lower() in res.stdout.lower()
+        return image_name.lower().encode("ascii") in (res.stdout or b"").lower()
     except Exception:
         return True  # fail-safe: assume running
 
@@ -87,6 +86,7 @@ def repoint_junction(junction_path: Path, target_dir: Path) -> tuple[bool, str]:
                 ["cmd", "/c", "rmdir", str(junction_path)],
                 capture_output=True,
                 text=True,
+                errors="replace",
                 timeout=10,
                 creationflags=flags,
             )
@@ -98,6 +98,7 @@ def repoint_junction(junction_path: Path, target_dir: Path) -> tuple[bool, str]:
         ["cmd", "/c", "mklink", "/J", str(junction_path), str(target_dir)],
         capture_output=True,
         text=True,
+        errors="replace",
         timeout=10,
         creationflags=flags,
     )
@@ -137,10 +138,19 @@ def main() -> int:
             return 0
 
     cfg = load_config()
-    l4d2_dir = Path(cfg["left4dead2_dir"])
+    l4d2_str = str(cfg.get("left4dead2_dir") or "").strip()
+    lib_str = str(cfg.get("library_root") or "").strip()
+    if not args.ipc_dir and not l4d2_str:
+        log("ERROR: left4dead2_dir is not configured in config.json.")
+        return 1
+    if not args.library and not lib_str:
+        log("ERROR: library_root is not configured in config.json.")
+        return 1
+
+    l4d2_dir = Path(l4d2_str) if l4d2_str else Path("")
     ipc_dir = Path(args.ipc_dir) if args.ipc_dir else (l4d2_dir / "addons" / "sourcemod" / "data" / "ondemand_maps")
     junction_path = Path(args.junction) if args.junction else (l4d2_dir / "addons" / "workshop")
-    library_root = Path(args.library) if args.library else Path(cfg["library_root"])
+    library_root = Path(args.library) if args.library else Path(lib_str)
 
     ipc_dir.mkdir(parents=True, exist_ok=True)
     empty_dir = library_root / "_empty"
@@ -160,8 +170,8 @@ def main() -> int:
     log(f"Library  : {library_root}")
     log(f"Cold Mode: {'ENABLED' if is_cold_mode() else 'DISABLED (standby)'}")
 
-    # On startup, if cold mode is enabled, cleanly reset workshop junction to _empty
-    if is_cold_mode():
+    # On startup, if cold mode is enabled and srcds.exe is not already running, cleanly reset junction to _empty
+    if is_cold_mode() and not is_process_running("srcds.exe"):
         empty_dir.mkdir(parents=True, exist_ok=True)
         ok, err = repoint_junction(junction_path, empty_dir)
         if ok:
@@ -169,6 +179,8 @@ def main() -> int:
             log("Boot reset: workshop junction -> _empty (0 third-party maps mounted).")
         else:
             log(f"WARNING: Boot reset failed: {err}")
+    elif is_cold_mode():
+        log("srcds.exe already running; preserving current workshop mount state.")
 
     last_hb = 0.0
     last_proc_check = 0.0
@@ -197,10 +209,10 @@ def main() -> int:
                     saw_srcds = True
                     srcds_gone_since = 0.0
                 else:
-                    # Wait 45s grace before first detection, or 20s after srcds exits
+                    # Wait 120s grace before first detection, or 20s after srcds exits
                     if not saw_srcds:
-                        if now - start_time > 60.0:
-                            log("srcds.exe did not start within 60s; exiting helper.")
+                        if now - start_time > 120.0:
+                            log("srcds.exe did not start within 120s; exiting helper.")
                             break
                     else:
                         if srcds_gone_since == 0.0:

@@ -1143,10 +1143,10 @@ def is_process_running(image_name: str = "srcds.exe") -> bool:
     try:
         res = subprocess.run(
             ["tasklist", "/FI", f"IMAGENAME eq {image_name}", "/NH"],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True, timeout=5,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        return image_name.lower() in res.stdout.lower()
+        return image_name.lower().encode("ascii") in (res.stdout or b"").lower()
     except Exception:
         return False
 

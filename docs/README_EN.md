@@ -5,7 +5,7 @@
 An integrated dual-mode desktop suite for **Windows Left 4 Dead 2 Dedicated Servers (SRCDS) and Client Players**: launch from [l4d2_ondemand_maps.bat](../l4d2_ondemand_maps.bat) and switch live between **Server** and **Client** modes right from the top bar (last-used mode is remembered automatically).
 
 - **Server Mode**: Uses **Windows NTFS Directory Junctions** and a **zero-byte symlink map library** to mount campaigns on demand in milliseconds and unmount back to `_empty` automatically.
-- **Client Mode**: Cleanly hides all server/library options, auto-detects the local Steam L4D2 directory, requires no Administrator privileges, and manages **all Workshop item types (Campaigns / Weapons / Survivors / Sounds / UI / Mods)** with offline downloads, grouped multi-part campaign toggles (with hover 1-click **Solo**), live VPK file conflict detection, saved presets, and A2S server auto-matching.
+- **Client Mode**: Cleanly hides all server/library options, auto-detects the local Steam L4D2 directory, requires no Administrator privileges, and manages **all Workshop item types (Campaigns / Weapons / Survivors / Sounds / UI / Mods)** with offline downloads, grouped multi-part campaign toggles (with hover 1-click **Solo**), live VPK file conflict detection, saved presets, live hot-reload for running L4D2, and A2S auto-matching with auto-reconnect.
 
 ---
 
@@ -13,10 +13,11 @@ An integrated dual-mode desktop suite for **Windows Left 4 Dead 2 Dedicated Serv
 
 - **Unified Dual-Mode Switcher (Server / Client)**: Live top-bar **Server | Client** toggle sharing the same Steam session, Workshop browser, and download cache; switching to Client mode cleanly hides all server-only controls.
 - **Client VPK Manager & Power Enhancements**:
-  - **All Workshop Categories & Instant Filtering**: Manage Campaigns, Weapons/Items, Survivors/Infected, Sounds/Music, UI/Scripts, and other Mods; includes 0ms **All Items / Campaigns Only** switching, clickable stat-chip filters, sortable headers, Shift-click range selection, and draggable/double-click auto-fit column widths.
+  - **All Workshop Categories, Unified Table & Quick Copy**: Manage Campaigns, Weapons/Items, Survivors/Infected, Sounds/Music, UI/Scripts, and other Mods; Server and Client tables share aligned `Workshop ID`, `Category`, and `Campaign / Mod Title` columns with 0ms **All Items / Campaigns Only** switching, clickable stat-chip filters, sortable headers, Shift-click range selection, auto-fit column widths, and **hover copy buttons + silent right-click copy** (including per-map code right-click copy in the Maps column).
   - **Multi-Part Campaign Grouped Toggle**: Defaults to grouped campaign view using the 5-signal grouper so all Part VPKs and pure-asset companions toggle together; hover any row for 1-click **Solo** or **Details** (Workshop gallery), or expand to toggle individual parts.
   - **Live VPK File Conflict Detection**: Scans internal VPK trees of all enabled addons, distinguishing high-risk **Mod Conflicts** from **Campaign Overlaps**, listing exact overlapping paths with 1-click disable buttons inside the inspector modal.
-  - **Saved Presets + A2S Server Auto-Sync**: Unified **Save Preset** (overwrites on matching name, creates new on new name), apply, and delete; UDP A2S query (with automatic Windows `127.0.0.1` -> LAN IPv4 fallback for `-ip 0.0.0.0` servers) and 5-second auto-listen to auto-enable the server's active campaign group and launch `steam://connect/`.
+  - **Zero-Restart Hot-Reload for Running L4D2**: Automatically dispatches `update_addon_paths; mission_reload` to a running `left4dead2.exe` via Valve's native Win32 `WM_COPYDATA` IPC channel (no launch flags or injection required), eliminating manual in-game **Add-ons → Done** clicks.
+  - **Saved Presets + Customizable A2S Auto-Listen & Auto-Reconnect**: Unified **Save Preset** (overwrites on matching name, creates new on new name), apply, and delete; UDP A2S query (with automatic Windows `127.0.0.1` -> LAN IPv4 fallback for `-ip 0.0.0.0` servers), **1s default (1–60s customizable) auto-listen**, and **Auto-reconnect** — when the server switches to a matched custom campaign, automatically runs a 3-stage `disconnect → update_addon_paths; mission_reload → connect` sequence (while silently skipping same-campaign chapter transitions or official maps) to reconnect cleanly before empty-server auto-restart timers fire.
 - **Zero-Copy Instant Map Switching (Server)**: Repoints `addons/workshop` via NTFS Junctions without copying multi-gigabyte `.vpk` files.
 - **Modern Quiet-Luxury Dual-Theme Desktop UI (PyWebView)**: Instant live switching between **Warm Alabaster (Light)** and **Obsidian Studio (Dark)** themes, instant **中文 / EN** switching, custom frameless titlebar, and color-coded live console output.
 - **Full-Featured Steam Workshop Browser**:
@@ -24,7 +25,7 @@ An integrated dual-mode desktop suite for **Windows Left 4 Dead 2 Dedicated Serv
   - Rich item detail modal featuring **multi-image HD gallery (with fullscreen lightbox)**, **YouTube video preview playback**, 5-star ratings, creator profile, community stats, **Required Items / multi-part dependency detection**, and safe Steam BBCode description rendering.
   - **Direct Steam Cloud Subscribe / Unsubscribe / Batch Subscribe**, add to manual offline list, or download immediately (automatically skips already up-to-date local VPKs); **manually downloaded / unsubscribed Workshop files are saved directly to `left4dead2\addons\`** (preventing L4D2 from auto-deleting them from `addons\workshop\` on launch); unsubscribing **automatically deletes downloaded local files & symlinks (while preserving manually added items)**.
 - **Steam Mobile App QR Login & Multi-Account Switching**: Automatically reads local Steam client accounts while supporting in-app QR code sign-in, account switching, and logout.
-- **Offline Workshop Updater & 5-Signal Campaign Grouper**: Checks and downloads Workshop updates without launching L4D2 (Steam Web API direct CDN + SteamCMD anonymous fallback), automatically groups single-part and multi-part campaigns, and generates `addons/sourcemod/configs/ondemand_maps.cfg`.
+- **Offline Workshop Updater, Preview Images & 5-Signal Campaign Grouper**: Checks and downloads Workshop updates without launching L4D2 (Steam Web API direct CDN + SteamCMD anonymous fallback), automatically downloads matching `<wid>.jpg` preview thumbnails alongside subscribed VPKs (and backfills missing thumbnails without re-downloading up-to-date VPKs), groups single-part and multi-part campaigns, and generates `addons/sourcemod/configs/ondemand_maps.cfg`.
 - **Turnkey Setup & Auto-Installation**:
   - [l4d2_ondemand_maps.bat](../l4d2_ondemand_maps.bat) auto-detects Python & `pywebview`, preferring offline installers in `python_installer/` before online fallback.
   - Setting the server `left4dead2` directory in Server Mode automatically installs `addons/` and syncs `<server_root>/ondemand_tools/junction_helper.py`; all paths auto-save to `config.json`.
@@ -79,8 +80,8 @@ l4d2_ondemand_maps/
 ### Option A: Client Mode (Players & Co-op Friends)
 1. Double-click [l4d2_ondemand_maps.bat](../l4d2_ondemand_maps.bat) and switch the top-bar toggle to **Client**.
 2. Your local Steam `left4dead2` directory is detected automatically and all local VPKs are scanned (defaulting to grouped campaign view).
-3. **Daily Toggle & Conflict Checks**: Enable/disable campaigns or mods with one click; hover any campaign for **Solo** or **Details** (Workshop gallery); click the conflict chip to inspect exact overlapping files and disable conflicting mods; use **Save Preset** to store and switch loadouts.
-4. **A2S Server Auto-Sync**: Enter a server `IP:Port` and click **Query & Match** or enable **Auto-listen every 5s** to keep `addonlist.txt` synced with the server's active custom campaign, or click **Match & Connect** to launch L4D2 straight into the server.
+3. **Daily Toggle, Quick Copy & Conflict Checks**: Enable/disable campaigns or mods with one click (hot-reloads running L4D2 automatically); hover any campaign for **Solo** or **Details** (Workshop gallery); hover copy icon or **right-click silently** on Workshop ID, title, or individual map codes to copy; click the conflict chip to inspect exact overlapping files and disable conflicting mods; use **Save Preset** to store and switch loadouts.
+4. **A2S Auto-Listen & Auto-Reconnect**: Enter a server `IP:Port` and click **Query & Match**, **Match & Connect**, or enable **Auto-listen** (1s default, customizable 1–60s) + **Auto-reconnect**. Even mid-game on a server, when the server switches to a custom campaign, the tool automatically enables the matching group and runs `disconnect → hot-reload → connect` seamlessly.
 5. **Browse & Download Without Subscribing**: Open **Workshop Browser** to search, preview screenshots/videos, subscribe via Steam, or click **Download Now** (unsubscribed/manual downloads save directly to `left4dead2\addons\` so L4D2 never wipes them on account switch).
 
 ### Option B: Server Mode (On-Demand Cold Map Library)
@@ -103,7 +104,7 @@ With `--follow-srcds`, the helper automatically resets `addons/workshop` back to
 - **Why are manually downloaded maps saved in `addons\` instead of `addons\workshop\`?**  
   When L4D2 starts, it reconciles `addons\workshop\` against the currently signed-in Steam account's subscriptions and deletes any unsubscribed VPKs, while leaving `addons\` untouched. Routing subscribed items to `addons\workshop\` and unsubscribed/manual items to `addons\` prevents duplicates and protects manual maps across Steam account switches.
 - **How do `addonlist.txt` changes take effect while L4D2 is already running?**  
-  If you or A2S auto-listen update `addonlist.txt` while L4D2 is open, visit the in-game **Add-ons** menu, run `update_addon_paths` in the client console, or restart L4D2 to reload the updated addon paths.
+  Whenever this tool updates `addonlist.txt`, it automatically sends `update_addon_paths; mission_reload` to a running `left4dead2.exe` via Valve's native Win32 `WM_COPYDATA` channel — **no manual in-game Add-ons → Done click needed**. Because L4D2's engine ignores `update_addon_paths` while connected to a server (`m_nSignonState >= 2`), **Auto-reconnect** automatically sends `disconnect` first during mid-game custom map changes, mounts the new VPK, and reconnects cleanly. *(Note: if L4D2 is run as Administrator, run this tool elevated too so Windows allows `WM_COPYDATA`.)*
 - **Querying local `-ip 0.0.0.0` SRCDS via A2S**  
   On Windows, SRCDS bound to `-ip 0.0.0.0` may drop UDP A2S packets sent to `127.0.0.1`. This tool automatically probes local LAN IPv4 addresses in parallel and hints the active local `srcds.exe` UDP port on timeout.
 
@@ -116,7 +117,7 @@ With `--follow-srcds`, the helper automatically resets `addons/workshop` back to
 | Command | Admin Flag | Description |
 | :--- | :--- | :--- |
 | `sm_od_status` | `ADMFLAG_GENERIC` | Display cold library stats, mounted campaign, and helper heartbeat status |
-| `sm_od_map <map>` | `ADMFLAG_CHANGEMAP` | Mount target cold campaign if needed and switch to `<map>` |
+| `sm_od_map <map\|campaign_key>` | `ADMFLAG_CHANGEMAP` | Mount target cold campaign if needed and switch map; accepts either a BSP map name (e.g. `l4d2_wanli01`) or campaign key (e.g. `wanli` -> resolves first chapter), strictly validating `IsMapValid` before `ForceChangeLevel` |
 | `sm_od_unload` | `ADMFLAG_CHANGEMAP` | Manually unmount current custom campaign back to `_empty` |
 | `sm_od_reload` | `ADMFLAG_CHANGEMAP` | Reload `addons/sourcemod/configs/ondemand_maps.cfg` |
 
@@ -125,7 +126,7 @@ With `--follow-srcds`, the helper automatically resets `addons/workshop` back to
 | ConVar | Default | Description |
 | :--- | :--- | :--- |
 | `l4d2_ondemand_verbose` | `1` | Broadcast mount/unmount hints to in-game chat (`1`=on, `0`=off) |
-| `l4d2_ondemand_version` | `1.0.0` | Plugin version (read-only) |
+| `l4d2_ondemand_version` | `1.0.1` | Plugin version (read-only) |
 
 ### Native API (`ondemand_maps.inc`)
 - `OnDemand_GetCampaignCount()` / `OnDemand_GetCampaignInfo(...)`

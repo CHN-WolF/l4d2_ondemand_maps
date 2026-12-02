@@ -1043,11 +1043,23 @@ class OnDemandApi:
         cdir, lib_str, srv_str = self._client_scan_kwargs()
         return client_mgr.scan_client_addons(cdir, library_root=lib_str, server_left4dead2_dir=srv_str)
 
+    def _log_hot_reload(self, res: dict, connect_addr: str = "") -> None:
+        if not isinstance(res, dict):
+            return
+        if res.get("hot_reloaded"):
+            if connect_addr:
+                _CTRL.push_log(f"[热刷新] 已通知运行中的 L4D2 自动刷新附加组件并直连 {connect_addr}（无需手动点附加组件）。")
+            else:
+                _CTRL.push_log("[热刷新] 已通知运行中的 L4D2 自动执行 update_addon_paths; mission_reload（无需手动点附加组件）。")
+        elif res.get("hot_reload_reason") == "access_denied":
+            _CTRL.push_log("[提示] 检测到运行中的 L4D2 权限高于本工具，无法自动推送热刷新；请以同等权限运行本工具或在游戏内控制台输入 update_addon_paths。")
+
     def set_client_addon_states(self, state_map: dict) -> dict:
         cdir, lib_str, srv_str = self._client_scan_kwargs()
         res = client_mgr.commit_client_states(cdir, state_map or {}, library_root=lib_str, server_left4dead2_dir=srv_str)
         if res.get("ok"):
             _CTRL.push_log(f"[客户端] 已更新 addonlist.txt：启用 {res.get('applied_enabled', 0)} 项，禁用 {res.get('applied_disabled', 0)} 项。")
+            self._log_hot_reload(res)
         return res
 
     def toggle_client_group(self, group_key: str, enabled: bool) -> dict:
@@ -1064,6 +1076,7 @@ class OnDemandApi:
         if res.get("ok"):
             act = "启用" if enabled else "禁用"
             _CTRL.push_log(f"[客户端] 已整组{act}战役「{grp['title']}」（共 {len(updates)} 个 VPK）。")
+            self._log_hot_reload(res)
         return res
 
     def enable_only_client_campaigns(self, rel_keys: list[str], group_keys: list[str], keep_mods: bool = True) -> dict:
@@ -1094,6 +1107,7 @@ class OnDemandApi:
         res = client_mgr.commit_client_states(cdir, updates, library_root=lib_str, server_left4dead2_dir=srv_str)
         if res.get("ok"):
             _CTRL.push_log(f"[客户端] 已仅启用选中战役并写入 addonlist.txt（启用 {res.get('applied_enabled', 0)} / 禁用 {res.get('applied_disabled', 0)}）。")
+            self._log_hot_reload(res)
         return res
 
     def disable_all_client_campaigns(self, keep_mods: bool = True) -> dict:
@@ -1110,6 +1124,7 @@ class OnDemandApi:
         res = client_mgr.commit_client_states(cdir, updates, library_root=lib_str, server_left4dead2_dir=srv_str)
         if res.get("ok"):
             _CTRL.push_log(f"[客户端] 已禁用全部三方战役（当前启用 {res.get('applied_enabled', 0)} 项）。")
+            self._log_hot_reload(res)
         return res
 
     def set_all_client_addons(self, enabled: bool) -> dict:
@@ -1122,6 +1137,7 @@ class OnDemandApi:
         if res.get("ok"):
             act = "全部启用" if enabled else "全部禁用"
             _CTRL.push_log(f"[客户端] 已{act}所有本地 VPK（共 {len(updates)} 项）。")
+            self._log_hot_reload(res)
         return res
 
     def save_client_prefs(self, prefs: dict) -> dict:
@@ -1153,6 +1169,7 @@ class OnDemandApi:
                 f"[客户端] 已应用预设「{res.get('preset_name', '')}」：启用 {res.get('applied_enabled', 0)} 项，"
                 f"禁用 {res.get('applied_disabled', 0)} 项。"
             )
+            self._log_hot_reload(res)
         return res
 
     def sync_client_a2s(
@@ -1161,28 +1178,49 @@ class OnDemandApi:
         keep_mods: bool = True,
         connect_after: bool = False,
         silent: bool = False,
+        auto_reconnect: bool = True,
     ) -> dict:
         addr = str(server_addr or "").strip()
-        _CTRL.client_cfg = client_mgr.save_client_config({"server_addr": addr, "keep_mods": bool(keep_mods)})
+        if not silent:
+            _CTRL.client_cfg = client_mgr.save_client_config({
+                "server_addr": addr,
+                "keep_mods": bool(keep_mods),
+                "auto_reconnect": bool(auto_reconnect),
+            })
         cdir, lib_str, srv_str = self._client_scan_kwargs()
 
+        prefetched = None
         if silent:
-            ok, srv_name, map_or_err = client_mgr.query_a2s_info(addr)
+            ok, srv_name, map_or_err = client_mgr.query_a2s_info(addr, timeout=1.2)
             if not ok:
                 return {"ok": False, "silent": True, "a2s_error": map_or_err}
             if map_or_err == _CTRL.last_a2s_map:
                 return {"ok": True, "unchanged": True, "server_name": srv_name, "map_name": map_or_err}
+            prefetched = (srv_name, map_or_err)
 
+        defer_reload = bool(silent or (connect_after and addr))
         res = client_mgr.sync_client_with_a2s(
             cdir,
             addr,
             keep_mods=bool(keep_mods),
             library_root=lib_str,
             server_left4dead2_dir=srv_str,
+            hot_reload=not defer_reload,
+            skip_if_unchanged=bool(silent),
+            query_timeout=1.2 if silent else 2.5,
+            prefetched_info=prefetched,
         )
         if res.get("ok"):
             _CTRL.last_a2s_map = str(res.get("map_name") or "")
             titles = ", ".join(res.get("matched_titles") or [])
+            addons_changed = bool(res.get("addons_changed", True))
+
+            if silent and not addons_changed:
+                _CTRL.push_log(
+                    f"[A2S] 服务器「{res.get('server_name')}」切换至 {res.get('map_name')}（对应战役已启用，无需重载/重连）。"
+                )
+                return res
+
             if titles:
                 _CTRL.push_log(
                     f"[A2S] 服务器「{res.get('server_name')}」地图 {res.get('map_name')} → 已整组启用：{titles}（{res.get('matched_vpk_count', 0)} 个 VPK）"
@@ -1191,11 +1229,51 @@ class OnDemandApi:
                 _CTRL.push_log(
                     f"[A2S] 服务器「{res.get('server_name')}」运行官方图或未匹配三方图 ({res.get('map_name')}) → 已禁用全部三方战役"
                 )
+
             if connect_after and addr:
-                try:
-                    os.startfile(f"steam://connect/{addr}")
-                except Exception:
-                    webbrowser.open(f"steam://connect/{addr}")
+                hot_ok, hot_reason = client_mgr.reload_running_l4d2_addons(
+                    connect_addr=addr,
+                    connect_delay=0.8,
+                    disconnect_first=True,
+                    disconnect_delay=0.6,
+                    restore_window=True,
+                )
+                res["hot_reloaded"] = hot_ok
+                res["hot_reload_reason"] = hot_reason
+                self._log_hot_reload(res, connect_addr=addr)
+                if not hot_ok:
+                    try:
+                        os.startfile(f"steam://connect/{addr}")
+                    except Exception:
+                        webbrowser.open(f"steam://connect/{addr}")
+            elif silent:
+                # Auto-reconnect ONLY when server switched to a matched custom campaign whose addons just changed!
+                # Must disconnect first because L4D2's update_addon_paths silently no-ops while connected (m_nSignonState >= 2).
+                should_reconnect = bool(auto_reconnect and addons_changed and res.get("matched_titles") and addr)
+                if should_reconnect:
+                    hot_ok, hot_reason = client_mgr.reload_running_l4d2_addons(
+                        connect_addr=addr,
+                        connect_delay=0.9,
+                        disconnect_first=True,
+                        disconnect_delay=0.7,
+                        restore_window=False,
+                    )
+                    res["hot_reloaded"] = hot_ok
+                    res["auto_reconnected"] = hot_ok
+                    res["hot_reload_reason"] = hot_reason
+                    if hot_ok:
+                        _CTRL.push_log(
+                            f"[A2S 自动重连] 已断开旧连接 → 热刷新 VPK → 自动重连 {addr}（地图 {res.get('map_name')}）。"
+                        )
+                    else:
+                        self._log_hot_reload(res)
+                else:
+                    hot_ok, hot_reason = client_mgr.reload_running_l4d2_addons()
+                    res["hot_reloaded"] = hot_ok
+                    res["hot_reload_reason"] = hot_reason
+                    self._log_hot_reload(res)
+            else:
+                self._log_hot_reload(res)
         elif not silent and res.get("a2s_error"):
             _CTRL.push_log(f"[警告] A2S 查服失败 ({addr})：{res.get('a2s_error')}")
         return res

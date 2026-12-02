@@ -36,13 +36,20 @@
       cli_a2s_label: "服务器地址 (A2S)",
       cli_a2s_sync: "查服并启用当前图",
       cli_a2s_connect: "启用并连服",
-      cli_a2s_auto: "每 5 秒自动监听换图",
+      cli_a2s_auto: "自动监听",
+      cli_a2s_sec: "秒",
+      cli_a2s_interval_tip: "自定义 A2S 轮询间隔（1～60 秒）",
+      cli_a2s_reconnect: "换图自动重连",
+      cli_a2s_reconnect_tip: "监听到服务端切换到三方战役时，自动热刷新并重连进服",
       cli_a2s_idle: "A2S 未监听",
+      cli_a2s_idle_map: "未监听 · {map}",
       cli_a2s_listening: "监听中 · {map}",
       cli_a2s_listening_wait: "正在监听服务器...",
       cli_a2s_fail: "A2S 查询失败：{err}",
       cli_a2s_matched: "服务器「{srv}」地图 {map} → 已整组启用：{titles}",
       cli_a2s_official: "服务器「{srv}」运行官图或未匹配三方图 ({map}) → 已禁用全部战役",
+      cli_hot_reloaded_tag: "（已自动热刷新运行中的 L4D2）",
+      cli_a2s_reconnected_tag: "（已热刷新并自动重连）",
       cli_preset_label: "启用预设",
       cli_preset_empty: "— 暂无预设 —",
       cli_preset_apply: "应用预设",
@@ -165,7 +172,7 @@
       col_idx: "#",
       col_chk: "选",
       col_wid: "工坊 ID",
-      col_title: "物品名称",
+      col_title: "战役 / Mod 名称",
       col_size: "大小",
       col_status: "状态",
       col_source: "来源",
@@ -218,6 +225,12 @@
       search_empty: "未搜索到匹配的 L4D2 创意工坊条目。",
       search_added: "已添加 {n} 个创意工坊条目到手动列表。",
       copied_ok: "已复制到剪贴板。",
+      copied_val: "已复制：{val}",
+      copy_wid_tip: "复制工坊 ID（右键也可直接复制）",
+      copy_title_tip: "复制名称（右键也可直接复制）",
+      copy_maps_tip: "复制全部地图代码（右键单个关卡名可单独复制）",
+      copy_single_map_tip: "右键复制关卡代码：{map}",
+      copy_file_tip: "复制文件名（右键也可直接复制）",
       addons_installed: "已自动将 addons 安装/更新到服务端目录（{n} 个文件）。",
       // Workshop browser strings
       ws_search_ph: "搜索 Left 4 Dead 2 创意工坊（关键词 / 物品 ID / 链接）...",
@@ -317,13 +330,20 @@
       cli_a2s_label: "Server Addr (A2S)",
       cli_a2s_sync: "Query & Match",
       cli_a2s_connect: "Match & Connect",
-      cli_a2s_auto: "Auto-listen every 5s",
+      cli_a2s_auto: "Auto-listen",
+      cli_a2s_sec: "s",
+      cli_a2s_interval_tip: "Custom A2S poll interval (1-60s)",
+      cli_a2s_reconnect: "Auto-reconnect",
+      cli_a2s_reconnect_tip: "Hot-reload & auto-reconnect when server switches to a custom campaign",
       cli_a2s_idle: "A2S Idle",
+      cli_a2s_idle_map: "Idle · {map}",
       cli_a2s_listening: "Listening · {map}",
       cli_a2s_listening_wait: "Listening to server...",
       cli_a2s_fail: "A2S query failed: {err}",
       cli_a2s_matched: "Server '{srv}' map {map} -> Enabled group: {titles}",
       cli_a2s_official: "Server '{srv}' on official/unmatched map ({map}) -> All campaigns disabled",
+      cli_hot_reloaded_tag: " (Hot-reloaded running L4D2)",
+      cli_a2s_reconnected_tag: " (Reloaded & reconnecting)",
       cli_preset_label: "Preset",
       cli_preset_empty: "— No Presets —",
       cli_preset_apply: "Apply",
@@ -446,7 +466,7 @@
       col_idx: "#",
       col_chk: "Sel",
       col_wid: "Workshop ID",
-      col_title: "Item Title",
+      col_title: "Campaign / Mod Title",
       col_size: "Size",
       col_status: "Status",
       col_source: "Source",
@@ -499,6 +519,12 @@
       search_empty: "No matching L4D2 Workshop items found.",
       search_added: "Added {n} Workshop item(s) to manual list.",
       copied_ok: "Copied to clipboard.",
+      copied_val: "Copied: {val}",
+      copy_wid_tip: "Copy Workshop ID (or right-click cell)",
+      copy_title_tip: "Copy title (or right-click cell)",
+      copy_maps_tip: "Copy all map codes (right-click a map code to copy just that map)",
+      copy_single_map_tip: "Right-click to copy map: {map}",
+      copy_file_tip: "Copy filename (or right-click cell)",
       addons_installed: "Installed/updated addons into server directory ({n} files).",
       // Workshop browser strings
       ws_search_ph: "Search Left 4 Dead 2 Workshop (keyword / item ID / URL)...",
@@ -619,9 +645,15 @@
     cliKeepMods: true,
     cliA2sAddr: "127.0.0.1:27015",
     cliA2sAuto: false,
+    cliA2sInterval: 1,
+    cliA2sReconnect: true,
+    cliA2sBusy: false,
     cliA2sTimer: null,
+    cliA2sTimerGen: 0,
     cliA2sStatusKind: "idle", // "idle" | "listening" | "err"
     cliA2sStatusText: "",
+    cliA2sLastMap: "",
+    cliA2sLastErr: "",
     conflictModalTab: "all",
     conflictModalFilterKey: "",
     // Workshop browser state
@@ -703,23 +735,84 @@
     return state.manualWids.has(w) || state.items.some((it) => String(it.wid) === w);
   }
 
-  function copyText(text) {
+  const COPY_ICON_SVG = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+  const CHECK_ICON_SVG = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+
+  function copyText(text, customMsg = "") {
     if (!text) return;
+    const toastMsg = customMsg || tr("copied_ok");
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(() => showToast(tr("copied_ok"), "ok")).catch(() => fallbackCopy(text));
+      navigator.clipboard.writeText(text).then(() => showToast(toastMsg, "ok")).catch(() => fallbackCopy(text, toastMsg));
     } else {
-      fallbackCopy(text);
+      fallbackCopy(text, toastMsg);
     }
   }
 
-  function fallbackCopy(text) {
+  function fallbackCopy(text, toastMsg = "") {
     const ta = document.createElement("textarea");
     ta.value = text;
     document.body.appendChild(ta);
     ta.select();
     document.execCommand("copy");
     ta.remove();
-    showToast(tr("copied_ok"), "ok");
+    showToast(toastMsg || tr("copied_ok"), "ok");
+  }
+
+  function copyCellValue(text, btnEl = null) {
+    const val = String(text || "").trim();
+    if (!val) return;
+    const preview = val.length > 44 ? `${val.slice(0, 44)}…` : val;
+    copyText(val, tr("copied_val", { val: preview }));
+    if (btnEl) {
+      btnEl.classList.add("copied");
+      btnEl.innerHTML = CHECK_ICON_SVG;
+      if (btnEl._copyResetTimer) clearTimeout(btnEl._copyResetTimer);
+      btnEl._copyResetTimer = setTimeout(() => {
+        btnEl.classList.remove("copied");
+        btnEl.innerHTML = COPY_ICON_SVG;
+        btnEl._copyResetTimer = null;
+      }, 900);
+    }
+  }
+
+  function makeCellCopyBtn(value, tip, floating = true) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `cell-copy-btn${floating ? " floating" : ""}`;
+    btn.innerHTML = COPY_ICON_SVG;
+    btn.title = tip || "";
+    btn.setAttribute("aria-label", tip || "Copy");
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      copyCellValue(value, btn);
+    });
+    return btn;
+  }
+
+  function attachCellCopy(td, value, tip, addFloatingBtn = true) {
+    const val = String(value || "").trim();
+    if (!val) return;
+    td.dataset.copyText = val;
+    if (addFloatingBtn) {
+      td.classList.add("cell-copyable");
+      td.appendChild(makeCellCopyBtn(val, tip, true));
+    }
+  }
+
+  function appendMapTokens(containerEl, maps, maxShow = 6) {
+    const shown = maps.slice(0, maxShow);
+    shown.forEach((mName, idx) => {
+      if (idx > 0) containerEl.appendChild(document.createTextNode(", "));
+      const tok = document.createElement("span");
+      tok.className = "cli-map-token";
+      tok.textContent = mName;
+      tok.dataset.copyText = mName;
+      tok.title = tr("copy_single_map_tip", { map: mName });
+      containerEl.appendChild(tok);
+    });
+    if (maps.length > maxShow) {
+      containerEl.appendChild(document.createTextNode(` (+${maps.length - maxShow})`));
+    }
   }
 
   function showToast(msg, type = "ok") {
@@ -1235,6 +1328,8 @@
         const tdWid = document.createElement("td");
         tdWid.className = "col-center col-wid-cell mono";
         tdWid.textContent = wid;
+        tdWid.title = wid;
+        attachCellCopy(tdWid, wid, tr("copy_wid_tip"), true);
 
         const tdCat = document.createElement("td");
         tdCat.className = "col-center";
@@ -1246,8 +1341,10 @@
 
         const tdTitle = document.createElement("td");
         tdTitle.className = "col-title-cell";
-        tdTitle.textContent = it.title || wid;
-        tdTitle.title = it.title || wid;
+        const titleStr = it.title || wid;
+        tdTitle.textContent = titleStr;
+        tdTitle.title = titleStr;
+        attachCellCopy(tdTitle, titleStr, tr("copy_title_tip"), true);
 
         const tdSize = document.createElement("td");
         tdSize.className = "col-right col-size-cell mono";
@@ -1857,12 +1954,20 @@
     }
   }
 
+  function clampA2sInterval(val) {
+    const n = Math.round(Number(val));
+    if (!Number.isFinite(n)) return 1;
+    return Math.max(1, Math.min(60, n));
+  }
+
   function persistClientPrefsNow() {
     if (!api()) return;
     api().save_client_prefs({
       server_addr: state.cliA2sAddr,
       keep_mods: state.cliKeepMods,
       auto_listen: state.cliA2sAuto,
+      poll_interval_sec: state.cliA2sInterval,
+      auto_reconnect: state.cliA2sReconnect,
       group_view: state.cliGroupView,
       sub_scope: state.subScope,
     });
@@ -1894,67 +1999,131 @@
     const pill = $("a2s-status-pill");
     const txt = $("a2s-status-text");
     const lblAuto = $("lbl-a2s-auto");
+    const inpInterval = $("inp-a2s-interval");
+    const lblReconnect = $("lbl-a2s-reconnect");
+    const chkReconnect = $("chk-a2s-reconnect");
     if (!pill || !txt) return;
-    pill.className = `a2s-status-pill${state.cliA2sStatusKind !== "idle" ? ` ${state.cliA2sStatusKind}` : ""}`;
-    txt.textContent = state.cliA2sStatusText || (state.cliA2sAuto ? tr("cli_a2s_listening_wait") : tr("cli_a2s_idle"));
+    let kind = state.cliA2sStatusKind;
+    let text = "";
+    if (kind === "err" && state.cliA2sLastErr) {
+      text = tr("cli_a2s_fail", { err: state.cliA2sLastErr });
+    } else if (state.cliA2sAuto) {
+      kind = "listening";
+      text = state.cliA2sLastMap
+        ? tr("cli_a2s_listening", { map: state.cliA2sLastMap })
+        : tr("cli_a2s_listening_wait");
+    } else {
+      kind = "idle";
+      text = state.cliA2sLastMap
+        ? tr("cli_a2s_idle_map", { map: state.cliA2sLastMap })
+        : tr("cli_a2s_idle");
+    }
+    state.cliA2sStatusKind = kind;
+    state.cliA2sStatusText = text;
+    pill.className = `a2s-status-pill${kind !== "idle" ? ` ${kind}` : ""}`;
+    txt.textContent = text;
     if (lblAuto) lblAuto.classList.toggle("active", state.cliA2sAuto);
     const chk = $("chk-a2s-auto");
     if (chk) chk.checked = state.cliA2sAuto;
+    if (inpInterval) {
+      if (document.activeElement !== inpInterval) {
+        inpInterval.value = String(clampA2sInterval(state.cliA2sInterval));
+      }
+      inpInterval.title = tr("cli_a2s_interval_tip");
+    }
+    if (lblReconnect) {
+      lblReconnect.classList.toggle("active", state.cliA2sReconnect);
+      lblReconnect.title = tr("cli_a2s_reconnect_tip");
+    }
+    if (chkReconnect) chkReconnect.checked = state.cliA2sReconnect;
   }
 
   function stopA2sAutoTimer() {
+    state.cliA2sTimerGen = (state.cliA2sTimerGen || 0) + 1;
     if (state.cliA2sTimer) {
-      clearInterval(state.cliA2sTimer);
+      clearTimeout(state.cliA2sTimer);
       state.cliA2sTimer = null;
     }
   }
 
-  function startA2sAutoTimer() {
+  function scheduleNextA2sTick(gen, delayMs) {
+    if (!state.cliA2sAuto || gen !== state.cliA2sTimerGen) return;
+    const wait = delayMs !== undefined ? delayMs : clampA2sInterval(state.cliA2sInterval) * 1000;
+    state.cliA2sTimer = setTimeout(async () => {
+      state.cliA2sTimer = null;
+      if (!state.cliA2sAuto || gen !== state.cliA2sTimerGen) return;
+      await runA2sSync(false, true);
+      scheduleNextA2sTick(gen);
+    }, wait);
+  }
+
+  function startA2sAutoTimer(immediate = false) {
     stopA2sAutoTimer();
     if (!state.cliA2sAuto) return;
+    const gen = state.cliA2sTimerGen;
     state.cliA2sStatusKind = "listening";
-    if (!state.cliA2sStatusText) state.cliA2sStatusText = tr("cli_a2s_listening_wait");
+    state.cliA2sLastErr = "";
     updateA2sStatusUI();
-    state.cliA2sTimer = setInterval(() => {
-      if (state.cliA2sAuto) runA2sSync(false, true);
-    }, 5000);
+    scheduleNextA2sTick(gen, immediate ? 50 : clampA2sInterval(state.cliA2sInterval) * 1000);
   }
 
   async function runA2sSync(connectAfter = false, silent = false) {
     if (!api()) return;
+    if (silent && (state.cliA2sBusy || !state.cliA2sAuto)) return;
     const addr = ($("inp-a2s-addr").value || "").trim();
     state.cliA2sAddr = addr;
     if (!addr) {
       if (!silent) showToast(tr("cli_a2s_fail", { err: "Empty address" }), "warn");
       return;
     }
-    const res = await api().sync_client_a2s(addr, state.cliKeepMods, Boolean(connectAfter), Boolean(silent));
-    if (!res) return;
-    if (!res.ok) {
-      const err = res.a2s_error || (res.error_key ? tr(res.error_key) : "Error");
-      if (!silent) {
-        state.cliA2sStatusKind = "err";
-        state.cliA2sStatusText = tr("cli_a2s_fail", { err });
-        updateA2sStatusUI();
-        showToast(tr("cli_a2s_fail", { err }), "err");
+    state.cliA2sBusy = true;
+    try {
+      const res = await api().sync_client_a2s(
+        addr,
+        state.cliKeepMods,
+        Boolean(connectAfter),
+        Boolean(silent),
+        Boolean(state.cliA2sReconnect)
+      );
+      if (!res) return;
+      if (silent && !state.cliA2sAuto) return;
+      if (!res.ok) {
+        const err = res.a2s_error || (res.error_key ? tr(res.error_key) : "Error");
+        if (!silent) {
+          state.cliA2sStatusKind = "err";
+          state.cliA2sLastErr = err;
+          updateA2sStatusUI();
+          showToast(tr("cli_a2s_fail", { err }), "err");
+        }
+        return;
       }
-      return;
-    }
-    if (res.unchanged) {
-      state.cliA2sStatusKind = "listening";
-      state.cliA2sStatusText = tr("cli_a2s_listening", { map: res.map_name || "" });
+      state.cliA2sLastErr = "";
+      state.cliA2sLastMap = String(res.map_name || "");
+      state.cliA2sStatusKind = state.cliA2sAuto ? "listening" : "idle";
+      if (res.unchanged) {
+        updateA2sStatusUI();
+        return;
+      }
+      if (silent && res.addons_changed === false) {
+        updateA2sStatusUI();
+        return;
+      }
+      applyClientScanPayload(res);
       updateA2sStatusUI();
-      return;
+      const titles = (res.matched_titles || []).join(", ");
+      const baseMsg = titles
+        ? tr("cli_a2s_matched", { srv: res.server_name || addr, map: res.map_name || "", titles })
+        : tr("cli_a2s_official", { srv: res.server_name || addr, map: res.map_name || "" });
+      const tag = res.auto_reconnected
+        ? tr("cli_a2s_reconnected_tag")
+        : (res.hot_reloaded ? tr("cli_hot_reloaded_tag") : "");
+      const msg = `${baseMsg}${tag}`;
+      if (!silent || res.auto_reconnected || res.hot_reloaded || res.addons_changed) {
+        showToast(msg, "ok");
+      }
+    } finally {
+      state.cliA2sBusy = false;
     }
-    applyClientScanPayload(res);
-    state.cliA2sStatusKind = state.cliA2sAuto ? "listening" : "idle";
-    state.cliA2sStatusText = tr("cli_a2s_listening", { map: res.map_name || "" });
-    updateA2sStatusUI();
-    const titles = (res.matched_titles || []).join(", ");
-    const msg = titles
-      ? tr("cli_a2s_matched", { srv: res.server_name || addr, map: res.map_name || "", titles })
-      : tr("cli_a2s_official", { srv: res.server_name || addr, map: res.map_name || "" });
-    if (!silent) showToast(msg, "ok");
   }
 
   function hasActiveClientFilter() {
@@ -2144,11 +2313,14 @@
         const anyConflict = members.some((m) => Number(m.conflict_count || 0) > 0);
         const anyEnabled = members.some((m) => Boolean(m.enabled));
         const allEnabled = members.length > 0 && members.every((m) => Boolean(m.enabled));
+        const groupWids = Array.from(new Set(members.map((m) => String(m.wid || "").trim()).filter(Boolean)));
         displayUnits.push({
           kind: "group",
           checkKey: `g:${g.key}`,
           group: g,
           members,
+          wids: groupWids,
+          primaryWid: groupWids[0] || "",
           category: "campaign",
           title: g.title,
           maps: g.maps || [],
@@ -2163,10 +2335,13 @@
       }
       for (const it of state.cliItems) {
         if (groupedRels.has(it.rel_key)) continue;
+        const w = String(it.wid || "").trim();
         displayUnits.push({
           kind: "vpk",
           checkKey: `v:${it.rel_key}`,
           item: it,
+          wids: w ? [w] : [],
+          primaryWid: w,
           category: it.category || "mod",
           title: it.title,
           maps: it.maps || [],
@@ -2181,10 +2356,13 @@
       }
     } else {
       for (const it of state.cliItems) {
+        const w = String(it.wid || "").trim();
         displayUnits.push({
           kind: "vpk",
           checkKey: `v:${it.rel_key}`,
           item: it,
+          wids: w ? [w] : [],
+          primaryWid: w,
           category: it.category || "mod",
           title: it.title,
           maps: it.maps || [],
@@ -2222,6 +2400,13 @@
         if (state.cliSortDesc) filtered.reverse();
       } else if (state.cliSortCol === "state") {
         filtered.sort((a, b) => (stRank(a) - stRank(b)) * dir || a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
+      } else if (state.cliSortCol === "wid") {
+        filtered.sort((a, b) => {
+          const na = Number(a.primaryWid || 0);
+          const nb = Number(b.primaryWid || 0);
+          if (na !== nb) return (na - nb) * dir;
+          return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+        });
       } else if (state.cliSortCol === "cat") {
         filtered.sort((a, b) => ((catRank[a.category] ?? 9) - (catRank[b.category] ?? 9)) * dir || a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
       } else if (state.cliSortCol === "title") {
@@ -2231,7 +2416,7 @@
       }
     }
 
-    ["idx", "state", "cat", "title", "size"].forEach((col) => {
+    ["idx", "state", "wid", "cat", "title", "size"].forEach((col) => {
       const ind = $(`cli-sort-${col}`);
       if (ind) ind.textContent = state.cliSortCol === col ? (state.cliSortDesc ? "↓" : "↑") : "";
     });
@@ -2294,11 +2479,17 @@
       tdChk.className = "col-center";
       tdChk.appendChild(makeChkBoxEl(isChecked));
 
-      // Col 3: Pure Status Badge (已启用 / 部分启用 / 已禁用)
-      const tdStatus = document.createElement("td");
-      tdStatus.className = "col-center";
-      const stMode = u.enabled ? "on" : (u.partial ? "partial" : "off");
-      tdStatus.appendChild(makeClientStatusBadge(stMode));
+      // Col 3: Workshop ID (clean single ID like Server table; full list in tooltip & expanded rows)
+      const tdWid = document.createElement("td");
+      tdWid.className = "col-center col-wid-cell mono";
+      if (u.primaryWid) {
+        tdWid.textContent = u.primaryWid;
+        tdWid.title = u.wids && u.wids.length > 1 ? u.wids.join(", ") : u.primaryWid;
+        attachCellCopy(tdWid, u.primaryWid, tr("copy_wid_tip"), true);
+      } else {
+        tdWid.textContent = "—";
+        tdWid.style.color = "var(--text-muted)";
+      }
 
       // Col 4: Category badge
       const tdCat = document.createElement("td");
@@ -2307,6 +2498,12 @@
       catBadge.className = `badge-cat ${u.category}`;
       catBadge.textContent = translateCategory(u.category);
       tdCat.appendChild(catBadge);
+
+      // Col 8 (appended at end): Pure Status Badge (已启用 / 部分启用 / 已禁用)
+      const tdStatus = document.createElement("td");
+      tdStatus.className = "col-center";
+      const stMode = u.enabled ? "on" : (u.partial ? "partial" : "off");
+      tdStatus.appendChild(makeClientStatusBadge(stMode));
 
       // Col 5: Title + Multi-part Group Expander + Hover "Solo" Button
       const tdTitle = document.createElement("td");
@@ -2378,6 +2575,11 @@
         rowActions.appendChild(detBtn);
       }
 
+      if (u.title) {
+        tdTitle.dataset.copyText = u.title;
+        rowActions.appendChild(makeCellCopyBtn(u.title, tr("copy_title_tip"), false));
+      }
+
       if (rowActions.childNodes.length > 0) {
         wrap.appendChild(rowActions);
       }
@@ -2389,16 +2591,22 @@
       mWrap.className = "cli-maps-cell";
       const mText = document.createElement("span");
       mText.className = "cli-maps-text mono";
+      let mapsCopyVal = "";
+      let mapsCopyTip = "";
       if (u.maps.length > 0) {
-        const preview = u.maps.slice(0, 6).join(", ") + (u.maps.length > 6 ? ` (+${u.maps.length - 6})` : "");
-        mText.textContent = preview;
-        mText.title = u.maps.join(", ");
+        appendMapTokens(mText, u.maps, 6);
+        mapsCopyVal = u.maps.join(", ");
+        mapsCopyTip = tr("copy_maps_tip");
       } else if (u.kind === "vpk") {
-        const info = u.item.wid ? `ID ${u.item.wid} · ${u.item.filename}` : u.item.rel_key;
+        const info = u.item.rel_key || u.item.filename;
         mText.textContent = info;
         mText.title = info;
+        mapsCopyVal = info;
+        mapsCopyTip = tr("copy_file_tip");
       } else {
         mText.textContent = u.group.mission_name || "";
+        mapsCopyVal = u.group.mission_name || "";
+        mapsCopyTip = tr("copy_maps_tip");
       }
       mWrap.appendChild(mText);
 
@@ -2420,13 +2628,16 @@
         mWrap.appendChild(cTag);
       }
       tdMaps.appendChild(mWrap);
+      if (mapsCopyVal) {
+        attachCellCopy(tdMaps, mapsCopyVal, mapsCopyTip, true);
+      }
 
       // Col 7: Size
       const tdSize = document.createElement("td");
       tdSize.className = "col-right col-size-cell mono";
       tdSize.textContent = formatSize(u.size);
 
-      trEl.append(tdIdx, tdChk, tdStatus, tdCat, tdTitle, tdMaps, tdSize);
+      trEl.append(tdIdx, tdChk, tdWid, tdCat, tdTitle, tdMaps, tdSize, tdStatus);
       frag.appendChild(trEl);
 
       // Render expanded member VPK rows inside multi-part campaign
@@ -2459,20 +2670,31 @@
           cStatus.className = "col-center";
           cStatus.appendChild(makeClientStatusBadge(m.enabled ? "on" : "off"));
 
+          const cWid = document.createElement("td");
+          cWid.className = "col-center col-wid-cell mono";
+          if (m.wid) {
+            cWid.textContent = String(m.wid);
+            cWid.title = String(m.wid);
+            attachCellCopy(cWid, String(m.wid), tr("copy_wid_tip"), true);
+          } else {
+            cWid.textContent = "—";
+            cWid.style.color = "var(--text-muted)";
+          }
+
           const cCat = document.createElement("td");
           cCat.className = "col-center";
           const srcPill = document.createElement("span");
           srcPill.className = "badge-source mono";
-          srcPill.textContent = m.wid || "VPK";
+          srcPill.textContent = "VPK";
           cCat.appendChild(srcPill);
 
           const cTitle = document.createElement("td");
           const cWrap = document.createElement("div");
           cWrap.className = "cli-title-wrap";
           cWrap.innerHTML = `<div class="child-indent"><span style="color:var(--text-muted);">↳</span><span class="cli-title-text" title="${escapeHtml(m.title)}">${escapeHtml(m.title)}</span></div>`;
+          const cAct = document.createElement("span");
+          cAct.className = "cli-row-actions";
           if (m.wid) {
-            const cAct = document.createElement("span");
-            cAct.className = "cli-row-actions";
             const cDet = document.createElement("button");
             cDet.type = "button";
             cDet.className = "cli-detail-btn";
@@ -2483,6 +2705,12 @@
               openWorkshopDetail(m.wid);
             });
             cAct.appendChild(cDet);
+          }
+          if (m.title) {
+            cTitle.dataset.copyText = m.title;
+            cAct.appendChild(makeCellCopyBtn(m.title, tr("copy_title_tip"), false));
+          }
+          if (cAct.childNodes.length > 0) {
             cWrap.appendChild(cAct);
           }
           cTitle.appendChild(cWrap);
@@ -2492,8 +2720,18 @@
           cmWrap.className = "cli-maps-cell";
           const cmText = document.createElement("span");
           cmText.className = "cli-maps-text mono";
-          cmText.textContent = m.maps.length ? m.maps.join(", ") : m.rel_key;
-          cmText.title = cmText.textContent;
+          let cmCopyVal = "";
+          let cmCopyTip = "";
+          if (m.maps.length) {
+            appendMapTokens(cmText, m.maps, 8);
+            cmCopyVal = m.maps.join(", ");
+            cmCopyTip = tr("copy_maps_tip");
+          } else {
+            cmText.textContent = m.rel_key;
+            cmText.title = m.rel_key;
+            cmCopyVal = m.rel_key;
+            cmCopyTip = tr("copy_file_tip");
+          }
           cmWrap.appendChild(cmText);
           if (m.conflict_count > 0) {
             const ct = document.createElement("button");
@@ -2507,12 +2745,15 @@
             cmWrap.appendChild(ct);
           }
           cMaps.appendChild(cmWrap);
+          if (cmCopyVal) {
+            attachCellCopy(cMaps, cmCopyVal, cmCopyTip, true);
+          }
 
           const cSize = document.createElement("td");
           cSize.className = "col-right col-size-cell mono";
           cSize.textContent = formatSize(m.size);
 
-          ctr.append(cIdx, cChk, cStatus, cCat, cTitle, cMaps, cSize);
+          ctr.append(cIdx, cChk, cWid, cCat, cTitle, cMaps, cSize, cStatus);
           frag.appendChild(ctr);
         }
       }
@@ -3133,14 +3374,40 @@
       state.cliA2sAuto = Boolean(ev.target.checked);
       persistClientPrefsNow();
       if (state.cliA2sAuto) {
-        runA2sSync(false, false);
-        startA2sAutoTimer();
+        updateA2sStatusUI();
+        runA2sSync(false, false).finally(() => {
+          if (state.cliA2sAuto) startA2sAutoTimer(false);
+        });
       } else {
         stopA2sAutoTimer();
         state.cliA2sStatusKind = "idle";
-        state.cliA2sStatusText = tr("cli_a2s_idle");
+        state.cliA2sLastErr = "";
         updateA2sStatusUI();
       }
+    });
+    const commitA2sInterval = () => {
+      const inp = $("inp-a2s-interval");
+      if (!inp) return;
+      const nextVal = clampA2sInterval(inp.value);
+      inp.value = String(nextVal);
+      if (nextVal !== state.cliA2sInterval) {
+        state.cliA2sInterval = nextVal;
+        persistClientPrefsNow();
+        if (state.cliA2sAuto) startA2sAutoTimer(false);
+      }
+    };
+    $("inp-a2s-interval").addEventListener("change", commitA2sInterval);
+    $("inp-a2s-interval").addEventListener("blur", commitA2sInterval);
+    $("inp-a2s-interval").addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        commitA2sInterval();
+        ev.target.blur();
+      }
+    });
+    $("chk-a2s-reconnect").addEventListener("change", (ev) => {
+      state.cliA2sReconnect = Boolean(ev.target.checked);
+      updateA2sStatusUI();
+      persistClientPrefsNow();
     });
 
     // Client View: Keep Non-Map Mods Option
@@ -3494,7 +3761,9 @@
         showToast(tr("no_selection"), "warn");
         return;
       }
-      const pendingItems = checkedItems.filter((it) => it.status === "missing" || it.status === "update");
+      const pendingItems = checkedItems.filter(
+        (it) => it.status === "missing" || it.status === "update" || Boolean(it.missing_preview)
+      );
       const skippedCnt = checkedItems.length - pendingItems.length;
       if (!pendingItems.length) {
         const msg = tr("already_up_to_date", { n: checkedItems.length });
@@ -3724,7 +3993,7 @@
       }
       const d = state.wsDetail;
       const existing = state.items.find((it) => String(it.wid) === String(d.wid));
-      if (existing && existing.status === "ok") {
+      if (existing && existing.status === "ok" && !existing.missing_preview) {
         showToast(tr("already_up_to_date", { n: 1 }), "ok");
         return;
       }
@@ -3776,6 +4045,7 @@
 
     // Subscription Table row click, header sort & bulk selection
     $("sub-tbody").addEventListener("click", (ev) => {
+      if (ev.target.closest("button")) return;
       const row = ev.target.closest("tr[data-wid]");
       if (!row) return;
       const wid = row.dataset.wid;
@@ -3783,6 +4053,20 @@
       else state.checkedWids.add(wid);
       renderTable();
     });
+
+    // Silent Right-Click Copy on Copyable Cells & Map Tokens (no redundant single-item context menu)
+    const handleTableContextCopy = (ev) => {
+      const copyEl = ev.target.closest("[data-copy-text]");
+      if (!copyEl) return;
+      const val = (copyEl.getAttribute("data-copy-text") || "").trim();
+      if (!val) return;
+      ev.preventDefault();
+      const td = copyEl.closest("td");
+      const btn = td ? td.querySelector(".cell-copy-btn") : null;
+      copyCellValue(val, btn);
+    };
+    $("sub-tbody").addEventListener("contextmenu", handleTableContextCopy);
+    $("cli-tbody").addEventListener("contextmenu", handleTableContextCopy);
 
     document.querySelectorAll("thead th[data-sort]").forEach((th) => {
       th.addEventListener("click", () => {
@@ -3996,6 +4280,8 @@
     state.cliA2sAddr = String(ccfg.server_addr || "127.0.0.1:27015");
     state.cliKeepMods = ccfg.keep_mods !== undefined ? Boolean(ccfg.keep_mods) : true;
     state.cliA2sAuto = Boolean(ccfg.auto_listen);
+    state.cliA2sInterval = clampA2sInterval(ccfg.poll_interval_sec !== undefined ? ccfg.poll_interval_sec : 1);
+    state.cliA2sReconnect = ccfg.auto_reconnect !== undefined ? Boolean(ccfg.auto_reconnect) : true;
     state.cliGroupView = true;
     state.subScope = state.appMode === "client" ? "all" : (ccfg.sub_scope === "all" ? "all" : "maps");
     state.cliPresets = Array.isArray(data.presets) ? data.presets : [];
@@ -4003,6 +4289,8 @@
     $("inp-a2s-addr").value = state.cliA2sAddr;
     $("chk-client-keep-mods").checked = state.cliKeepMods;
     $("chk-a2s-auto").checked = state.cliA2sAuto;
+    $("inp-a2s-interval").value = String(state.cliA2sInterval);
+    $("chk-a2s-reconnect").checked = state.cliA2sReconnect;
 
     // In client mode, let Workshop Browser show ALL categories by default (not locked to Campaigns)
     if (state.appMode === "client") {
@@ -4029,8 +4317,9 @@
       switchView("manager");
     }
 
+    updateA2sStatusUI();
     if (state.cliA2sAuto) {
-      startA2sAutoTimer();
+      startA2sAutoTimer(true);
     }
   }
 

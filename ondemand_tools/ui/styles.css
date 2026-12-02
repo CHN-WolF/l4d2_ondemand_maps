@@ -2721,6 +2721,89 @@ body.col-resizing * {
   border-color: var(--success-border);
 }
 
+.a2s-auto-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--card-border);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.a2s-auto-pill:hover {
+  color: var(--text-primary);
+  border-color: var(--btn-neutral-border);
+}
+
+.a2s-auto-pill.active {
+  background: var(--success-bg);
+  color: var(--success-text);
+  border-color: var(--success-border);
+}
+
+.a2s-auto-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  margin: 0;
+  color: inherit;
+}
+
+.a2s-auto-toggle input[type="checkbox"] {
+  accent-color: var(--accent-primary);
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.a2s-interval-sep {
+  width: 1px;
+  height: 13px;
+  background: currentColor;
+  opacity: 0.24;
+  flex-shrink: 0;
+}
+
+.a2s-interval-input {
+  width: 38px;
+  height: 19px;
+  padding: 0 3px;
+  border-radius: 6px;
+  border: 1px solid var(--card-border);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: center;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.a2s-interval-input:focus {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.a2s-interval-input::-webkit-inner-spin-button,
+.a2s-interval-input::-webkit-outer-spin-button {
+  opacity: 0.7;
+  margin: 0;
+}
+
+.a2s-interval-unit {
+  font-size: 11.5px;
+  opacity: 0.88;
+}
+
 .a2s-status-pill {
   display: inline-flex;
   align-items: center;
@@ -3041,6 +3124,72 @@ body.col-resizing * {
   background: var(--btn-neutral-hover);
   color: var(--text-primary);
   border-color: var(--accent-border);
+}
+
+/* Table Cell Hover Copy Icon & Silent Right-Click Copyable Tokens */
+.cell-copyable {
+  position: relative;
+}
+
+.cell-copy-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 21px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--btn-neutral-border);
+  background: var(--surface-card);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: opacity 0.14s ease, color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.cell-copy-btn:hover {
+  color: var(--accent-primary);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.cell-copy-btn.copied {
+  color: var(--status-ok-text);
+  border-color: var(--status-ok-border);
+  background: var(--status-ok-bg);
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+
+.cell-copy-btn.floating {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2;
+  box-shadow: -8px 0 8px -2px var(--surface-row-hover);
+}
+
+.cell-copyable:hover > .cell-copy-btn.floating,
+.cell-copy-btn.floating:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.cli-map-token {
+  border-radius: 3px;
+  transition: color 0.12s ease;
+}
+
+.cli-map-token:hover {
+  color: var(--accent-primary);
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
 }
 
 /* Compact Toolbar Divider */

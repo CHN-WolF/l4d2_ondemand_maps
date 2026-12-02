@@ -115,9 +115,18 @@
             </div>
             <button type="button" class="btn btn-sm btn-primary" id="btn-a2s-sync" data-i18n="cli_a2s_sync">查服并启用当前图</button>
             <button type="button" class="btn btn-sm btn-success-soft" id="btn-a2s-connect" data-i18n="cli_a2s_connect">启用并连服</button>
-            <label class="inline-check-pill" id="lbl-a2s-auto">
-              <input type="checkbox" id="chk-a2s-auto" />
-              <span data-i18n="cli_a2s_auto">每 5 秒自动监听换图</span>
+            <div class="a2s-auto-pill" id="lbl-a2s-auto">
+              <label class="a2s-auto-toggle">
+                <input type="checkbox" id="chk-a2s-auto" />
+                <span data-i18n="cli_a2s_auto">自动监听</span>
+              </label>
+              <span class="a2s-interval-sep" aria-hidden="true"></span>
+              <input id="inp-a2s-interval" class="a2s-interval-input mono" type="number" min="1" max="60" step="1" value="1" />
+              <span class="a2s-interval-unit" data-i18n="cli_a2s_sec">秒</span>
+            </div>
+            <label class="inline-check-pill" id="lbl-a2s-reconnect">
+              <input type="checkbox" id="chk-a2s-reconnect" checked />
+              <span data-i18n="cli_a2s_reconnect">换图自动重连</span>
             </label>
           </div>
           <div class="a2s-status-pill" id="a2s-status-pill">
@@ -228,12 +237,13 @@
           <table class="data-table resizable-table" id="cli-data-table">
             <colgroup>
               <col data-col-key="idx" data-min-w="38" style="width: 44px;" />
-              <col data-col-key="chk" data-min-w="38" style="width: 42px;" />
-              <col data-col-key="state" data-min-w="68" style="width: 78px;" />
+              <col data-col-key="chk" data-min-w="38" style="width: 44px;" />
+              <col data-col-key="wid" data-min-w="90" style="width: 112px;" />
               <col data-col-key="cat" data-min-w="84" style="width: 98px;" />
-              <col data-col-key="title" data-min-w="160" style="width: 27%;" />
+              <col data-col-key="title" data-min-w="160" style="width: 24%;" />
               <col data-col-key="maps" data-min-w="150" data-flex="1" />
-              <col data-col-key="size" data-min-w="72" style="width: 88px;" />
+              <col data-col-key="size" data-min-w="72" style="width: 90px;" />
+              <col data-col-key="state" data-min-w="72" style="width: 88px;" />
             </colgroup>
             <thead>
               <tr>
@@ -241,11 +251,12 @@
                 <th class="col-center cli-chk-th" id="cli-th-chk" title="Select / Clear All">
                   <span class="chk-box" id="cli-chk-all"></span>
                 </th>
-                <th class="col-center" data-cli-sort="state"><span data-i18n="col_status">状态</span><span class="sort-ind" id="cli-sort-state"></span></th>
+                <th class="col-center" data-cli-sort="wid"><span data-i18n="col_wid">工坊 ID</span><span class="sort-ind" id="cli-sort-wid"></span></th>
                 <th class="col-center" data-cli-sort="cat"><span data-i18n="cli_col_cat">分类</span><span class="sort-ind" id="cli-sort-cat"></span></th>
                 <th data-cli-sort="title"><span data-i18n="cli_col_title">战役 / Mod 名称</span><span class="sort-ind" id="cli-sort-title"></span></th>
                 <th><span data-i18n="cli_col_maps">包含地图 / 文件与冲突</span></th>
                 <th class="col-right" data-cli-sort="size"><span data-i18n="col_size">大小</span><span class="sort-ind" id="cli-sort-size"></span></th>
+                <th class="col-center" data-cli-sort="state"><span data-i18n="col_status">状态</span><span class="sort-ind" id="cli-sort-state"></span></th>
               </tr>
             </thead>
             <tbody id="cli-tbody"></tbody>
@@ -495,7 +506,7 @@
                 <th class="col-center" data-sort="chk"><span data-i18n="col_chk">选</span><span class="sort-ind" id="sort-chk"></span></th>
                 <th class="col-center" data-sort="wid"><span data-i18n="col_wid">工坊 ID</span><span class="sort-ind" id="sort-wid"></span></th>
                 <th class="col-center" data-sort="category"><span data-i18n="cli_col_cat">分类</span><span class="sort-ind" id="sort-category"></span></th>
-                <th data-sort="title"><span data-i18n="col_title">物品名称</span><span class="sort-ind" id="sort-title"></span></th>
+                <th data-sort="title"><span data-i18n="col_title">战役 / Mod 名称</span><span class="sort-ind" id="sort-title"></span></th>
                 <th class="col-right" data-sort="size"><span data-i18n="col_size">大小</span><span class="sort-ind" id="sort-size"></span></th>
                 <th class="col-center" data-sort="status"><span data-i18n="col_status">状态</span><span class="sort-ind" id="sort-status"></span></th>
                 <th class="col-center" data-sort="source"><span data-i18n="col_source">来源</span><span class="sort-ind" id="sort-source"></span></th>

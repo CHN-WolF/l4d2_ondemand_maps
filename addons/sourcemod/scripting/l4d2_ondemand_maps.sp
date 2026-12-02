@@ -5,7 +5,7 @@
 #include <sdktools>
 #include <ondemand_maps>
 
-#define PLUGIN_VERSION "1.0.0"
+#define PLUGIN_VERSION "1.0.1"
 
 #define CONFIG_REL_PATH    "configs/ondemand_maps.cfg"
 #define IPC_REL_DIR        "data/ondemand_maps"
@@ -315,6 +315,22 @@ int FindCampaignIndexByMap(const char[] mapName)
 	return -1;
 }
 
+int FindCampaignIndexByKey(const char[] keyName)
+{
+	if (g_smKeyToCamp == null || keyName[0] == '\0')
+		return -1;
+
+	char lowerKey[OD_MAX_KEY_LEN];
+	strcopy(lowerKey, sizeof(lowerKey), keyName);
+	StrToLower(lowerKey);
+
+	int idx = -1;
+	if (g_smKeyToCamp.GetValue(lowerKey, idx))
+		return idx;
+
+	return -1;
+}
+
 // =========================================================================
 // Helper Status & IPC
 // =========================================================================
@@ -459,7 +475,10 @@ void StartSilentUnload()
 
 bool RequestChangeLevelInternal(const char[] mapName, const char[] reason)
 {
-	if (mapName[0] == '\0')
+	char targetMap[OD_MAX_MAP_LEN];
+	strcopy(targetMap, sizeof(targetMap), mapName);
+	TrimString(targetMap);
+	if (targetMap[0] == '\0')
 		return false;
 
 	if (g_ePendingAction != Action_None && g_ePendingAction != Action_SilentUnload)
@@ -477,11 +496,53 @@ bool RequestChangeLevelInternal(const char[] mapName, const char[] reason)
 		ResetPendingState();
 	}
 
-	int campIdx = FindCampaignIndexByMap(mapName);
+	int campIdx = FindCampaignIndexByMap(targetMap);
+
+	// Convenience: allow passing a cold campaign key / mission name (e.g. "wanli") -> resolve to its first chapter.
+	if (campIdx == -1)
+	{
+		int keyIdx = FindCampaignIndexByKey(targetMap);
+		if (keyIdx >= 0)
+		{
+			CampaignInfo keyCamp;
+			g_aCampaigns.GetArray(keyIdx, keyCamp);
+			if (keyCamp.chapters != null && keyCamp.chapters.Length > 0)
+			{
+				ChapterInfo firstChap;
+				keyCamp.chapters.GetArray(0, firstChap);
+				if (firstChap.map[0] != '\0')
+				{
+					LogMessage("[OnDemandMaps] Resolved campaign key '%s' -> first chapter '%s'.", targetMap, firstChap.map);
+					strcopy(targetMap, sizeof(targetMap), firstChap.map);
+					campIdx = keyIdx;
+				}
+			}
+		}
+	}
 
 	// Case 1: Official or unmanaged map (not in ondemand_maps.cfg)
 	if (campIdx == -1)
 	{
+		// CRITICAL: Validate map existence BEFORE unloading or calling ForceChangeLevel!
+		// Passing a non-existent map name into CVEngineServer::ChangeLevel can leave
+		// l4d2_fix_changelevel / CDirector::m_isTransitioning permanently stuck until restart.
+		char resolvedMap[OD_MAX_MAP_LEN];
+		FindMapResult fm = FindMap(targetMap, resolvedMap, sizeof(resolvedMap));
+		if (fm == FindMap_Found || fm == FindMap_FuzzyMatch)
+		{
+			strcopy(targetMap, sizeof(targetMap), resolvedMap);
+		}
+		else if (!IsMapValid(targetMap))
+		{
+			LogError("[OnDemandMaps] Rejected invalid map '%s' (neither in ondemand_maps.cfg nor a valid local/official map).", targetMap);
+			PrintToServer("[OnDemandMaps] 找不到地图 \"%s\"（既不在冷库索引中，也不是有效的官方/本地图），已取消切图。", targetMap);
+			if (g_bVerbose)
+			{
+				PrintToChatAll("\x04[按需地图]\x03 找不到地图 %s，已取消切图。", targetMap);
+			}
+			return false;
+		}
+
 		if (g_sMountedKey[0] != '\0' && IsHelperReady())
 		{
 			int reqId;
@@ -490,7 +551,7 @@ bool RequestChangeLevelInternal(const char[] mapName, const char[] reason)
 				g_ePendingAction = Action_UnloadAndChange;
 				g_iActiveReqId = reqId;
 				g_iPollTicks = 0;
-				strcopy(g_sPendingMap, sizeof(g_sPendingMap), mapName);
+				strcopy(g_sPendingMap, sizeof(g_sPendingMap), targetMap);
 				strcopy(g_sPendingReason, sizeof(g_sPendingReason), reason);
 
 				if (g_bVerbose)
@@ -504,7 +565,7 @@ bool RequestChangeLevelInternal(const char[] mapName, const char[] reason)
 			}
 		}
 
-		ForceChangeLevel(mapName, reason);
+		ForceChangeLevel(targetMap, reason);
 		return true;
 	}
 
@@ -513,18 +574,18 @@ bool RequestChangeLevelInternal(const char[] mapName, const char[] reason)
 	g_aCampaigns.GetArray(campIdx, camp);
 
 	// Already mounted and valid -> switch immediately!
-	if (StrEqual(g_sMountedKey, camp.key, false) && IsMapValid(mapName))
+	if (StrEqual(g_sMountedKey, camp.key, false) && IsMapValid(targetMap))
 	{
-		ForceChangeLevel(mapName, reason);
+		ForceChangeLevel(targetMap, reason);
 		return true;
 	}
 
 	// If cold mode is NOT enabled (e.g. legacy full workshop still mounted) and map is already valid -> direct switch!
 	if (!IsHelperReady())
 	{
-		if (IsMapValid(mapName))
+		if (IsMapValid(targetMap))
 		{
-			ForceChangeLevel(mapName, reason);
+			ForceChangeLevel(targetMap, reason);
 			return true;
 		}
 
@@ -533,13 +594,13 @@ bool RequestChangeLevelInternal(const char[] mapName, const char[] reason)
 		bool alive = GetHelperHeartbeat(age, coldMode);
 		if (!alive)
 		{
-			LogError("[OnDemandMaps] Helper offline while trying to load '%s' (%s).", camp.key, mapName);
+			LogError("[OnDemandMaps] Helper offline while trying to load '%s' (%s).", camp.key, targetMap);
 			PrintToChatAll("\x04[按需地图]\x03 挂载助手未运行！请通过 l4d2.bat 启动服务端后再加载三方图。");
 		}
 		else if (!coldMode)
 		{
-			LogError("[OnDemandMaps] Cold mode disabled and map '%s' not valid.", mapName);
-			PrintToChatAll("\x04[按需地图]\x03 未开启冷库按需模式，且当前未找到地图 %s。", mapName);
+			LogError("[OnDemandMaps] Cold mode disabled and map '%s' not valid.", targetMap);
+			PrintToChatAll("\x04[按需地图]\x03 未开启冷库按需模式，且当前未找到地图 %s。", targetMap);
 		}
 		return false;
 	}
@@ -556,7 +617,7 @@ bool RequestChangeLevelInternal(const char[] mapName, const char[] reason)
 	g_iPollTicks = 0;
 	g_iValidRetries = 0;
 	strcopy(g_sPendingKey, sizeof(g_sPendingKey), camp.key);
-	strcopy(g_sPendingMap, sizeof(g_sPendingMap), mapName);
+	strcopy(g_sPendingMap, sizeof(g_sPendingMap), targetMap);
 	strcopy(g_sPendingDisplay, sizeof(g_sPendingDisplay), camp.display);
 	strcopy(g_sPendingReason, sizeof(g_sPendingReason), reason);
 
@@ -799,7 +860,7 @@ Action Cmd_OdMap(int client, int args)
 {
 	if (args < 1)
 	{
-		ReplyToCommand(client, "用法: sm_od_map <关卡名，如 uf1_boulevard 或 c1m1_hotel>");
+		ReplyToCommand(client, "用法: sm_od_map <关卡名或战役键名，如 l4d2_wanli01、wanli 或 c1m1_hotel>");
 		return Plugin_Handled;
 	}
 

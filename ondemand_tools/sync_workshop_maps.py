@@ -548,6 +548,46 @@ def query_workshop_details(ids: list[str]) -> dict[str, dict]:
     return details
 
 
+def download_preview_image(preview_url: str, vpk_dest: Path, force: bool = False) -> bool:
+    """
+    Download Steam Workshop preview thumbnail as <wid>.jpg next to <wid>.vpk
+    so L4D2's in-game Add-ons menu renders the cover image for addons/workshop/<wid>.vpk.
+    Uses Steam CDN resize params to ensure genuine JPEG bytes, falling back to raw preview_url.
+    """
+    url = str(preview_url or "").strip()
+    if not url:
+        return False
+    img_path = vpk_dest.with_suffix(".jpg")
+    if not force and img_path.is_file():
+        try:
+            if img_path.stat().st_size > 0:
+                return True
+        except OSError:
+            pass
+
+    candidates: list[str] = []
+    if "?" not in url and any(h in url.lower() for h in ("steamusercontent.com", "steamuserimages", "akamaihd.net")):
+        candidates.append(f"{url}?imw=512&imh=512&ima=fit&impolicy=Letterbox&imcolor=%23000000&letterbox=false")
+    candidates.append(url)
+
+    tmp_path = img_path.with_suffix(".jpg.part")
+    for cand in candidates:
+        try:
+            req = urllib.request.Request(cand, headers={"User-Agent": "L4D2OnDemandSync/1.0"})
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                data = resp.read(10 * 1024 * 1024)
+            if not data or len(data) < 64:
+                continue
+            if not data.startswith(b"\xff\xd8\xff") and cand != candidates[-1]:
+                continue
+            tmp_path.write_bytes(data)
+            os.replace(tmp_path, img_path)
+            return True
+        except Exception:
+            tmp_path.unlink(missing_ok=True)
+    return False
+
+
 def download_via_http(url: str, dest_path: Path, expected_size: int = 0) -> bool:
     tmp_path = dest_path.with_suffix(".vpk.part")
     try:
@@ -1511,6 +1551,7 @@ def run_sync(cfg: dict, do_download: bool, check_only: bool) -> int:
                         client_addons_ws_vpks[wid] = dest
                     else:
                         steam_local_vpks[wid] = dest
+                        download_preview_image(d.get("preview_url", ""), dest, force=True)
                     meta_cache[wid] = {
                         "time_updated": int(d.get("time_updated", 0) or 0),
                         "file_size": dest.stat().st_size,
@@ -1787,8 +1828,11 @@ def inspect_subscriptions(
         status = "ok"
         reason = "已最新"
         local_source = ""
+        missing_preview = False
+        has_preview_url = bool(str(detail.get("preview_url") or "").strip())
         if cached_p is not None and cached_p.is_file():
             local_source = "离线缓存"
+            missing_preview = has_preview_url and not cached_p.with_suffix(".jpg").is_file()
             if not _is_local_vpk_up_to_date(cached_p, wid, remote_updated, remote_size, meta_cache, is_cache_file=True):
                 status = "update"
                 reason = "工坊已更新"
@@ -1800,6 +1844,7 @@ def inspect_subscriptions(
                 reason = "大小变化(已更新)" if (remote_size > 0 and st.st_size != remote_size) else "时间戳较新(已更新)"
         elif steam_p is not None and steam_p.is_file():
             local_source = "客户端工坊"
+            missing_preview = has_preview_url and not steam_p.with_suffix(".jpg").is_file()
             if not _is_local_vpk_up_to_date(steam_p, wid, remote_updated, remote_size, meta_cache, is_cache_file=False):
                 st = steam_p.stat()
                 status = "update"
@@ -1832,6 +1877,7 @@ def inspect_subscriptions(
             "local_source": local_source,
             "subscribed": wid in sub_set,
             "manual": wid in manual_set,
+            "missing_preview": missing_preview,
             "category": category,
             "tags": tags_list[:6],
         })
@@ -1975,10 +2021,12 @@ def download_selected_ids(
     ok_cnt = 0
     skip_cnt = 0
     moved_cnt = 0
+    img_only_cnt = 0
     for idx, wid in enumerate(clean_ids, start=1):
         d = ws_details.get(wid, {})
         title = (d.get("title", wid) or wid).replace("\r", " ").replace("\n", " ").strip()
         file_url = d.get("file_url", "")
+        preview_url = str(d.get("preview_url", "") or "").strip()
         remote_updated = int(d.get("time_updated", 0) or 0)
         exp_size = int(d.get("file_size", 0) or 0)
         tags_list = [str(t.get("tag", "")).strip() for t in (d.get("tags") or []) if isinstance(t, dict) and t.get("tag")]
@@ -1995,9 +2043,19 @@ def download_selected_ids(
         target_label = "addons" if use_addons_root else ("addons\\workshop" if has_client else "_workshop_cache")
 
         if not force and d:
-            if _is_local_vpk_up_to_date(dest, wid, remote_updated, exp_size, merged_meta, is_cache_file=not has_client) or (
-                alt_cache is not None and _is_local_vpk_up_to_date(alt_cache, wid, remote_updated, exp_size, merged_meta, is_cache_file=True)
-            ):
+            dest_up_to_date = _is_local_vpk_up_to_date(dest, wid, remote_updated, exp_size, merged_meta, is_cache_file=not has_client)
+            cache_up_to_date = (
+                alt_cache is not None
+                and _is_local_vpk_up_to_date(alt_cache, wid, remote_updated, exp_size, merged_meta, is_cache_file=True)
+            )
+            if dest_up_to_date or cache_up_to_date:
+                # For subscribed items in addons\workshop\ (or _workshop_cache), backfill missing <wid>.jpg without re-downloading VPK!
+                img_target = dest if dest_up_to_date else alt_cache
+                if not use_addons_root and img_target is not None and preview_url and not img_target.with_suffix(".jpg").is_file():
+                    if download_preview_image(preview_url, img_target, force=False):
+                        log(f"  ({idx}/{len(clean_ids)}) [补图] [{wid}] {title} VPK 已最新，已补下载预览图 ({wid}.jpg)。")
+                        img_only_cnt += 1
+                        continue
                 log(f"  ({idx}/{len(clean_ids)}) [跳过] [{wid}] {title} 本地已最新 ({target_label})，无需重复下载。")
                 skip_cnt += 1
                 continue
@@ -2017,6 +2075,9 @@ def download_selected_ids(
                     except OSError:
                         pass
                 if addons_path.is_file():
+                    # Clean up stale thumbnail in addons\workshop\ if unsubscribed
+                    if wid not in sub_set:
+                        ws_path.with_suffix(".jpg").unlink(missing_ok=True)
                     log(f"  ({idx}/{len(clean_ids)}) [迁移] [{wid}] {title} 已从 addons\\workshop 移至 addons 根目录（防游戏启动删除）。")
                     rec = {
                         "time_updated": remote_updated,
@@ -2039,12 +2100,17 @@ def download_selected_ids(
         if not success:
             success = download_via_steamcmd(steamcmd_exe, wid, dest, steamcmd_stage)
         if success:
+            if not use_addons_root and preview_url:
+                if download_preview_image(preview_url, dest, force=True):
+                    log(f"    已同步预览图: {dest.with_suffix('.jpg').name}")
             # Remove stale unsubscribed duplicate in addons\workshop\ if we saved into addons\ root
-            if has_client and use_addons_root and wid not in sub_set and ws_path is not None and ws_path.is_file():
-                try:
-                    ws_path.unlink()
-                except OSError:
-                    pass
+            if has_client and use_addons_root and wid not in sub_set and ws_path is not None:
+                if ws_path.is_file():
+                    try:
+                        ws_path.unlink()
+                    except OSError:
+                        pass
+                ws_path.with_suffix(".jpg").unlink(missing_ok=True)
             rec = {
                 "time_updated": remote_updated,
                 "file_size": dest.stat().st_size,
@@ -2066,15 +2132,20 @@ def download_selected_ids(
             except Exception:
                 pass
 
-    total_done = ok_cnt + moved_cnt + skip_cnt
-    if ok_cnt == 0 and moved_cnt == 0 and skip_cnt == len(clean_ids):
+    total_done = ok_cnt + moved_cnt + img_only_cnt + skip_cnt
+    if ok_cnt == 0 and moved_cnt == 0 and img_only_cnt == 0 and skip_cnt == len(clean_ids):
         log(f"  全部 {skip_cnt} 个条目本地均为最新版本，无需重复下载。")
-    elif str(cfg.get("left4dead2_dir") or "").strip() and lib_str:
-        moved_part = f" | 迁移至 addons {moved_cnt}" if moved_cnt else ""
-        log(f"  下载/更新完成: 成功 {ok_cnt}{moved_part} | 跳过已最新 {skip_cnt} / 共 {len(clean_ids)}。可在客户端管理页启用，或点击「重建索引」同步至服务端冷库。")
     else:
-        moved_part = f" | 迁移至 addons {moved_cnt}" if moved_cnt else ""
-        log(f"  下载/更新完成: 成功 {ok_cnt}{moved_part} | 跳过已最新 {skip_cnt} / 共 {len(clean_ids)}。可直接在「客户端管理」页启用。")
+        extras = []
+        if moved_cnt:
+            extras.append(f"迁移至 addons {moved_cnt}")
+        if img_only_cnt:
+            extras.append(f"补齐预览图 {img_only_cnt}")
+        extra_part = (" | " + " | ".join(extras)) if extras else ""
+        if str(cfg.get("left4dead2_dir") or "").strip() and lib_str:
+            log(f"  下载/更新完成: 成功 {ok_cnt}{extra_part} | 跳过已最新 {skip_cnt} / 共 {len(clean_ids)}。可在客户端管理页启用，或点击「重建索引」同步至服务端冷库。")
+        else:
+            log(f"  下载/更新完成: 成功 {ok_cnt}{extra_part} | 跳过已最新 {skip_cnt} / 共 {len(clean_ids)}。可直接在「客户端管理」页启用。")
     log("======================================================================")
     return 0 if total_done == len(clean_ids) else 1
 

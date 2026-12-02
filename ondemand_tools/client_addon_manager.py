@@ -14,6 +14,8 @@ Features:
 
 from __future__ import annotations
 
+import ctypes
+from ctypes import wintypes
 import json
 import os
 import re
@@ -44,7 +46,8 @@ DEFAULT_CLIENT_CONFIG: dict = {
     "server_addr": "127.0.0.1:27015",
     "keep_mods": True,
     "auto_listen": False,
-    "poll_interval_sec": 5,
+    "auto_reconnect": True,
+    "poll_interval_sec": 1,
     "group_view": True,
     "sub_scope": "all",  # "all" or "maps"
 }
@@ -132,15 +135,28 @@ def detect_client_l4d2_dir() -> str:
     return ""
 
 
+def _clamp_poll_interval(val) -> int:
+    try:
+        iv = int(val)
+    except (TypeError, ValueError):
+        return 1
+    return max(1, min(60, iv))
+
+
 def load_client_config() -> dict:
     cfg = dict(DEFAULT_CLIENT_CONFIG)
     if CLIENT_CONFIG_PATH.is_file():
         try:
             data = json.loads(CLIENT_CONFIG_PATH.read_text(encoding="utf-8"))
             if isinstance(data, dict):
+                # Migrate legacy default (5s before auto_reconnect existed) to the new 1s default
+                if "auto_reconnect" not in data and data.get("poll_interval_sec") == 5:
+                    data["poll_interval_sec"] = 1
                 cfg.update(data)
         except Exception:
             pass
+    cfg["poll_interval_sec"] = _clamp_poll_interval(cfg.get("poll_interval_sec", 1))
+    cfg["auto_reconnect"] = bool(cfg.get("auto_reconnect", True))
     return cfg
 
 
@@ -150,6 +166,8 @@ def save_client_config(updates: dict) -> dict:
         for k in DEFAULT_CLIENT_CONFIG:
             if k in updates:
                 cfg[k] = updates[k]
+    cfg["poll_interval_sec"] = _clamp_poll_interval(cfg.get("poll_interval_sec", 1))
+    cfg["auto_reconnect"] = bool(cfg.get("auto_reconnect", True))
     CLIENT_CONFIG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
     return cfg
 
@@ -954,14 +972,232 @@ def scan_client_addons(
     }
 
 
+# =========================================================================
+# Running L4D2 Client Native Hot-Reload (Official Source Engine WM_COPYDATA)
+# =========================================================================
+
+class _COPYDATASTRUCT(ctypes.Structure):
+    _fields_ = [
+        ("dwData", ctypes.c_size_t),
+        ("cbData", ctypes.c_uint32),
+        ("lpData", ctypes.c_void_p),
+    ]
+
+
+def find_l4d2_client_hwnd() -> int:
+    """
+    Find the native Valve001 window belonging specifically to left4dead2.exe
+    (ignores other Source games or srcds.exe). Pure Win32 ctypes, <0.5ms.
+    """
+    if os.name != "nt":
+        return 0
+    try:
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        user32.GetClassNameW.restype = ctypes.c_int
+        user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.QueryFullProcessImageNameW.argtypes = [
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            wintypes.LPWSTR,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        found_hwnd = 0
+
+        WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def _cb(hwnd, _lparam):
+            nonlocal found_hwnd
+            cls_buf = ctypes.create_unicode_buffer(64)
+            if user32.GetClassNameW(hwnd, cls_buf, 64) <= 0:
+                return True
+            if cls_buf.value != "Valve001":
+                return True
+            pid = wintypes.DWORD(0)
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if not pid.value:
+                return True
+            hproc = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+            if not hproc:
+                return True
+            try:
+                path_buf = ctypes.create_unicode_buffer(512)
+                size = wintypes.DWORD(512)
+                if kernel32.QueryFullProcessImageNameW(hproc, 0, path_buf, ctypes.byref(size)):
+                    if Path(path_buf.value).name.lower() == "left4dead2.exe":
+                        found_hwnd = int(hwnd)
+                        return False
+            finally:
+                kernel32.CloseHandle(hproc)
+            return True
+
+        user32.EnumWindows.argtypes = [WNDENUMPROC, wintypes.LPARAM]
+        user32.EnumWindows.restype = wintypes.BOOL
+        user32.EnumWindows(WNDENUMPROC(_cb), 0)
+        return found_hwnd
+    except Exception:
+        return 0
+
+
+def send_l4d2_client_command(command: str, timeout_ms: int = 1500, restore_window: bool = False) -> Tuple[bool, str]:
+    """
+    Send a console command directly to a running left4dead2.exe via Valve's built-in
+    WM_COPYDATA (Valve001 -> Cbuf_AddText) IPC channel. No launch flags or injection needed.
+    Returns (ok, reason) where reason is 'ok' | 'not_running' | 'access_denied' | 'timeout' | 'error'.
+    """
+    if os.name != "nt":
+        return False, "not_windows"
+    cmd_clean = re.sub(r"[\r\n]+", "; ", str(command or "")).strip()
+    if not cmd_clean:
+        return False, "empty"
+
+    hwnd = find_l4d2_client_hwnd()
+    if not hwnd:
+        return False, "not_running"
+
+    try:
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        user32.SendMessageTimeoutW.argtypes = [
+            wintypes.HWND,
+            wintypes.UINT,
+            wintypes.WPARAM,
+            wintypes.LPARAM,
+            wintypes.UINT,
+            wintypes.UINT,
+            ctypes.POINTER(ctypes.c_size_t),
+        ]
+        user32.SendMessageTimeoutW.restype = ctypes.c_size_t
+        user32.IsIconic.argtypes = [wintypes.HWND]
+        user32.IsIconic.restype = wintypes.BOOL
+        user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+        user32.ShowWindow.restype = wintypes.BOOL
+        user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+        user32.SetForegroundWindow.restype = wintypes.BOOL
+
+        WM_COPYDATA = 0x004A
+        # Use SMTO_NORMAL (0x0000) with explicit timeout_ms instead of SMTO_ABORTIFHUNG:
+        # during map transitions or large multi-part VPK mounts, L4D2's main thread can
+        # legitimately block for 1-4 seconds before pumping WM_COPYDATA.
+        SMTO_NORMAL = 0x0000
+
+        raw_bytes = cmd_clean.encode("utf-8", errors="ignore") + b"\x00"
+        buf = ctypes.create_string_buffer(raw_bytes, len(raw_bytes))
+        cds = _COPYDATASTRUCT()
+        cds.dwData = 0
+        cds.cbData = len(raw_bytes)
+        cds.lpData = ctypes.cast(buf, ctypes.c_void_p)
+
+        result = ctypes.c_size_t(0)
+        kernel32.SetLastError(0)
+        ok = user32.SendMessageTimeoutW(
+            wintypes.HWND(hwnd),
+            WM_COPYDATA,
+            0,
+            ctypes.addressof(cds),
+            SMTO_NORMAL,
+            int(timeout_ms),
+            ctypes.byref(result),
+        )
+        if not ok:
+            err = kernel32.GetLastError()
+            if err == 5:
+                return False, "access_denied"
+            if err in (0, 1460):  # ERROR_TIMEOUT
+                return False, "timeout"
+            return False, f"winerr_{err}"
+
+        if restore_window:
+            try:
+                SW_RESTORE = 9
+                if user32.IsIconic(wintypes.HWND(hwnd)):
+                    user32.ShowWindow(wintypes.HWND(hwnd), SW_RESTORE)
+                user32.SetForegroundWindow(wintypes.HWND(hwnd))
+            except Exception:
+                pass
+        return True, "ok"
+    except Exception as exc:
+        return False, str(exc)
+
+
+def _sanitize_connect_addr(addr: str) -> str:
+    clean_addr = str(addr or "").strip()
+    if clean_addr and re.fullmatch(r"[A-Za-z0-9.\-:\[\]]+", clean_addr):
+        return clean_addr
+    return ""
+
+
+def connect_running_l4d2(server_addr: str, restore_window: bool = False) -> Tuple[bool, str]:
+    """Send `connect <server_addr>` to a running left4dead2.exe via WM_COPYDATA."""
+    clean_addr = _sanitize_connect_addr(server_addr)
+    if not clean_addr:
+        return False, "invalid_addr"
+    return send_l4d2_client_command(f"connect {clean_addr}", timeout_ms=1500, restore_window=restore_window)
+
+
+def reload_running_l4d2_addons(
+    connect_addr: str = "",
+    connect_delay: float = 0.0,
+    restore_window: bool = False,
+    disconnect_first: bool = False,
+    disconnect_delay: float = 0.7,
+) -> Tuple[bool, str]:
+    """
+    Hot-reload addonlist.txt inside a running left4dead2.exe by dispatching
+    `update_addon_paths; mission_reload` (the exact two non-cheat commands executed
+    by L4D2's Add-ons -> Done button). Optionally disconnects first and triggers
+    `connect <addr>` after reload.
+
+    Important engine detail (verified in engine.dll @ UpdateAddonPaths_f):
+    `update_addon_paths` checks `cl.m_nSignonState >= SIGNONSTATE_CONNECTED (2)` and
+    silently returns without remounting VPKs while connected to a server or mid-transition.
+    When `disconnect_first=True`, we send `disconnect` first and wait for HostState
+    shutdown to drop `m_nSignonState` to 0 before running `update_addon_paths; mission_reload`,
+    and only then send `connect <addr>`.
+    """
+    clean_addr = _sanitize_connect_addr(connect_addr)
+    if clean_addr and (disconnect_first or connect_delay > 0):
+        if disconnect_first:
+            ok, reason = send_l4d2_client_command("disconnect", timeout_ms=3000, restore_window=False)
+            if not ok:
+                return ok, reason
+            time.sleep(min(2.0, max(0.05, float(disconnect_delay))))
+
+        ok, reason = send_l4d2_client_command("update_addon_paths; mission_reload", timeout_ms=5000, restore_window=False)
+        if not ok:
+            return ok, reason
+        if connect_delay > 0:
+            time.sleep(min(2.5, max(0.05, float(connect_delay))))
+        # Use a larger timeout here because mounting large multi-part VPKs inside
+        # update_addon_paths can temporarily block L4D2's main thread for 1-4 seconds.
+        return send_l4d2_client_command(f"connect {clean_addr}", timeout_ms=6000, restore_window=restore_window)
+
+    cmd = "update_addon_paths; mission_reload"
+    if clean_addr:
+        cmd = f"{cmd}; connect {clean_addr}"
+    return send_l4d2_client_command(cmd, timeout_ms=2500, restore_window=bool(restore_window and clean_addr))
+
+
 def commit_client_states(
     left4dead2_dir: str | Path,
     state_updates: Dict[str, bool],
     library_root: str = "",
     server_left4dead2_dir: str = "",
+    hot_reload: bool = True,
+    skip_if_unchanged: bool = False,
 ) -> dict:
     """
     Apply {rel_key: enabled_bool} updates to addonlist.txt (preserving untouched entries),
+    optionally hot-reload a running left4dead2.exe via WM_COPYDATA,
     then return a fresh scan + conflict analysis.
     """
     l4d2_dir = Path(str(left4dead2_dir or "").strip())
@@ -974,16 +1210,38 @@ def commit_client_states(
 
     upd_lower = {str(k).replace("/", "\\").lower(): bool(v) for k, v in (state_updates or {}).items()}
     entries: List[Tuple[str, bool]] = []
+    changed_count = 0
     for it in cur["items"]:
         rk = it["rel_key"]
         rk_l = rk.lower()
-        en = upd_lower.get(rk_l, bool(it["enabled"]))
+        old_en = bool(it["enabled"])
+        en = upd_lower.get(rk_l, old_en)
+        if en != old_en:
+            changed_count += 1
         entries.append((rk, en))
 
+    addons_changed = changed_count > 0
+    if skip_if_unchanged and not addons_changed:
+        cur["applied_enabled"] = sum(1 for _, e in entries if e)
+        cur["applied_disabled"] = len(entries) - cur["applied_enabled"]
+        cur["changed_count"] = 0
+        cur["addons_changed"] = False
+        cur["hot_reloaded"] = False
+        cur["hot_reload_reason"] = "unchanged"
+        return cur
+
     write_addonlist(l4d2_dir, entries)
+    hot_ok, hot_reason = (False, "skipped")
+    if hot_reload:
+        hot_ok, hot_reason = reload_running_l4d2_addons()
+
     res = scan_client_addons(l4d2_dir, library_root=library_root, server_left4dead2_dir=server_left4dead2_dir)
     res["applied_enabled"] = sum(1 for _, e in entries if e)
     res["applied_disabled"] = len(entries) - res["applied_enabled"]
+    res["changed_count"] = changed_count
+    res["addons_changed"] = addons_changed
+    res["hot_reloaded"] = hot_ok
+    res["hot_reload_reason"] = hot_reason
     return res
 
 
@@ -1229,14 +1487,21 @@ def sync_client_with_a2s(
     keep_mods: bool = True,
     library_root: str = "",
     server_left4dead2_dir: str = "",
+    hot_reload: bool = True,
+    skip_if_unchanged: bool = False,
+    query_timeout: float = 2.5,
+    prefetched_info: Optional[Tuple[str, str]] = None,
 ) -> dict:
     """
     Query server map via A2S_INFO, match against multi-part campaign groups,
     enable ALL VPKs of matched campaign(s), disable other campaigns, and preserve Mods if keep_mods.
     """
-    ok, srv_name, map_or_err = query_a2s_info(server_addr)
-    if not ok:
-        return {"ok": False, "a2s_error": map_or_err, "server_addr": server_addr}
+    if prefetched_info is not None:
+        srv_name, map_or_err = prefetched_info
+    else:
+        ok, srv_name, map_or_err = query_a2s_info(server_addr, timeout=query_timeout)
+        if not ok:
+            return {"ok": False, "a2s_error": map_or_err, "server_addr": server_addr}
 
     cur = scan_client_addons(left4dead2_dir, library_root=library_root, server_left4dead2_dir=server_left4dead2_dir)
     if not cur.get("ok"):
@@ -1261,6 +1526,8 @@ def sync_client_with_a2s(
         updates,
         library_root=library_root,
         server_left4dead2_dir=server_left4dead2_dir,
+        hot_reload=hot_reload,
+        skip_if_unchanged=skip_if_unchanged,
     )
     res["server_name"] = srv_name
     res["map_name"] = map_or_err

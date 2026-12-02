@@ -15,12 +15,13 @@ Powered by **Windows NTFS Directory Junctions** and a **zero-byte symlink/hardli
 - **Full-Featured Steam Workshop Browser**:
   - Search by keyword, Workshop ID, or URL, with all 6 official L4D2 tag filter groups (optional Chinese tag localization), 5 sort modes, timeframe selector, and pagination.
   - Rich item detail modal featuring **multi-image HD gallery (with fullscreen lightbox)**, **YouTube video preview playback**, 5-star ratings, creator profile, community stats, **Required Items / multi-part dependency detection**, and safe Steam BBCode description rendering.
-  - **Direct Steam Cloud Subscribe / Unsubscribe / Batch Subscribe**, add to manual offline list, or download immediately.
+  - **Direct Steam Cloud Subscribe / Unsubscribe / Batch Subscribe**, add to manual offline list, or download immediately; unsubscribing **automatically deletes downloaded local map files & symlinks (while preserving manually added items)**.
+- **Real-Time Subscription Table Filter & Management**: Instant keyword/ID search, status & source dropdown filters, column sorting, and batch unsubscribe directly from the main table.
 - **Steam Mobile App QR Login & Multi-Account Switching**: Automatically reads local Steam client accounts while supporting in-app QR code sign-in, account switching, and logout.
 - **Offline Workshop Updater & 5-Signal Campaign Grouper**: Checks and downloads Workshop updates without launching L4D2 (Steam Web API direct CDN + SteamCMD anonymous fallback), automatically groups single-part and multi-part campaigns, and generates `addons/sourcemod/configs/ondemand_maps.cfg`.
 - **Turnkey Setup & Auto-Installation**:
   - [l4d2_ondemand_maps.bat](../l4d2_ondemand_maps.bat) auto-detects Python & `pywebview`; if Python is missing, it prioritizes offline installers in `python_installer/` and falls back to online download.
-  - Setting the server `left4dead2` directory automatically installs `addons/` into the server folder; all paths auto-save to `config.json`.
+  - Setting the server `left4dead2` directory automatically installs `addons/` and syncs `<server_root>/ondemand_tools/junction_helper.py` for your startup script; all paths auto-save to `config.json`.
 - **Standard SourceMod Native API**: Ships `ondemand_maps.inc` for drop-in integration with existing map vote / chooser plugins.
 
 ---
@@ -32,6 +33,8 @@ l4d2_ondemand_maps/
 ├── docs/
 │   ├── README.md                           # Chinese overview (auto-rendered on GitHub home)
 │   └── README_EN.md                        # English documentation
+├── examples/
+│   └── l4d2.bat                            # Example SRCDS auto-restart script with junction_helper.py
 ├── l4d2_ondemand_maps.bat                  # Launcher: auto-detects Python/pywebview, starts GUI or CLI
 ├── python_installer/                       # Optional offline Python installers (python-*.exe)
 ├── addons/
@@ -78,12 +81,14 @@ l4d2_ondemand_maps/
 - In **Subscriptions & Library**, click **Load Subscriptions / Check Updates**, download/update selected maps, and click **Enable On-Demand Mode**.
 
 ### 3. Start the Junction Helper with SRCDS
-Launch `junction_helper.py` alongside `srcds.exe` (recommended inside your server startup script):
+Refer to or copy [examples/l4d2.bat](../examples/l4d2.bat) into your server root directory (next to `srcds.exe`) and adjust the port, max players, or SteamCMD path as needed.
+
+Or add the following line right before launching `srcds.exe` in your existing server startup script:
 
 ```bat
-start "" pythonw.exe ondemand_tools\junction_helper.py --follow-srcds
+start /min "L4D2 OnDemand Map Helper" python.exe "%~dp0ondemand_tools\junction_helper.py" --follow-srcds
 ```
-With `--follow-srcds`, the helper automatically resets `addons/workshop` back to `_empty` and exits cleanly after `srcds.exe` stops.
+With `--follow-srcds`, the helper automatically resets `addons/workshop` back to `_empty` and exits cleanly after `srcds.exe` stops, and automatically relaunches whenever the server restart loop runs again.
 
 ---
 

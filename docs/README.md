@@ -15,12 +15,13 @@
 - **沉浸式 Steam 创意工坊浏览器**：
   - 支持关键词、物品 ID 与链接搜索，内置 6 大 L4D2 官方分类筛选（支持标签中文化）、5 大排序方式、时间范围过滤与分页浏览。
   - 点击卡片查看完整详情画廊：**高清多图预览（支持全屏灯箱放大）**、**YouTube 视频预览播放**、5 星评分、创作者信息、统计数据、必需物品/分卷依赖检测与 BBCode 富文本简介。
-  - 支持 **真实 Steam 账号一键订阅 / 取消订阅 / 批量订阅**、加入手动列表或直接下载。
+  - 支持 **真实 Steam 账号一键订阅 / 取消订阅 / 批量订阅**、加入手动列表或直接下载；取消订阅后**自动删除本地已下载的对应地图文件与软连接（手动添加项严格保留）**。
+- **订阅列表实时筛选与管理**：支持按地图名/工坊 ID 即时过滤、按状态（已下载/可更新/未下载/已勾选）与来源筛选、表头排序以及在主列表直接勾选批量取消订阅。
 - **Steam App 扫码登录与多账号切换**：优先读取本机 Steam 客户端账号数据，同时支持手机 Steam App 二维码登录、多账号切换与注销。
 - **离线工坊同步与自动分组**：无需启动游戏即可通过 Steam Web API（CDN 直连 + SteamCMD 匿名回退）检查与下载创意工坊更新，按 5 项信号将单部及多部曲战役归类，自动生成 `addons/sourcemod/configs/ondemand_maps.cfg`。
 - **开箱即用与自动化部署**：
   - [l4d2_ondemand_maps.bat](../l4d2_ondemand_maps.bat) 自动检测本机 Python 与 `pywebview`，缺失 Python 时优先调用 `python_installer/` 离线安装包，否则自动在线下载安装。
-  - 在界面中设置服务端 `left4dead2` 目录后，自动将 `addons/` 插件文件安装到服务端目录；所有路径自动持久化到 `config.json`。
+  - 在界面中设置服务端 `left4dead2` 目录后，自动将 `addons/` 插件文件与 `<server_root>/ondemand_tools/junction_helper.py` 守护脚本同步安装到服务端目录；所有路径自动持久化到 `config.json`。
 - **标准 Native API**：提供 `ondemand_maps.inc` 接口，方便现有投票/换图插件直接集成。
 
 ---
@@ -32,6 +33,8 @@ l4d2_ondemand_maps/
 ├── docs/
 │   ├── README.md                           # 中文说明（GitHub 首页自动渲染）
 │   └── README_EN.md                        # English Documentation
+├── examples/
+│   └── l4d2.bat                            # 服务端开服循环启动脚本示例（自动联动 junction_helper.py）
 ├── l4d2_ondemand_maps.bat                  # 统一入口：自动检测 Python/pywebview，无参启动 GUI，带参透传 CLI
 ├── python_installer/                       # 放置离线 Python 安装包（python-*.exe，优先离线安装）
 ├── addons/
@@ -78,12 +81,14 @@ l4d2_ondemand_maps/
 - 在 **「订阅与按需管理」** 页面点击 **「读取订阅 / 检测更新」**、勾选下载/更新，完成后点击 **「开启按需加载模式」**。
 
 ### 3. 启动守护进程与服务器
-启动 `srcds.exe` 时同时运行 `junction_helper.py`（建议写入开服批处理）：
+直接参考或复制 [examples/l4d2.bat](../examples/l4d2.bat) 到你的服务端根目录（与 `srcds.exe` 同级），按需修改端口、人数或 SteamCMD 路径即可开服。
+
+也可以在现有开服脚本的 `srcds.exe` 启动前加入：
 
 ```bat
-start "" pythonw.exe ondemand_tools\junction_helper.py --follow-srcds
+start /min "L4D2 OnDemand Map Helper" python.exe "%~dp0ondemand_tools\junction_helper.py" --follow-srcds
 ```
-添加 `--follow-srcds` 后，守护进程会随 `srcds.exe` 关闭自动将 `addons/workshop` 重置回 `_empty` 并退出。
+添加 `--follow-srcds` 后，守护进程会随 `srcds.exe` 关闭自动将 `addons/workshop` 重置回 `_empty` 并退出；当 `srcds.exe` 崩溃或重启循环再次触发时，脚本会自动重新拉起 `junction_helper.py`。
 
 ---
 

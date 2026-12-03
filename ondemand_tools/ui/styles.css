@@ -1137,6 +1137,119 @@ body {
 .log-cmd { color: #9CA3AF; }
 .log-info { color: #D6D3CD; }
 
+/* In-place single-line horizontal download progress bar (1 bar per map) */
+.log-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  min-height: 22px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.log-prog-label {
+  flex: 0 1 260px;
+  min-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #E8E5DE;
+}
+
+.log-prog-idx {
+  color: #8F8B82;
+  margin-right: 4px;
+}
+
+.log-prog-wid {
+  color: #93C5FD;
+  margin-right: 5px;
+}
+
+.log-prog-track {
+  flex: 1 1 130px;
+  min-width: 86px;
+  max-width: 280px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  position: relative;
+}
+
+.log-prog-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #C96442, #E99A60);
+  transition: width 0.18s linear;
+}
+
+@keyframes logProgPulse {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(340%); }
+}
+
+.log-progress-row.is-connecting .log-prog-fill {
+  width: 30% !important;
+  animation: logProgPulse 1.35s ease-in-out infinite;
+}
+
+.log-progress-row.is-done .log-prog-fill {
+  background: linear-gradient(90deg, #2E9B5F, #5BD692);
+}
+
+.log-progress-row.is-error .log-prog-fill {
+  background: #E05A50;
+}
+
+.log-prog-pct {
+  flex: 0 0 46px;
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #F5C27D;
+}
+
+.log-progress-row.is-done .log-prog-pct { color: #5BD692; }
+.log-progress-row.is-error .log-prog-pct { color: #F07167; }
+
+.log-prog-meta {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: #B4B0A8;
+}
+
+.log-progress-row.is-done .log-prog-meta { color: #9DE2BC; }
+.log-progress-row.is-error .log-prog-meta { color: #F5A39C; }
+
+.log-prog-tag {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  height: 16px;
+  line-height: 16px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #D6D3CD;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.log-progress-row.is-done .log-prog-tag {
+  color: #5BD692;
+  background: rgba(46, 155, 95, 0.16);
+  border-color: rgba(91, 214, 146, 0.28);
+}
+
+.log-progress-row.is-error .log-prog-tag {
+  color: #F07167;
+  background: rgba(224, 90, 80, 0.16);
+  border-color: rgba(240, 113, 103, 0.28);
+}
+
 /* ==========================================================================
    Modals (Frosted Glass Overlay)
    ========================================================================== */
@@ -2802,6 +2915,44 @@ body.col-resizing * {
 .a2s-interval-unit {
   font-size: 11.5px;
   opacity: 0.88;
+}
+
+.dl-pref-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--card-border);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.dl-pref-pill:hover {
+  color: var(--text-primary);
+  border-color: var(--btn-neutral-border);
+}
+
+.dl-mode-select {
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+  padding: 0 2px 0 0;
+}
+
+.dl-mode-select option {
+  background: var(--surface-card);
+  color: var(--text-primary);
 }
 
 .a2s-status-pill {

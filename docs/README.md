@@ -1,11 +1,23 @@
-**中文** | [English](README_EN.md)
+**中文** | [English](README_EN.md) · [技术架构与实现说明](ARCHITECTURE.md)
 
 # L4D2 On-Demand Cold Map Loader & Client Workshop Manager (`l4d2_ondemand_maps`)
+
+![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square)
+![UI](https://img.shields.io/badge/UI-PyWebView-C96442?style=flat-square)
+![SourceMod](https://img.shields.io/badge/SourceMod-L4D2%20Plugin%20v1.0.1-2E9B5F?style=flat-square)
 
 面向 **Windows 平台 Left 4 Dead 2 专用服务器（SRCDS）与客户端玩家** 的一体双模式桌面工具：统一从 [l4d2_ondemand_maps.bat](../l4d2_ondemand_maps.bat) 启动，在顶栏一键实时切换 **「服务端 | 客户端」** 界面（自动记忆上次所用模式）。
 
 - **服务端模式**：通过 **Windows NTFS 目录联接（Junction）** 与 **0 字节软连接地图库**，服务器平时仅挂载空目录（`_empty`），在投票或换图时毫秒级挂载目标战役并在切回官图/休眠时自动卸载。
-- **客户端模式**：面向玩家与联机好友，完全隐藏服务端与按需图库选项，开箱自动识别本机 Steam 客户端目录，无需管理员权限即可完成**全类型工坊（战役 / 武器 / 人物 / 音效 / UI / Mod）订阅、离线下载更新、多卷战役成组启停（支持悬停一键「只启此图」）、VPK 文件冲突检测、启用预设方案、运行中游戏自动热刷新与 A2S 查服自动换图重连**。
+- **客户端模式**：面向玩家与联机好友，完全隐藏服务端与按需图库选项，开箱自动识别本机 Steam 客户端目录，无需管理员权限即可完成**全类型工坊（战役 / 武器 / 人物 / 音效 / UI / Mod）订阅、多线程断点续传下载更新、多卷战役成组启停（支持悬停一键「只启此图」）、VPK 文件冲突检测、启用预设方案、运行中游戏自动热刷新与 A2S 查服自动换图重连**。
+
+## 文档导航
+
+| 文档 | 面向读者 | 内容概要 |
+| :--- | :--- | :--- |
+| **使用说明与快速开始（当前页）** | 玩家 / 服主 | 双模式快速上手、A2S 监听重连、多线程下载、FAQ、插件与 CLI 命令 |
+| [技术架构与实现说明](ARCHITECTURE.md) | 开发者 / 进阶用户 | 全模块架构图、NTFS Junction 文件 IPC、5 信号分组、多线程断点续传、`WM_COPYDATA` 热刷新与三段式重连底层原理及源码索引 |
 
 ---
 
@@ -25,7 +37,9 @@
   - 点击卡片查看完整详情画廊：**高清多图预览（支持全屏灯箱放大）**、**YouTube 视频预览播放**、5 星评分、创作者信息、统计数据、必需物品/分卷依赖检测与 BBCode 富文本简介。
   - 支持 **真实 Steam 账号一键订阅 / 取消订阅 / 批量订阅**、加入手动列表或直接下载；自动跳过本地已最新项避免重复下载；**手动下载或未订阅的工坊文件自动存入 `left4dead2\addons\` 根目录**（防止切换账号或启动游戏时被 L4D2 自动清理 `addons\workshop\` 误删）；取消订阅后**自动删除本地已下载的对应文件与软连接（手动添加项严格保留）**。
 - **Steam App 扫码登录与多账号切换**：优先读取本机 Steam 客户端账号数据，同时支持手机 Steam App 二维码登录、多账号切换与注销。
-- **离线工坊同步、封面补全与自动分组**：无需启动游戏即可通过 Steam Web API（CDN 直连 + SteamCMD 匿名回退）检查与下载创意工坊更新，同步下载同目录 `<工坊ID>.jpg` 预览图（对本地已最新但缺封面的订阅项自动补下封面而不重下 VPK），按 5 项信号将单部及多部曲战役归类，自动生成 `addons/sourcemod/configs/ondemand_maps.cfg`。
+- **高速多线程离线下载、断点续传与单图横向进度条**：
+  - 默认采用 **HTTP 多线程分片下载（默认 8 线程，支持界面与 CLI 自定义 `1–16` 线程）** + **崩溃一致性断点续传**（`.vpk.part` + `.vpk.part.meta` 分片位图），自动继承系统代理并大幅提升跨境下载速度；支持切换 **SteamCMD 优先**（单会话批处理 + L4D2 Legacy UGC 实时进度追踪），双通道异常时自动无缝回退。
+  - 日志终端按 **每张地图固定 1 条横向百分比进度条** 原地实时刷新（百分比、已下/总 MB、实时 MB/s、剩余时间与续传标识），自动同步同目录 `<工坊ID>.jpg` 预览图（已最新但缺封面的订阅项仅补图不重下 VPK），并按 5 项信号归类生成 `addons/sourcemod/configs/ondemand_maps.cfg`。
 - **开箱即用与自动化部署**：
   - [l4d2_ondemand_maps.bat](../l4d2_ondemand_maps.bat) 自动检测本机 Python 与 `pywebview`，缺失 Python 时优先调用 `python_installer/` 离线安装包，否则自动在线下载安装。
   - 在服务端模式下设置服务端 `left4dead2` 目录后，自动将 `addons/` 插件文件与 `<server_root>/ondemand_tools/junction_helper.py` 守护脚本同步安装到服务端目录；所有路径自动持久化到 `config.json`。
@@ -38,8 +52,10 @@
 ```text
 l4d2_ondemand_maps/
 ├── docs/
-│   ├── README.md                           # 中文说明（GitHub 首页自动渲染）
-│   └── README_EN.md                        # English Documentation
+│   ├── README.md                           # 中文门户说明（GitHub 首页自动渲染）
+│   ├── README_EN.md                        # English Documentation
+│   ├── ARCHITECTURE.md                     # 完整技术架构与实现说明（中文）
+│   └── ARCHITECTURE_EN.md                  # Technical Architecture & Implementation (EN)
 ├── examples/
 │   └── l4d2.bat                            # 服务端开服循环启动脚本示例（自动联动 junction_helper.py）
 ├── l4d2_ondemand_maps.bat                  # 统一入口：内置服务端/客户端切换，自动检测 Python/pywebview，带参透传 CLI
@@ -151,9 +167,9 @@ l4d2_ondemand_maps.bat --enable-cold-mode
 :: 关闭按需加载模式（清理挂载点并还原曾迁移的手动地图）
 l4d2_ondemand_maps.bat --disable-cold-mode
 
-:: 指定工坊 ID 列表进行下载更新（逗号分隔，自动跳过本地已最新项）
-l4d2_ondemand_maps.bat --download-ids 121086524,264729211
+:: 指定工坊 ID 列表进行多线程下载更新（默认 8 线程 + 断点续传，自动跳过本地已最新项）
+l4d2_ondemand_maps.bat --download-ids 121086524,264729211 --threads 8
 
-:: 强制重新下载指定工坊 ID（即使本地已是最新版本）
-l4d2_ondemand_maps.bat --download-ids 121086524 --force
+:: 强制重新下载指定工坊 ID，或指定下载通道（http / steamcmd）
+l4d2_ondemand_maps.bat --download-ids 121086524 --force --download-mode http --threads 12
 ```

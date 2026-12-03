@@ -15,15 +15,19 @@ L4D2 On-Demand Map Library & Offline Steam Workshop Auto-Updater
 """
 
 import argparse
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 import ctypes
 import json
 import os
+import queue
 import re
 import shutil
 import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -58,6 +62,28 @@ FILE_ATTRIBUTE_REPARSE_POINT = 0x0400
 
 API_FILE_DETAILS = "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/"
 API_COLLECTION_DETAILS = "https://api.steampowered.com/ISteamRemoteStorage/GetCollectionDetails/v1/"
+
+DEFAULT_DOWNLOAD_MODE = "http"   # "http" | "steamcmd"
+DEFAULT_DOWNLOAD_THREADS = 8
+MIN_DOWNLOAD_THREADS = 1
+MAX_DOWNLOAD_THREADS = 16
+PROGRESS_PREFIX = "@@PROGRESS@@"
+
+
+def clamp_download_threads(val) -> int:
+    try:
+        n = int(round(float(val)))
+    except (TypeError, ValueError):
+        return DEFAULT_DOWNLOAD_THREADS
+    return max(MIN_DOWNLOAD_THREADS, min(MAX_DOWNLOAD_THREADS, n))
+
+
+def normalize_download_mode(val) -> str:
+    return "steamcmd" if str(val or "").strip().lower() == "steamcmd" else "http"
+
+
+def is_gui_progress_mode() -> bool:
+    return os.environ.get("ONDEMAND_GUI_PROGRESS") == "1"
 
 
 def log(msg: str) -> None:
@@ -588,84 +614,1050 @@ def download_preview_image(preview_url: str, vpk_dest: Path, force: bool = False
     return False
 
 
-def download_via_http(url: str, dest_path: Path, expected_size: int = 0) -> bool:
-    tmp_path = dest_path.with_suffix(".vpk.part")
+class ProgressReporter:
+    """
+    Thread-safe per-map progress reporter.
+    - When ONDEMAND_GUI_PROGRESS=1, emits single-line structured `@@PROGRESS@@<json>`
+      events consumed by gui.py -> frontend in-place horizontal progress bar (1 bar per map).
+    - In plain CLI terminals, renders an in-place `\r` Unicode horizontal bar.
+    """
+
+    def __init__(
+        self,
+        wid: str,
+        title: str = "",
+        total: int = 0,
+        *,
+        idx: int = 0,
+        total_items: int = 0,
+        target: str = "",
+        engine: str = "http",
+        threads: int = 1,
+        resumed: bool = False,
+    ) -> None:
+        self.wid = str(wid or "")
+        self.title = str(title or wid or "").replace("\r", " ").replace("\n", " ").strip()
+        self.total = max(0, int(total or 0))
+        self.done = 0
+        self.idx = int(idx or 0)
+        self.total_items = int(total_items or 0)
+        self.target = str(target or "")
+        self.engine = str(engine or "http")
+        self.threads = max(1, int(threads or 1))
+        self.resumed = bool(resumed)
+        self.state = "connecting"
+        self.note = ""
+        self.started_at = time.monotonic()
+        self._last_emit = 0.0
+        self._speed_win: deque[tuple[float, int]] = deque()
+        self._lock = threading.Lock()
+        self._cli_newline_done = False
+
+    def configure(
+        self,
+        *,
+        total: int | None = None,
+        done: int | None = None,
+        engine: str | None = None,
+        threads: int | None = None,
+        resumed: bool | None = None,
+        state: str | None = None,
+        note: str | None = None,
+        reset_speed: bool = False,
+        emit_now: bool = False,
+    ) -> None:
+        with self._lock:
+            if total is not None:
+                self.total = max(0, int(total))
+            if done is not None:
+                self.done = max(0, int(done))
+            if engine is not None:
+                self.engine = str(engine)
+            if threads is not None:
+                self.threads = max(1, int(threads))
+            if resumed is not None:
+                self.resumed = bool(resumed)
+            if state is not None:
+                self.state = str(state)
+            if note is not None:
+                self.note = str(note)
+            if reset_speed:
+                self._speed_win.clear()
+                self.started_at = time.monotonic()
+            if emit_now:
+                self._emit_locked(force=True)
+
+    def add_bytes(self, delta: int, count_speed: bool = True) -> None:
+        now = time.monotonic()
+        with self._lock:
+            self.done = max(0, self.done + int(delta))
+            if self.total > 0 and self.done > self.total:
+                self.done = self.total
+            if self.state == "connecting" and delta > 0:
+                self.state = "downloading"
+            if count_speed and delta > 0:
+                self._speed_win.append((now, int(delta)))
+                cutoff = now - 2.5
+                while self._speed_win and self._speed_win[0][0] < cutoff:
+                    self._speed_win.popleft()
+            self._emit_locked(force=False)
+
+    def set_absolute(self, done_bytes: int, total_bytes: int = 0) -> None:
+        now = time.monotonic()
+        with self._lock:
+            if total_bytes > 0 and total_bytes > self.total:
+                self.total = int(total_bytes)
+            new_done = max(0, int(done_bytes))
+            if self.total > 0 and new_done > self.total:
+                new_done = self.total
+            delta = new_done - self.done
+            self.done = new_done
+            if delta > 0:
+                if self.state == "connecting":
+                    self.state = "downloading"
+                self._speed_win.append((now, delta))
+                cutoff = now - 2.5
+                while self._speed_win and self._speed_win[0][0] < cutoff:
+                    self._speed_win.popleft()
+            self._emit_locked(force=False)
+
+    def finish(self, state: str = "done", note: str = "", final_size: int | None = None) -> None:
+        with self._lock:
+            if final_size is not None and final_size > 0:
+                self.done = int(final_size)
+                if self.total <= 0 or state == "done":
+                    self.total = int(final_size)
+            elif state == "done" and self.total > 0:
+                self.done = self.total
+            self.state = state
+            self.note = note
+            self._emit_locked(force=True)
+
+    def _compute_speed_locked(self, now: float) -> float:
+        cutoff = now - 2.5
+        while self._speed_win and self._speed_win[0][0] < cutoff:
+            self._speed_win.popleft()
+        if not self._speed_win:
+            return 0.0
+        total_delta = sum(b for _, b in self._speed_win)
+        span = max(0.35, now - self._speed_win[0][0])
+        return total_delta / span
+
+    def _emit_locked(self, force: bool = False) -> None:
+        now = time.monotonic()
+        if not force and (now - self._last_emit) < 0.18:
+            return
+        self._last_emit = now
+
+        speed_bps = 0.0 if self.state in ("done", "error") else self._compute_speed_locked(now)
+        pct = 0.0
+        if self.state == "done":
+            pct = 100.0
+        elif self.total > 0:
+            pct = min(99.9, max(0.0, self.done * 100.0 / self.total))
+
+        eta_sec = -1
+        if self.state == "downloading" and speed_bps > 1024 and self.total > self.done:
+            eta_sec = max(1, int((self.total - self.done) / speed_bps))
+
+        elapsed = max(0.1, now - self.started_at)
+
+        if is_gui_progress_mode():
+            payload = {
+                "wid": self.wid,
+                "title": self.title,
+                "idx": self.idx,
+                "total_items": self.total_items,
+                "target": self.target,
+                "done": self.done,
+                "total": self.total,
+                "pct": round(pct, 1),
+                "speed_bps": round(speed_bps, 1),
+                "eta_sec": eta_sec,
+                "elapsed_sec": round(elapsed, 1),
+                "engine": self.engine,
+                "threads": self.threads,
+                "resumed": self.resumed,
+                "state": self.state,
+                "note": self.note,
+            }
+            print(PROGRESS_PREFIX + json.dumps(payload, ensure_ascii=False, separators=(",", ":")), flush=True)
+            return
+
+        # Plain CLI terminal single-line Unicode horizontal progress bar
+        bar_w = 24
+        filled = int(round(bar_w * pct / 100.0)) if self.total > 0 or self.state == "done" else 0
+        bar = "━" * filled + "░" * (bar_w - filled)
+        done_mb = self.done / 1048576.0
+        total_mb = self.total / 1048576.0
+        spd_mb = speed_bps / 1048576.0
+        eng = f"HTTP·{self.threads}T" if self.engine == "http" else "SteamCMD"
+        if self.resumed and self.engine == "http":
+            eng += "·续传"
+
+        if self.state == "done":
+            extra = f" ({self.note})" if self.note else ""
+            line = f"\r    [{bar}] 100.0% | {done_mb:.1f} MB | 用时 {elapsed:.1f}s | {eng} 已完成{extra}"
+            print(line + " " * 10, flush=True)
+            self._cli_newline_done = True
+        elif self.state == "error":
+            extra = f" ({self.note})" if self.note else ""
+            line = f"\r    [{bar}] {pct:5.1f}% | {done_mb:.1f}/{total_mb:.1f} MB | {eng} 失败{extra}"
+            print(line + " " * 10, flush=True)
+            self._cli_newline_done = True
+        elif self.total > 0:
+            eta_s = f" 剩{eta_sec}s" if eta_sec >= 0 else ""
+            line = f"\r    [{bar}] {pct:5.1f}% | {done_mb:.1f}/{total_mb:.1f} MB | {spd_mb:.2f} MB/s{eta_s} | {eng}"
+            print(line + " " * 6, end="", flush=True)
+            self._cli_newline_done = False
+        else:
+            note_s = f" {self.note}" if self.note else ""
+            line = f"\r    [{bar}] {done_mb:.1f} MB | {spd_mb:.2f} MB/s | {eng}{note_s}"
+            print(line + " " * 6, end="", flush=True)
+            self._cli_newline_done = False
+
+
+def _probe_http_range(url: str, expected_size: int = 0) -> tuple[bool, int]:
+    """
+    Probe whether the remote CDN URL supports HTTP byte Range requests and
+    resolve the exact total file size in bytes.
+    """
+    req = urllib.request.Request(
+        url,
+        headers={
+            "Range": "bytes=0-0",
+            "User-Agent": "L4D2OnDemandSync/1.0",
+            "Connection": "close",
+        },
+    )
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "L4D2OnDemandSync/1.0"})
-        with urllib.request.urlopen(req, timeout=60) as resp, tmp_path.open("wb") as out:
-            total = expected_size or int(resp.headers.get("Content-Length", "0") or 0)
-            downloaded = 0
-            last_print = time.monotonic()
-            while True:
-                chunk = resp.read(262144)
-                if not chunk:
-                    break
-                out.write(chunk)
-                downloaded += len(chunk)
-                now = time.monotonic()
-                if now - last_print >= 1.0:
-                    if total > 0:
-                        pct = min(100.0, downloaded * 100.0 / total)
-                        print(f"\r    下载中: {downloaded / 1048576:.1f} / {total / 1048576:.1f} MB ({pct:.0f}%)", end="", flush=True)
-                    else:
-                        print(f"\r    下载中: {downloaded / 1048576:.1f} MB", end="", flush=True)
-                    last_print = now
-        print("\r    下载完成: " + f"{downloaded / 1048576:.1f} MB" + " " * 20, flush=True)
-        if expected_size > 0 and downloaded != expected_size:
-            log(f"    [WARN] Size mismatch: got {downloaded}, expected {expected_size}")
-        os.replace(tmp_path, dest_path)
-        return True
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            status = getattr(resp, "status", resp.getcode())
+            cr = resp.headers.get("Content-Range", "") or ""
+            cl = int(resp.headers.get("Content-Length", "0") or 0)
+            ar = (resp.headers.get("Accept-Ranges", "") or "").lower()
+            if status == 206:
+                m = re.search(r"/(\d+)\s*$", cr)
+                total = int(m.group(1)) if m else int(expected_size or 0)
+                return (total > 0), total
+            total = cl or int(expected_size or 0)
+            return ("bytes" in ar and total > 0), total
+    except urllib.error.HTTPError as exc:
+        if exc.code in (400, 405, 416, 501):
+            return False, int(expected_size or 0)
+        raise
+
+
+def _load_part_meta(meta_path: Path) -> dict:
+    if not meta_path.is_file():
+        return {}
+    try:
+        data = json.loads(meta_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_part_meta(meta_path: Path, data: dict) -> None:
+    tmp = meta_path.with_suffix(".meta.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    os.replace(tmp, meta_path)
+
+
+def _download_http_single_stream(
+    url: str,
+    dest_path: Path,
+    part_path: Path,
+    meta_path: Path,
+    total: int,
+    supports_range: bool,
+    reporter: ProgressReporter,
+) -> bool:
+    """Single-stream HTTP downloader with Range resume & retry for small files or 1-thread mode."""
+    meta = _load_part_meta(meta_path)
+    resume_pos = 0
+    if (
+        supports_range
+        and total > 0
+        and part_path.is_file()
+        and meta.get("single") is True
+        and meta.get("url") == url
+        and int(meta.get("total", 0) or 0) == total
+    ):
+        cur_sz = part_path.stat().st_size
+        if 0 < cur_sz < total:
+            resume_pos = cur_sz
+
+    resumed = resume_pos > 0
+    reporter.configure(
+        total=total,
+        done=resume_pos,
+        engine="http",
+        threads=1,
+        resumed=resumed,
+        state="downloading" if resumed else "connecting",
+        note="",
+        reset_speed=True,
+        emit_now=True,
+    )
+
+    if supports_range and total > 0:
+        _save_part_meta(meta_path, {"url": url, "total": total, "single": True})
+
+    downloaded = resume_pos
+    last_err: Exception | None = None
+    for attempt in range(1, 4):
+        try:
+            headers = {"User-Agent": "L4D2OnDemandSync/1.0"}
+            if supports_range and downloaded > 0:
+                headers["Range"] = f"bytes={downloaded}-"
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                status = getattr(resp, "status", resp.getcode())
+                if downloaded > 0 and status != 206:
+                    downloaded = 0
+                    reporter.configure(done=0, resumed=False, reset_speed=True, emit_now=True)
+                if total <= 0:
+                    cl = int(resp.headers.get("Content-Length", "0") or 0)
+                    if cl > 0:
+                        total = cl + downloaded
+                        reporter.configure(total=total)
+
+                mode = "ab" if downloaded > 0 else "wb"
+                with part_path.open(mode) as out:
+                    while True:
+                        buf = resp.read(131072)
+                        if not buf:
+                            break
+                        out.write(buf)
+                        downloaded += len(buf)
+                        reporter.add_bytes(len(buf), count_speed=True)
+                    out.flush()
+
+            if total > 0 and downloaded < total:
+                raise IOError(f"Incomplete stream ({downloaded}/{total} bytes)")
+
+            os.replace(part_path, dest_path)
+            meta_path.unlink(missing_ok=True)
+            reporter.finish(state="done", final_size=dest_path.stat().st_size)
+            return True
+        except Exception as exc:
+            last_err = exc
+            if not supports_range:
+                downloaded = 0
+            elif part_path.is_file():
+                downloaded = part_path.stat().st_size
+                reporter.configure(done=downloaded)
+            if attempt < 3:
+                time.sleep(0.8 * attempt)
+
+    keep_note = "已保留断点，重试可续传" if (supports_range and downloaded > 0) else str(last_err or "下载失败")
+    if not (supports_range and downloaded > 0):
+        part_path.unlink(missing_ok=True)
+        meta_path.unlink(missing_ok=True)
+    reporter.finish(state="error", note=keep_note)
+    if not is_gui_progress_mode():
+        log(f"    [ERR] Direct CDN download failed: {last_err}")
+    return False
+
+
+def download_via_http(
+    url: str,
+    dest_path: Path,
+    expected_size: int = 0,
+    *,
+    threads: int = DEFAULT_DOWNLOAD_THREADS,
+    wid: str = "",
+    title: str = "",
+    idx: int = 0,
+    total_items: int = 0,
+    target_label: str = "",
+    reporter: ProgressReporter | None = None,
+) -> bool:
+    """
+    High-speed multi-threaded HTTP Range downloader with crash-consistent
+    chunk-bitmap resume (.vpk.part + .vpk.part.meta) and dynamic work stealing.
+    Automatically falls back to single-stream HTTP (with Range resume if supported)
+    for small files (<2 MB), threads==1, or servers without Range support.
+    """
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    part_path = dest_path.with_suffix(".vpk.part")
+    meta_path = dest_path.with_suffix(".vpk.part.meta")
+    threads = clamp_download_threads(threads)
+
+    rep = reporter or ProgressReporter(
+        wid=wid or dest_path.stem,
+        title=title or dest_path.stem,
+        total=expected_size,
+        idx=idx,
+        total_items=total_items,
+        target=target_label,
+        engine="http",
+        threads=threads,
+    )
+    rep.configure(engine="http", threads=threads, state="connecting", note="", reset_speed=True, emit_now=True)
+
+    try:
+        supports_range, probed_total = _probe_http_range(url, expected_size)
     except Exception as exc:
-        print("", flush=True)
-        log(f"    [ERR] Direct CDN download failed: {exc}")
-        tmp_path.unlink(missing_ok=True)
+        rep.finish(state="error", note=f"连接失败: {exc}")
+        if not is_gui_progress_mode():
+            log(f"    [ERR] CDN probe failed: {exc}")
         return False
 
+    total = probed_total or int(expected_size or 0)
 
-def download_via_steamcmd(steamcmd_exe: Path, wid: str, dest_path: Path, stage_dir: Path) -> bool:
-    if not str(steamcmd_exe) or not steamcmd_exe.is_file():
-        log(f"    [ERR] 未配置有效的 SteamCMD 路径或找不到 steamcmd.exe: {steamcmd_exe or '(未设置)'}")
-        return False
-    stage_dir.mkdir(parents=True, exist_ok=True)
-    cmd = [
-        str(steamcmd_exe),
-        "+force_install_dir", str(stage_dir),
-        "+login", "anonymous",
-        "+workshop_download_item", "550", wid,
-        "+quit",
-    ]
-    log(f"    使用 SteamCMD 匿名回退下载 {wid} ...")
-    res = subprocess.run(cmd, capture_output=False)
-    if res.returncode != 0:
-        log(f"    [ERR] SteamCMD exited with code {res.returncode}")
-        return False
+    # Use single-stream path for small files, 1-thread mode, or servers lacking Range support
+    if not supports_range or threads <= 1 or total < 2 * 1024 * 1024:
+        return _download_http_single_stream(url, dest_path, part_path, meta_path, total, supports_range, rep)
 
+    # Adaptive chunk size for dynamic work-stealing (avoids tail stragglers on slow connections)
+    if total >= 64 * 1024 * 1024:
+        chunk_size = 4 * 1024 * 1024
+    elif total >= 16 * 1024 * 1024:
+        chunk_size = 2 * 1024 * 1024
+    else:
+        chunk_size = 1 * 1024 * 1024
+
+    num_chunks = (total + chunk_size - 1) // chunk_size
+    worker_cnt = min(threads, num_chunks)
+
+    # Check existing resume bitmap
+    meta = _load_part_meta(meta_path)
+    done_set: set[int] = set()
+    resumed = False
+    if (
+        part_path.is_file()
+        and part_path.stat().st_size == total
+        and not meta.get("single")
+        and meta.get("url") == url
+        and int(meta.get("total", 0) or 0) == total
+        and int(meta.get("chunk_size", 0) or 0) == chunk_size
+        and int(meta.get("num_chunks", 0) or 0) == num_chunks
+    ):
+        for c in meta.get("done", []):
+            if isinstance(c, int) and 0 <= c < num_chunks:
+                done_set.add(c)
+        resumed = len(done_set) > 0
+    else:
+        # Fresh pre-allocation (NTFS handles seek+1byte in <1ms)
+        with part_path.open("wb") as f:
+            if total > 0:
+                f.seek(total - 1)
+                f.write(b"\x00")
+        _save_part_meta(
+            meta_path,
+            {"url": url, "total": total, "chunk_size": chunk_size, "num_chunks": num_chunks, "done": []},
+        )
+
+    def _chunk_len(cidx: int) -> int:
+        start = cidx * chunk_size
+        return min(chunk_size, total - start)
+
+    initial_bytes = sum(_chunk_len(c) for c in done_set)
+    rep.configure(
+        total=total,
+        done=initial_bytes,
+        engine="http",
+        threads=worker_cnt,
+        resumed=resumed,
+        state="downloading",
+        note="",
+        reset_speed=True,
+        emit_now=True,
+    )
+
+    if len(done_set) == num_chunks:
+        os.replace(part_path, dest_path)
+        meta_path.unlink(missing_ok=True)
+        rep.finish(state="done", final_size=dest_path.stat().st_size)
+        return True
+
+    pending_q: queue.Queue[int] = queue.Queue()
+    for cidx in range(num_chunks):
+        if cidx not in done_set:
+            pending_q.put(cidx)
+
+    write_lock = threading.Lock()
+    meta_lock = threading.Lock()
+    abort_event = threading.Event()
+    err_box: list[str] = []
+
+    with part_path.open("r+b") as out_f:
+        def _worker() -> None:
+            while not abort_event.is_set():
+                try:
+                    cidx = pending_q.get_nowait()
+                except queue.Empty:
+                    return
+
+                start = cidx * chunk_size
+                end = min(total - 1, start + chunk_size - 1)
+                expected_len = end - start + 1
+                chunk_ok = False
+                last_exc: Exception | None = None
+
+                for attempt in range(1, 5):
+                    if abort_event.is_set():
+                        break
+                    attempt_written = 0
+                    try:
+                        req = urllib.request.Request(
+                            url,
+                            headers={
+                                "Range": f"bytes={start}-{end}",
+                                "User-Agent": "L4D2OnDemandSync/1.0",
+                            },
+                        )
+                        with urllib.request.urlopen(req, timeout=25) as resp:
+                            status = getattr(resp, "status", resp.getcode())
+                            if status != 206:
+                                raise IOError(f"Expected HTTP 206 for range {start}-{end}, got {status}")
+                            pos = start
+                            while attempt_written < expected_len:
+                                if abort_event.is_set():
+                                    break
+                                to_read = min(131072, expected_len - attempt_written)
+                                buf = resp.read(to_read)
+                                if not buf:
+                                    break
+                                with write_lock:
+                                    out_f.seek(pos)
+                                    out_f.write(buf)
+                                pos += len(buf)
+                                attempt_written += len(buf)
+                                rep.add_bytes(len(buf), count_speed=True)
+
+                        if abort_event.is_set():
+                            if attempt_written:
+                                rep.add_bytes(-attempt_written, count_speed=False)
+                            break
+                        if attempt_written != expected_len:
+                            raise IOError(f"Chunk {cidx} truncated ({attempt_written}/{expected_len})")
+
+                        # Crash-consistent commit: flush data BEFORE recording chunk done in meta
+                        with write_lock:
+                            out_f.flush()
+                        with meta_lock:
+                            done_set.add(cidx)
+                            _save_part_meta(
+                                meta_path,
+                                {
+                                    "url": url,
+                                    "total": total,
+                                    "chunk_size": chunk_size,
+                                    "num_chunks": num_chunks,
+                                    "done": sorted(done_set),
+                                },
+                            )
+                        chunk_ok = True
+                        break
+                    except Exception as exc:
+                        last_exc = exc
+                        if attempt_written > 0:
+                            rep.add_bytes(-attempt_written, count_speed=False)
+                        if attempt < 4 and not abort_event.is_set():
+                            time.sleep(min(3.5, 0.6 * (2 ** (attempt - 1))))
+
+                if not chunk_ok and not abort_event.is_set():
+                    with meta_lock:
+                        if not err_box:
+                            err_box.append(str(last_exc or f"chunk {cidx} failed"))
+                    abort_event.set()
+
+        with ThreadPoolExecutor(max_workers=worker_cnt) as pool:
+            futs = [pool.submit(_worker) for _ in range(worker_cnt)]
+            for fut in futs:
+                fut.result()
+
+        with write_lock:
+            out_f.flush()
+
+    if len(done_set) == num_chunks and part_path.is_file() and part_path.stat().st_size == total:
+        os.replace(part_path, dest_path)
+        meta_path.unlink(missing_ok=True)
+        rep.finish(state="done", final_size=dest_path.stat().st_size)
+        return True
+
+    # Preserve .vpk.part & .vpk.part.meta so the next run resumes seamlessly!
+    with meta_lock:
+        try:
+            _save_part_meta(
+                meta_path,
+                {
+                    "url": url,
+                    "total": total,
+                    "chunk_size": chunk_size,
+                    "num_chunks": num_chunks,
+                    "done": sorted(done_set),
+                },
+            )
+        except Exception:
+            pass
+
+    err_msg = err_box[0] if err_box else "下载中断"
+    note = "已保留断点，重试可续传" if done_set else f"失败: {err_msg[:40]}"
+    rep.finish(state="error", note=note)
+    if not is_gui_progress_mode():
+        log(f"    [ERR] Multi-thread CDN download failed ({len(done_set)}/{num_chunks} chunks saved): {err_msg}")
+    return False
+
+
+def _extract_ugc_handle(detail: dict | None, file_url: str = "") -> str:
+    """Resolve L4D2 legacy UGC handle (hcontent_file) from Workshop detail or file_url."""
+    if isinstance(detail, dict):
+        hc = str(detail.get("hcontent_file") or "").strip()
+        if hc.isdigit() and hc != "0":
+            return hc
+    m = re.search(r"/ugc/(\d+)/", str(file_url or ""))
+    return m.group(1) if m else ""
+
+
+def _lookup_ugc_handle_from_log(steamcmd_exe: Path, wid: str) -> str:
+    """Fallback: read SteamCMD workshop_log.txt tail to find `changed cached item <wid>, new handle <h>`."""
+    if not str(steamcmd_exe):
+        return ""
+    log_p = steamcmd_exe.parent / "logs" / "workshop_log.txt"
+    if not log_p.is_file():
+        return ""
+    try:
+        sz = log_p.stat().st_size
+        with log_p.open("rb") as f:
+            f.seek(max(0, sz - 8192))
+            tail = f.read().decode("utf-8", errors="replace")
+        matches = re.findall(rf"changed cached item\s+{re.escape(wid)},\s+new handle\s+(\d+)", tail)
+        return matches[-1] if matches else ""
+    except OSError:
+        return ""
+
+
+def _measure_steamcmd_item_bytes(
+    stage_dir: Path,
+    steamcmd_exe: Path,
+    wid: str,
+    ugc_handle: str = "",
+    min_mtime: float = 0.0,
+) -> int:
+    """
+    Measure live downloaded bytes for a SteamCMD workshop item across BOTH:
+    1) Modern depot staging (`steamapps/workshop/{downloads,content,temp}/550/<wid>`)
+    2) L4D2 Legacy UGC staging (`userdata/anonymous/ugc/download/<hcontent_file>/.../*.download.z`)
+    """
+    roots = [stage_dir / "steamapps" / "workshop"]
+    ugc_dirs: list[Path] = []
+    if str(steamcmd_exe):
+        alt = steamcmd_exe.parent / "steamapps" / "workshop"
+        if alt not in roots:
+            roots.append(alt)
+
+    handle = str(ugc_handle or "").strip()
+    if handle:
+        if str(steamcmd_exe):
+            ugc_dirs.append(steamcmd_exe.parent / "userdata" / "anonymous" / "ugc" / "download" / handle)
+        ugc_dirs.append(stage_dir / "userdata" / "anonymous" / "ugc" / "download" / handle)
+
+    def _dir_bytes(d: Path) -> int:
+        if not d.is_dir():
+            return 0
+        total = 0
+        try:
+            for p in d.rglob("*"):
+                if p.is_file():
+                    st = p.stat()
+                    if min_mtime > 0 and st.st_mtime < min_mtime:
+                        continue
+                    total += st.st_size
+        except OSError:
+            pass
+        return total
+
+    best = 0
+    for root in roots:
+        for sub in ("downloads", "content", "temp"):
+            best = max(best, _dir_bytes(root / sub / "550" / wid))
+
+    for ud in ugc_dirs:
+        best = max(best, _dir_bytes(ud))
+    return best
+
+
+def _extract_steamcmd_vpk(stage_dir: Path, steamcmd_exe: Path, wid: str, dest_path: Path) -> bool:
+    """Locate downloaded raw VPK in SteamCMD content dir, validate magic, and move to dest_path."""
     item_dir = stage_dir / "steamapps" / "workshop" / "content" / "550" / wid
     if not item_dir.is_dir():
-        # Sometimes steamcmd stores under its own directory
         alt_dir = steamcmd_exe.parent / "steamapps" / "workshop" / "content" / "550" / wid
         if alt_dir.is_dir():
             item_dir = alt_dir
         else:
-            log(f"    [ERR] SteamCMD output folder not found for {wid}")
             return False
 
     candidates = list(item_dir.glob("*.vpk")) + list(item_dir.glob("*.bin"))
     if not candidates:
-        log(f"    [ERR] No VPK/bin found in {item_dir}")
         return False
 
     src = max(candidates, key=lambda p: p.stat().st_size)
-    # Verify VPK magic before accepting
-    with src.open("rb") as f:
-        magic = f.read(4)
+    try:
+        with src.open("rb") as f:
+            magic = f.read(4)
+    except OSError:
+        return False
     if magic != struct.pack("<I", 0x55AA1234):
-        log(f"    [WARN] Downloaded file {src.name} is not a raw VPK (skipping).")
         return False
 
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(src), str(dest_path))
     shutil.rmtree(item_dir, ignore_errors=True)
+    # Remove any obsolete HTTP resume artifacts for this completed VPK
+    dest_path.with_suffix(".vpk.part").unlink(missing_ok=True)
+    dest_path.with_suffix(".vpk.part.meta").unlink(missing_ok=True)
     return True
+
+
+def download_batch_via_steamcmd(
+    steamcmd_exe: Path,
+    items: list[dict],
+    stage_dir: Path,
+    reporters: dict[str, ProgressReporter] | None = None,
+) -> dict[str, bool]:
+    """
+    Download one or more Workshop items in a SINGLE SteamCMD session (saving repeated login
+    overhead and utilizing Steam's China domestic CDN edges), with real-time per-map
+    disk-size progress monitoring and VPK extraction.
+    Each dict in `items`: {"wid", "title", "dest", "exp_size", "idx", "total_items", "target_label", "has_http_fallback"}.
+    """
+    results: dict[str, bool] = {it["wid"]: False for it in items}
+    if not items:
+        return results
+    if not str(steamcmd_exe) or not steamcmd_exe.is_file():
+        log(f"    [ERR] 未配置有效的 SteamCMD 路径或找不到 steamcmd.exe: {steamcmd_exe or '(未设置)'}")
+        return results
+
+    stage_dir.mkdir(parents=True, exist_ok=True)
+    reps: dict[str, ProgressReporter] = {}
+    for it in items:
+        wid = it["wid"]
+        rep = (reporters or {}).get(wid) or ProgressReporter(
+            wid=wid,
+            title=it.get("title", wid),
+            total=int(it.get("exp_size", 0) or 0),
+            idx=int(it.get("idx", 0) or 0),
+            total_items=int(it.get("total_items", 0) or 0),
+            target=str(it.get("target_label", "") or ""),
+            engine="steamcmd",
+            threads=1,
+        )
+        reps[wid] = rep
+
+    by_wid = {it["wid"]: it for it in items}
+    cmd = [str(steamcmd_exe), "+force_install_dir", str(stage_dir), "+login", "anonymous"]
+    for it in items:
+        cmd.extend(["+workshop_download_item", "550", it["wid"]])
+    cmd.append("+quit")
+
+    active_wid_lock = threading.Lock()
+    active_wid_box = [items[0]["wid"]]
+    stop_watch = threading.Event()
+
+    first_rep = reps[items[0]["wid"]]
+    first_rep.configure(
+        engine="steamcmd",
+        threads=1,
+        resumed=False,
+        state="connecting",
+        note="SteamCMD 登录并请求中...",
+        reset_speed=True,
+        emit_now=True,
+    )
+
+    # Track SteamCMD console_log.txt incrementally so we see live item transitions even
+    # while steamcmd.exe block-buffers piped stdout on Windows.
+    launch_ts = time.time() - 1.0
+    console_log_path = steamcmd_exe.parent / "logs" / "console_log.txt"
+    console_log_pos = console_log_path.stat().st_size if console_log_path.is_file() else 0
+    ugc_handles: dict[str, str] = {it["wid"]: str(it.get("ugc_handle") or "") for it in items}
+
+    def _handle_sc_line(line: str) -> None:
+        nonlocal active_wid_box
+        m_dl = re.search(r"Downloading item\s+(\d+)", line, re.I)
+        if m_dl:
+            w = m_dl.group(1)
+            if w in by_wid:
+                with active_wid_lock:
+                    changed = (active_wid_box[0] != w)
+                    active_wid_box[0] = w
+                if changed or reps[w].state == "connecting":
+                    reps[w].configure(
+                        engine="steamcmd",
+                        threads=1,
+                        resumed=False,
+                        state="connecting",
+                        note="SteamCMD 拉取 UGC 中...",
+                        reset_speed=changed,
+                        emit_now=True,
+                    )
+            return
+
+        m_ok = re.search(r"Success\.\s+Downloaded item\s+(\d+)", line, re.I)
+        if m_ok:
+            w = m_ok.group(1)
+            if w in by_wid and not results[w]:
+                dest = Path(by_wid[w]["dest"])
+                if _extract_steamcmd_vpk(stage_dir, steamcmd_exe, w, dest):
+                    results[w] = True
+                    reps[w].finish(state="done", final_size=dest.stat().st_size)
+            return
+
+        m_err = re.search(r"ERROR!\s+Download item\s+(\d+)", line, re.I)
+        if m_err:
+            w = m_err.group(1)
+            if w in by_wid and not results[w]:
+                if by_wid[w].get("has_http_fallback"):
+                    reps[w].configure(state="connecting", note="SteamCMD 未成功，切换 HTTP 多线程", emit_now=True)
+                else:
+                    reps[w].finish(state="error", note="SteamCMD 下载异常")
+
+    def _watcher() -> None:
+        nonlocal console_log_pos
+        while not stop_watch.wait(0.3):
+            # 1. Read any newly appended lines in SteamCMD's own unbuffered console_log.txt
+            if console_log_path.is_file():
+                try:
+                    cur_sz = console_log_path.stat().st_size
+                    if cur_sz > console_log_pos:
+                        with console_log_path.open("rb") as lf:
+                            lf.seek(console_log_pos)
+                            chunk = lf.read(cur_sz - console_log_pos)
+                        console_log_pos = cur_sz
+                        for ln in chunk.decode("utf-8", errors="replace").splitlines():
+                            s = ln.strip()
+                            if s:
+                                _handle_sc_line(s)
+                except OSError:
+                    pass
+
+            # 2. Measure live disk bytes (including L4D2 userdata/anonymous/ugc/download/<handle>)
+            with active_wid_lock:
+                cur_wid = active_wid_box[0]
+            if not cur_wid or results.get(cur_wid):
+                continue
+            if not ugc_handles.get(cur_wid):
+                found_h = _lookup_ugc_handle_from_log(steamcmd_exe, cur_wid)
+                if found_h:
+                    ugc_handles[cur_wid] = found_h
+            cur_bytes = _measure_steamcmd_item_bytes(
+                stage_dir, steamcmd_exe, cur_wid, ugc_handles.get(cur_wid, ""), min_mtime=launch_ts
+            )
+            if cur_bytes > 0:
+                reps[cur_wid].set_absolute(cur_bytes, int(by_wid[cur_wid].get("exp_size", 0) or 0))
+
+    watch_t = threading.Thread(target=_watcher, daemon=True)
+    watch_t.start()
+
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        assert proc.stdout is not None
+        for raw_line in proc.stdout:
+            line = raw_line.strip()
+            if line:
+                _handle_sc_line(line)
+
+        proc.wait()
+    except Exception as exc:
+        log(f"    [ERR] SteamCMD 进程异常: {exc}")
+    finally:
+        stop_watch.set()
+        watch_t.join(timeout=1.0)
+
+    # Final sweep in case SteamCMD downloaded an item without flushing its Success line
+    for it in items:
+        w = it["wid"]
+        if results[w]:
+            continue
+        dest = Path(it["dest"])
+        if _extract_steamcmd_vpk(stage_dir, steamcmd_exe, w, dest):
+            results[w] = True
+            reps[w].finish(state="done", final_size=dest.stat().st_size)
+        elif not it.get("has_http_fallback"):
+            reps[w].finish(state="error", note="SteamCMD 未返回有效 VPK")
+
+    return results
+
+
+def download_via_steamcmd(
+    steamcmd_exe: Path,
+    wid: str,
+    dest_path: Path,
+    stage_dir: Path,
+    *,
+    title: str = "",
+    expected_size: int = 0,
+    idx: int = 0,
+    total_items: int = 0,
+    target_label: str = "",
+    ugc_handle: str = "",
+    reporter: ProgressReporter | None = None,
+) -> bool:
+    item = {
+        "wid": str(wid),
+        "title": title or str(wid),
+        "dest": dest_path,
+        "exp_size": int(expected_size or 0),
+        "idx": idx,
+        "total_items": total_items,
+        "target_label": target_label,
+        "ugc_handle": str(ugc_handle or ""),
+        "has_http_fallback": False,
+    }
+    reps = {str(wid): reporter} if reporter is not None else None
+    res = download_batch_via_steamcmd(steamcmd_exe, [item], stage_dir, reporters=reps)
+    return bool(res.get(str(wid), False))
+
+
+def execute_download_queue(
+    queue_items: list[dict],
+    *,
+    download_mode: str,
+    download_threads: int,
+    steamcmd_exe: Path,
+    steamcmd_stage: Path,
+    on_item_success=None,
+) -> tuple[dict[str, bool], dict[str, ProgressReporter]]:
+    """
+    Execute a download queue honoring `download_mode` ('http' or 'steamcmd') and
+    `download_threads` (1..16), with automatic bi-directional fallback while reusing
+    exactly ONE ProgressReporter per map `wid`.
+    Each dict in `queue_items`:
+      {"wid", "title", "file_url", "dest", "exp_size", "idx", "total_items", "target_label", ...}
+    If `on_item_success(item, reporter)` is provided, it is invoked right after each item succeeds
+    (e.g. to fetch preview thumbnail and persist meta_cache incrementally).
+    """
+    mode = normalize_download_mode(download_mode)
+    threads = clamp_download_threads(download_threads)
+    has_steamcmd = bool(str(steamcmd_exe) and steamcmd_exe.is_file())
+    results: dict[str, bool] = {it["wid"]: False for it in queue_items}
+    reporters: dict[str, ProgressReporter] = {}
+
+    if not queue_items:
+        return results, reporters
+
+    if mode == "steamcmd" and not has_steamcmd:
+        log("  [提示] 已选择「SteamCMD 优先」但未配置有效的 steamcmd.exe，自动切换为 HTTP 多线程下载。")
+        mode = "http"
+
+    if mode == "steamcmd":
+        log(f"  下载通道: SteamCMD 优先 (单会话批处理；L4D2 为 Legacy UGC 单线程模式，如不可用自动回退 {threads} 线程 HTTP)")
+    else:
+        fb_hint = "，如不可用自动回退 SteamCMD" if has_steamcmd else ""
+        log(f"  下载通道: HTTP 多线程优先 ({threads} 线程分片 + 断点续传{fb_hint})")
+
+    for it in queue_items:
+        w = it["wid"]
+        reporters[w] = ProgressReporter(
+            wid=w,
+            title=it["title"],
+            total=int(it.get("exp_size", 0) or 0),
+            idx=int(it.get("idx", 0) or 0),
+            total_items=int(it.get("total_items", 0) or 0),
+            target=str(it.get("target_label", "") or ""),
+            engine=mode,
+            threads=1 if mode == "steamcmd" else threads,
+        )
+
+    if mode == "steamcmd":
+        batch_in = []
+        for it in queue_items:
+            ugc_h = str(it.get("ugc_handle") or _extract_ugc_handle(it.get("detail"), it.get("file_url", "")))
+            batch_in.append({
+                "wid": it["wid"],
+                "title": it["title"],
+                "dest": it["dest"],
+                "exp_size": it.get("exp_size", 0),
+                "idx": it.get("idx", 0),
+                "total_items": it.get("total_items", 0),
+                "target_label": it.get("target_label", ""),
+                "ugc_handle": ugc_h,
+                "has_http_fallback": bool(it.get("file_url")),
+            })
+        sc_res = download_batch_via_steamcmd(steamcmd_exe, batch_in, steamcmd_stage, reporters=reporters)
+        for it in queue_items:
+            w = it["wid"]
+            if sc_res.get(w):
+                results[w] = True
+                if on_item_success:
+                    on_item_success(it, reporters[w])
+                continue
+            if it.get("file_url"):
+                if not is_gui_progress_mode():
+                    log(f"  ({it['idx']}/{it['total_items']}) [{w}] {it['title']} SteamCMD 未完成，回退 {threads} 线程 HTTP...")
+                ok = download_via_http(
+                    it["file_url"],
+                    Path(it["dest"]),
+                    int(it.get("exp_size", 0) or 0),
+                    threads=threads,
+                    wid=w,
+                    title=it["title"],
+                    idx=it["idx"],
+                    total_items=it["total_items"],
+                    target_label=it["target_label"],
+                    reporter=reporters[w],
+                )
+                results[w] = ok
+                if ok and on_item_success:
+                    on_item_success(it, reporters[w])
+        return results, reporters
+
+    # Default mode == "http": HTTP multi-thread + resume first, fallback to SteamCMD per item
+    for it in queue_items:
+        w = it["wid"]
+        rep = reporters[w]
+        if not is_gui_progress_mode():
+            log(f"  ({it['idx']}/{it['total_items']}) 正在下载/更新 [{w}] {it['title']} -> {it['target_label']} ...")
+        ok = False
+        if it.get("file_url"):
+            ok = download_via_http(
+                it["file_url"],
+                Path(it["dest"]),
+                int(it.get("exp_size", 0) or 0),
+                threads=threads,
+                wid=w,
+                title=it["title"],
+                idx=it["idx"],
+                total_items=it["total_items"],
+                target_label=it["target_label"],
+                reporter=rep,
+            )
+        if not ok and has_steamcmd:
+            ugc_h = str(it.get("ugc_handle") or _extract_ugc_handle(it.get("detail"), it.get("file_url", "")))
+            rep.configure(engine="steamcmd", threads=1, state="connecting", note="HTTP 异常，回退 SteamCMD...", emit_now=True)
+            ok = download_via_steamcmd(
+                steamcmd_exe,
+                w,
+                Path(it["dest"]),
+                steamcmd_stage,
+                title=it["title"],
+                expected_size=int(it.get("exp_size", 0) or 0),
+                idx=it["idx"],
+                total_items=it["total_items"],
+                target_label=it["target_label"],
+                ugc_handle=ugc_h,
+                reporter=rep,
+            )
+        elif not ok and not it.get("file_url"):
+            rep.finish(state="error", note="无直链且未配置 SteamCMD")
+        results[w] = ok
+        if ok and on_item_success:
+            on_item_success(it, rep)
+
+    return results, reporters
 
 
 def is_likely_map_workshop_item(item: dict, explicit_ids: set[str], local_vpk: VpkInfo | None) -> bool:
@@ -1526,11 +2518,11 @@ def run_sync(cfg: dict, do_download: bool, check_only: bool) -> int:
         if do_download:
             client_addons_dir.mkdir(parents=True, exist_ok=True)
             steam_ws_dir.mkdir(parents=True, exist_ok=True)
-            ok_cnt = 0
+            dl_mode = normalize_download_mode(cfg.get("download_mode", DEFAULT_DOWNLOAD_MODE))
+            dl_threads = clamp_download_threads(cfg.get("download_threads", DEFAULT_DOWNLOAD_THREADS))
+            queue_items: list[dict] = []
             for idx, (wid, reason, d) in enumerate(pending_downloads, start=1):
-                title = d.get("title", wid)
-                file_url = d.get("file_url", "")
-                exp_size = int(d.get("file_size", 0) or 0)
+                title = (d.get("title", wid) or wid).replace("\r", " ").replace("\n", " ").strip()
                 use_addons_root = _should_store_in_addons_root(
                     wid,
                     sub_set,
@@ -1539,26 +2531,50 @@ def run_sync(cfg: dict, do_download: bool, check_only: bool) -> int:
                     steam_ws_dir / f"{wid}.vpk",
                 )
                 dest = (client_addons_dir / f"{wid}.vpk") if use_addons_root else (steam_ws_dir / f"{wid}.vpk")
-                target_tag = "addons" if use_addons_root else "addons\\workshop"
-                log(f"  ({idx}/{len(pending_downloads)}) 正在拉取 [{wid}] {title} -> {target_tag} ...")
-                success = False
-                if file_url:
-                    success = download_via_http(file_url, dest, exp_size)
-                if not success:
-                    success = download_via_steamcmd(steamcmd_exe, wid, dest, steamcmd_stage)
-                if success:
-                    if use_addons_root:
-                        client_addons_ws_vpks[wid] = dest
-                    else:
-                        steam_local_vpks[wid] = dest
-                        download_preview_image(d.get("preview_url", ""), dest, force=True)
-                    meta_cache[wid] = {
-                        "time_updated": int(d.get("time_updated", 0) or 0),
-                        "file_size": dest.stat().st_size,
-                        "title": title,
-                        "downloaded_at": int(time.time()),
-                    }
-                    ok_cnt += 1
+                queue_items.append({
+                    "wid": wid,
+                    "title": title,
+                    "file_url": d.get("file_url", ""),
+                    "preview_url": d.get("preview_url", ""),
+                    "dest": dest,
+                    "exp_size": int(d.get("file_size", 0) or 0),
+                    "idx": idx,
+                    "total_items": len(pending_downloads),
+                    "target_label": "addons" if use_addons_root else "addons\\workshop",
+                    "use_addons_root": use_addons_root,
+                    "detail": d,
+                })
+
+            ok_cnt = 0
+
+            def _on_sync_item_ok(it: dict, rep: ProgressReporter) -> None:
+                nonlocal ok_cnt
+                wid = it["wid"]
+                dest = Path(it["dest"])
+                d = it["detail"]
+                if it["use_addons_root"]:
+                    client_addons_ws_vpks[wid] = dest
+                else:
+                    steam_local_vpks[wid] = dest
+                    if download_preview_image(it["preview_url"], dest, force=True):
+                        rep.finish(state="done", note="含封面", final_size=dest.stat().st_size)
+                meta_cache[wid] = {
+                    "time_updated": int(d.get("time_updated", 0) or 0),
+                    "file_size": dest.stat().st_size,
+                    "title": it["title"],
+                    "downloaded_at": int(time.time()),
+                }
+                meta_cache_path.write_text(json.dumps(meta_cache, ensure_ascii=False, indent=2), encoding="utf-8")
+                ok_cnt += 1
+
+            execute_download_queue(
+                queue_items,
+                download_mode=dl_mode,
+                download_threads=dl_threads,
+                steamcmd_exe=steamcmd_exe,
+                steamcmd_stage=steamcmd_stage,
+                on_item_success=_on_sync_item_ok,
+            )
             meta_cache_path.write_text(json.dumps(meta_cache, ensure_ascii=False, indent=2), encoding="utf-8")
             log(f"      下载/更新完成: {ok_cnt} / {len(pending_downloads)} 成功。")
         else:
@@ -2022,6 +3038,7 @@ def download_selected_ids(
     skip_cnt = 0
     moved_cnt = 0
     img_only_cnt = 0
+    dl_queue: list[dict] = []
     for idx, wid in enumerate(clean_ids, start=1):
         d = ws_details.get(wid, {})
         title = (d.get("title", wid) or wid).replace("\r", " ").replace("\n", " ").strip()
@@ -2093,36 +3110,84 @@ def download_selected_ids(
                     moved_cnt += 1
                     continue
 
-        log(f"  ({idx}/{len(clean_ids)}) 正在下载/更新 [{wid}] {title} -> {target_label} ...")
-        success = False
-        if file_url:
-            success = download_via_http(file_url, dest, exp_size)
-        if not success:
-            success = download_via_steamcmd(steamcmd_exe, wid, dest, steamcmd_stage)
-        if success:
-            if not use_addons_root and preview_url:
-                if download_preview_image(preview_url, dest, force=True):
-                    log(f"    已同步预览图: {dest.with_suffix('.jpg').name}")
+        dl_queue.append({
+            "wid": wid,
+            "title": title,
+            "file_url": file_url,
+            "preview_url": preview_url,
+            "remote_updated": remote_updated,
+            "exp_size": exp_size,
+            "tags_list": tags_list,
+            "dest": dest,
+            "ws_path": ws_path,
+            "use_addons_root": use_addons_root,
+            "target_label": target_label,
+            "detail": d,
+            "idx": 0,
+            "total_items": 0,
+        })
+
+    if dl_queue:
+        total_dl = len(dl_queue)
+        for q_idx, q_it in enumerate(dl_queue, start=1):
+            q_it["idx"] = q_idx
+            q_it["total_items"] = total_dl
+
+        dl_mode = normalize_download_mode(cfg.get("download_mode", DEFAULT_DOWNLOAD_MODE))
+        dl_threads = clamp_download_threads(cfg.get("download_threads", DEFAULT_DOWNLOAD_THREADS))
+
+        def _persist_meta_now() -> None:
+            meta_cache_path.write_text(json.dumps(meta_cache, ensure_ascii=False, indent=2), encoding="utf-8")
+            if client_meta_path != meta_cache_path:
+                try:
+                    client_meta_path.write_text(json.dumps(client_meta_cache, ensure_ascii=False, indent=2), encoding="utf-8")
+                except Exception:
+                    pass
+
+        def _on_sel_item_ok(it: dict, rep: ProgressReporter) -> None:
+            nonlocal ok_cnt
+            w = it["wid"]
+            dest = Path(it["dest"])
+            ws_p = it["ws_path"]
+            d = it["detail"]
+            got_preview = False
+            if not it["use_addons_root"] and it["preview_url"]:
+                if download_preview_image(it["preview_url"], dest, force=True):
+                    got_preview = True
+                    if not is_gui_progress_mode():
+                        log(f"    已同步预览图: {dest.with_suffix('.jpg').name}")
+            if got_preview:
+                rep.finish(state="done", note="含封面", final_size=dest.stat().st_size)
             # Remove stale unsubscribed duplicate in addons\workshop\ if we saved into addons\ root
-            if has_client and use_addons_root and wid not in sub_set and ws_path is not None:
-                if ws_path.is_file():
+            if has_client and it["use_addons_root"] and w not in sub_set and ws_p is not None:
+                if ws_p.is_file():
                     try:
-                        ws_path.unlink()
+                        ws_p.unlink()
                     except OSError:
                         pass
-                ws_path.with_suffix(".jpg").unlink(missing_ok=True)
+                ws_p.with_suffix(".jpg").unlink(missing_ok=True)
             rec = {
-                "time_updated": remote_updated,
+                "time_updated": it["remote_updated"],
                 "file_size": dest.stat().st_size,
-                "title": title,
+                "title": it["title"],
                 "creator": str(d.get("creator", "") or ""),
                 "filename": str(d.get("filename", "") or ""),
-                "tags": tags_list,
+                "tags": it["tags_list"],
                 "downloaded_at": int(time.time()),
             }
-            meta_cache[wid] = rec
-            client_meta_cache[wid] = rec
+            meta_cache[w] = rec
+            client_meta_cache[w] = rec
+            _persist_meta_now()
             ok_cnt += 1
+
+        execute_download_queue(
+            dl_queue,
+            download_mode=dl_mode,
+            download_threads=dl_threads,
+            steamcmd_exe=steamcmd_exe,
+            steamcmd_stage=steamcmd_stage,
+            on_item_success=_on_sel_item_ok,
+        )
 
     if ok_cnt > 0 or moved_cnt > 0:
         meta_cache_path.write_text(json.dumps(meta_cache, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -2161,11 +3226,17 @@ def main() -> int:
     parser.add_argument("--runtime-sub-added", type=str, default="", help="Comma-separated Workshop IDs newly subscribed in current session")
     parser.add_argument("--runtime-sub-removed", type=str, default="", help="Comma-separated Workshop IDs newly unsubscribed in current session")
     parser.add_argument("--force", action="store_true", help="Force re-downloading even if local VPK is already up to date")
+    parser.add_argument("--download-mode", type=str, default="", choices=["", "http", "steamcmd"], help="Download engine priority: http (multi-thread + resume) or steamcmd (domestic Steam CDN)")
+    parser.add_argument("--threads", type=int, default=0, help="Number of HTTP Range download threads (1-16)")
     parser.add_argument("--enable-cold-mode", action="store_true", help="Build symlink map library & switch server workshop junction to _empty")
     parser.add_argument("--disable-cold-mode", action="store_true", help="Disable on-demand mode & clear server workshop junction (client addons untouched)")
     args = parser.parse_args()
 
     cfg = load_config()
+    if args.download_mode:
+        cfg["download_mode"] = normalize_download_mode(args.download_mode)
+    if args.threads and args.threads > 0:
+        cfg["download_threads"] = clamp_download_threads(args.threads)
     srv_str = str(cfg.get("left4dead2_dir") or "").strip()
     lib_str = str(cfg.get("library_root") or "").strip()
     client_dir = resolve_client_l4d2_dir(cfg)

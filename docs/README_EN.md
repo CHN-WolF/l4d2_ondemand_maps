@@ -1,11 +1,23 @@
-[中文](README.md) | **English**
+[中文](README.md) | **English** · [Architecture & Implementation](ARCHITECTURE_EN.md)
 
 # L4D2 On-Demand Cold Map Loader & Client Workshop Manager (`l4d2_ondemand_maps`)
+
+![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square)
+![UI](https://img.shields.io/badge/UI-PyWebView-C96442?style=flat-square)
+![SourceMod](https://img.shields.io/badge/SourceMod-L4D2%20Plugin%20v1.0.1-2E9B5F?style=flat-square)
 
 An integrated dual-mode desktop suite for **Windows Left 4 Dead 2 Dedicated Servers (SRCDS) and Client Players**: launch from [l4d2_ondemand_maps.bat](../l4d2_ondemand_maps.bat) and switch live between **Server** and **Client** modes right from the top bar (last-used mode is remembered automatically).
 
 - **Server Mode**: Uses **Windows NTFS Directory Junctions** and a **zero-byte symlink map library** to mount campaigns on demand in milliseconds and unmount back to `_empty` automatically.
-- **Client Mode**: Cleanly hides all server/library options, auto-detects the local Steam L4D2 directory, requires no Administrator privileges, and manages **all Workshop item types (Campaigns / Weapons / Survivors / Sounds / UI / Mods)** with offline downloads, grouped multi-part campaign toggles (with hover 1-click **Solo**), live VPK file conflict detection, saved presets, live hot-reload for running L4D2, and A2S auto-matching with auto-reconnect.
+- **Client Mode**: Cleanly hides all server/library options, auto-detects the local Steam L4D2 directory, requires no Administrator privileges, and manages **all Workshop item types (Campaigns / Weapons / Survivors / Sounds / UI / Mods)** with multi-threaded resumable downloads, grouped multi-part campaign toggles (with hover 1-click **Solo**), live VPK file conflict detection, saved presets, live hot-reload for running L4D2, and A2S auto-matching with auto-reconnect.
+
+## Documentation
+
+| Guide | Audience | Overview |
+| :--- | :--- | :--- |
+| **Quick Start & User Guide (This Page)** | Players / Server Admins | Dual-mode setup, A2S auto-reconnect, multi-thread downloads, FAQ, plugin & CLI usage |
+| [Architecture & Implementation](ARCHITECTURE_EN.md) | Developers / Power Users | System diagrams, NTFS Junction IPC, 5-signal grouper, multi-thread resumable HTTP, `WM_COPYDATA` hot-reload & 3-stage reconnect internals |
 
 ---
 
@@ -25,7 +37,9 @@ An integrated dual-mode desktop suite for **Windows Left 4 Dead 2 Dedicated Serv
   - Rich item detail modal featuring **multi-image HD gallery (with fullscreen lightbox)**, **YouTube video preview playback**, 5-star ratings, creator profile, community stats, **Required Items / multi-part dependency detection**, and safe Steam BBCode description rendering.
   - **Direct Steam Cloud Subscribe / Unsubscribe / Batch Subscribe**, add to manual offline list, or download immediately (automatically skips already up-to-date local VPKs); **manually downloaded / unsubscribed Workshop files are saved directly to `left4dead2\addons\`** (preventing L4D2 from auto-deleting them from `addons\workshop\` on launch); unsubscribing **automatically deletes downloaded local files & symlinks (while preserving manually added items)**.
 - **Steam Mobile App QR Login & Multi-Account Switching**: Automatically reads local Steam client accounts while supporting in-app QR code sign-in, account switching, and logout.
-- **Offline Workshop Updater, Preview Images & 5-Signal Campaign Grouper**: Checks and downloads Workshop updates without launching L4D2 (Steam Web API direct CDN + SteamCMD anonymous fallback), automatically downloads matching `<wid>.jpg` preview thumbnails alongside subscribed VPKs (and backfills missing thumbnails without re-downloading up-to-date VPKs), groups single-part and multi-part campaigns, and generates `addons/sourcemod/configs/ondemand_maps.cfg`.
+- **High-Speed Multi-Threaded Resumable Downloader & Per-Map Progress Bars**:
+  - Defaults to **multi-threaded HTTP Range downloading (8 threads by default, customizable `1–16` in UI/CLI)** with **crash-consistent chunk-bitmap resume** (`.vpk.part` + `.vpk.part.meta`) and automatic Windows system proxy support; optionally switchable to **SteamCMD First** (single-session batching with L4D2 Legacy UGC live disk tracking) with seamless bi-directional fallback.
+  - Renders **one sleek in-place horizontal percentage bar per map** in the live console (%, MB, MB/s, ETA, engine/resume tag), automatically fetches `<wid>.jpg` thumbnails (backfilling missing covers without re-downloading up-to-date VPKs), and builds `addons/sourcemod/configs/ondemand_maps.cfg` via the 5-signal grouper.
 - **Turnkey Setup & Auto-Installation**:
   - [l4d2_ondemand_maps.bat](../l4d2_ondemand_maps.bat) auto-detects Python & `pywebview`, preferring offline installers in `python_installer/` before online fallback.
   - Setting the server `left4dead2` directory in Server Mode automatically installs `addons/` and syncs `<server_root>/ondemand_tools/junction_helper.py`; all paths auto-save to `config.json`.
@@ -39,7 +53,9 @@ An integrated dual-mode desktop suite for **Windows Left 4 Dead 2 Dedicated Serv
 l4d2_ondemand_maps/
 ├── docs/
 │   ├── README.md                           # Chinese overview (auto-rendered on GitHub home)
-│   └── README_EN.md                        # English documentation
+│   ├── README_EN.md                        # English documentation
+│   ├── ARCHITECTURE.md                     # Technical Architecture & Implementation (ZH)
+│   └── ARCHITECTURE_EN.md                  # Technical Architecture & Implementation (EN)
 ├── examples/
 │   └── l4d2.bat                            # Example SRCDS auto-restart script with junction_helper.py
 ├── l4d2_ondemand_maps.bat                  # Unified launcher (Server/Client mode switcher, auto Python/pywebview, CLI)
@@ -151,9 +167,9 @@ l4d2_ondemand_maps.bat --enable-cold-mode
 :: Disable on-demand mode (clear server mount & restore migrated manual VPKs)
 l4d2_ondemand_maps.bat --disable-cold-mode
 
-:: Download/update specific Workshop IDs (comma-separated; skips up-to-date local VPKs)
-l4d2_ondemand_maps.bat --download-ids 121086524,264729211
+:: Download/update specific Workshop IDs (default 8-thread HTTP + resume; skips up-to-date VPKs)
+l4d2_ondemand_maps.bat --download-ids 121086524,264729211 --threads 8
 
-:: Force re-download even if local VPK is already up to date
-l4d2_ondemand_maps.bat --download-ids 121086524 --force
+:: Force re-download or override download engine (http / steamcmd) & thread count
+l4d2_ondemand_maps.bat --download-ids 121086524 --force --download-mode http --threads 12
 ```

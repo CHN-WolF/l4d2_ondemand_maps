@@ -718,6 +718,7 @@ class _BackendController:
             try:
                 env = os.environ.copy()
                 env["PYTHONIOENCODING"] = "utf-8"
+                env["ONDEMAND_GUI_PROGRESS"] = "1"
                 proc = subprocess.Popen(
                     cmd,
                     cwd=str(TOOLS_DIR),
@@ -736,8 +737,22 @@ class _BackendController:
                 assert proc.stdout is not None
                 batch: list[str] = []
                 last_flush = time.monotonic()
+                prog_prefix = getattr(sync_mod, "PROGRESS_PREFIX", "@@PROGRESS@@")
                 for line in proc.stdout:
-                    batch.append(line.rstrip("\r\n"))
+                    stripped = line.rstrip("\r\n")
+                    if stripped.startswith(prog_prefix):
+                        if batch:
+                            self.push_log(batch)
+                            batch = []
+                            last_flush = time.monotonic()
+                        try:
+                            prog_data = json.loads(stripped[len(prog_prefix):])
+                            if isinstance(prog_data, dict):
+                                self.push_event("download_progress", prog_data)
+                        except Exception:
+                            pass
+                        continue
+                    batch.append(stripped)
                     now = time.monotonic()
                     if len(batch) >= 24 or (now - last_flush) >= 0.05:
                         self.push_log(batch)
@@ -810,6 +825,8 @@ class OnDemandApi:
             "cfg": dict(_CTRL.cfg),
             "ui_cfg": dict(_CTRL.ui_cfg),
             "client_cfg": dict(_CTRL.client_cfg),
+            "download_mode": sync_mod.normalize_download_mode(_CTRL.cfg.get("download_mode", "http")),
+            "download_threads": sync_mod.clamp_download_threads(_CTRL.cfg.get("download_threads", 8)),
             "presets": client_mgr.load_presets(),
             "accounts": accounts,
             "active_account_id": active_id,
@@ -852,6 +869,14 @@ class OnDemandApi:
         _CTRL.write_ui_cfg()
         self._update_window_title()
         return {"ok": True}
+
+    def save_download_prefs(self, download_mode: str, download_threads: int) -> dict:
+        mode = sync_mod.normalize_download_mode(download_mode)
+        threads = sync_mod.clamp_download_threads(download_threads)
+        _CTRL.cfg["download_mode"] = mode
+        _CTRL.cfg["download_threads"] = threads
+        _CTRL.write_cfg()
+        return {"ok": True, "download_mode": mode, "download_threads": threads}
 
     def save_paths(self, srv: str, client: str, lib: str, steamcmd: str) -> dict:
         return _CTRL.save_paths(srv, client, lib, steamcmd)
@@ -1018,7 +1043,13 @@ class OnDemandApi:
         if not clean:
             return {"ok": False, "error_key": "no_selection"}
         aid = str(account_id or _CTRL.cfg.get("active_account_id") or "").strip()
-        args = ["--download-ids", ",".join(clean)]
+        dl_mode = sync_mod.normalize_download_mode(_CTRL.cfg.get("download_mode", "http"))
+        dl_threads = sync_mod.clamp_download_threads(_CTRL.cfg.get("download_threads", 8))
+        args = [
+            "--download-ids", ",".join(clean),
+            "--download-mode", dl_mode,
+            "--threads", str(dl_threads),
+        ]
         if aid:
             args.extend(["--account-id", aid])
         rt_add = sorted(_CTRL.runtime_sub_added.get(aid, set()))

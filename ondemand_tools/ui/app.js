@@ -50,6 +50,18 @@
       cli_a2s_official: "服务器「{srv}」运行官图或未匹配三方图 ({map}) → 已禁用全部战役",
       cli_hot_reloaded_tag: "（已自动热刷新运行中的 L4D2）",
       cli_a2s_reconnected_tag: "（已热刷新并自动重连）",
+      dl_mode_http: "HTTP 多线程",
+      dl_mode_steamcmd: "SteamCMD 优先",
+      dl_threads_unit: "线程",
+      dl_mode_tip: "选择下载通道：推荐「HTTP 多线程」（1～16 线程并发 + 断点续传 + 自动走系统代理）；「SteamCMD 优先」为备用通道（L4D2 为单线程 Legacy UGC）",
+      dl_threads_tip: "自定义 HTTP 分片并发线程数（1～16，默认 8）",
+      dl_prog_connecting: "连接中...",
+      dl_prog_done: "已完成",
+      dl_prog_failed: "失败",
+      dl_prog_stopped: "已中止 · 已保留断点",
+      dl_prog_resumed: "续传",
+      dl_prog_eta: "剩 {s}",
+      dl_prog_elapsed: "用时 {s}s",
       cli_preset_label: "启用预设",
       cli_preset_empty: "— 暂无预设 —",
       cli_preset_apply: "应用预设",
@@ -344,6 +356,18 @@
       cli_a2s_official: "Server '{srv}' on official/unmatched map ({map}) -> All campaigns disabled",
       cli_hot_reloaded_tag: " (Hot-reloaded running L4D2)",
       cli_a2s_reconnected_tag: " (Reloaded & reconnecting)",
+      dl_mode_http: "HTTP Multi-Thread",
+      dl_mode_steamcmd: "SteamCMD First",
+      dl_threads_unit: "Threads",
+      dl_mode_tip: "Download engine: HTTP Multi-Thread (recommended: 1-16 threads + resume + system proxy) or SteamCMD First (fallback: L4D2 uses single-thread legacy UGC)",
+      dl_threads_tip: "Custom HTTP Range concurrency threads (1-16, default 8)",
+      dl_prog_connecting: "Connecting...",
+      dl_prog_done: "Done",
+      dl_prog_failed: "Failed",
+      dl_prog_stopped: "Stopped · Resume saved",
+      dl_prog_resumed: "Resume",
+      dl_prog_eta: "ETA {s}",
+      dl_prog_elapsed: "{s}s",
       cli_preset_label: "Preset",
       cli_preset_empty: "— No Presets —",
       cli_preset_apply: "Apply",
@@ -654,6 +678,9 @@
     cliA2sStatusText: "",
     cliA2sLastMap: "",
     cliA2sLastErr: "",
+    dlMode: "http",
+    dlThreads: 8,
+    logProgressEls: new Map(),
     conflictModalTab: "all",
     conflictModalFilterKey: "",
     // Workshop browser state
@@ -1076,6 +1103,7 @@
     renderTable();
     renderClientPresets();
     updateA2sStatusUI();
+    updateDownloadPrefsUI();
     renderClientTable();
     if ($("modal-conflicts").classList.contains("open")) {
       renderConflictModal();
@@ -3032,10 +3060,160 @@
     const t = line.trim();
     if (!t) return "log-info";
     if (t.startsWith("> ")) return "log-cmd";
+    if (/^下载通道:|^Download engine:/i.test(t)) return "log-info";
     if (/\[(错误|异常|ERR|ERROR|权限不足)\]|失败|failed/i.test(t)) return "log-err";
     if (/\[(警告|WARN|已中止|STOPPED)\]|可更新|有更新/i.test(t)) return "log-warn";
     if (/\[(完成|DONE|插件|账号)\]|成功|已最新|OK\b/i.test(t)) return "log-ok";
     return "log-info";
+  }
+
+  function clampDownloadThreads(val) {
+    const n = Math.round(Number(val));
+    if (!Number.isFinite(n)) return 8;
+    return Math.max(1, Math.min(16, n));
+  }
+
+  function updateDownloadPrefsUI() {
+    const sel = $("sel-dl-mode");
+    const inp = $("inp-dl-threads");
+    const pill = $("dl-pref-pill");
+    if (sel) {
+      sel.value = state.dlMode === "steamcmd" ? "steamcmd" : "http";
+      sel.title = tr("dl_mode_tip");
+    }
+    if (inp) {
+      if (document.activeElement !== inp) {
+        inp.value = String(clampDownloadThreads(state.dlThreads));
+      }
+      inp.title = tr("dl_threads_tip");
+    }
+    if (pill) {
+      pill.title = tr("dl_mode_tip");
+    }
+  }
+
+  async function persistDownloadPrefsNow() {
+    const sel = $("sel-dl-mode");
+    const inp = $("inp-dl-threads");
+    if (sel) state.dlMode = sel.value === "steamcmd" ? "steamcmd" : "http";
+    if (inp) {
+      state.dlThreads = clampDownloadThreads(inp.value);
+      inp.value = String(state.dlThreads);
+    }
+    if (!api()) return;
+    return api().save_download_prefs(state.dlMode, state.dlThreads);
+  }
+
+  function formatEtaShort(sec) {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    if (s < 60) return `${s}s`;
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${m}m${rem < 10 ? "0" : ""}${rem}s`;
+  }
+
+  function formatSpeedShort(bps) {
+    const v = Number(bps) || 0;
+    if (v >= 1048576) return `${(v / 1048576).toFixed(2)} MB/s`;
+    if (v >= 1024) return `${(v / 1024).toFixed(0)} KB/s`;
+    return `${Math.round(v)} B/s`;
+  }
+
+  function upsertDownloadProgressRow(p) {
+    if (!p || !p.wid) return;
+    const out = $("terminal-output");
+    if (!out) return;
+    const wid = String(p.wid);
+    let rec = state.logProgressEls.get(wid);
+    if (!rec || !rec.row.isConnected) {
+      const row = document.createElement("div");
+      row.className = "log-progress-row";
+      row.dataset.progressWid = wid;
+
+      const label = document.createElement("span");
+      label.className = "log-prog-label";
+
+      const track = document.createElement("span");
+      track.className = "log-prog-track";
+      const fill = document.createElement("span");
+      fill.className = "log-prog-fill";
+      track.appendChild(fill);
+
+      const pctEl = document.createElement("span");
+      pctEl.className = "log-prog-pct";
+
+      const metaEl = document.createElement("span");
+      metaEl.className = "log-prog-meta";
+
+      const tagEl = document.createElement("span");
+      tagEl.className = "log-prog-tag";
+
+      row.append(label, track, pctEl, metaEl, tagEl);
+      out.appendChild(row);
+      while (out.childNodes.length > 2500) {
+        out.removeChild(out.firstChild);
+      }
+      rec = { row, label, fill, pctEl, metaEl, tagEl, state: "" };
+      state.logProgressEls.set(wid, rec);
+    }
+
+    const st = String(p.state || "downloading");
+    rec.state = st;
+    rec.row.className = `log-progress-row is-${st}`;
+
+    // Left label: (idx/total) [wid] title
+    rec.label.textContent = "";
+    if (p.idx && p.total_items) {
+      const idxSpan = document.createElement("span");
+      idxSpan.className = "log-prog-idx";
+      idxSpan.textContent = `(${p.idx}/${p.total_items})`;
+      rec.label.appendChild(idxSpan);
+    }
+    const widSpan = document.createElement("span");
+    widSpan.className = "log-prog-wid";
+    widSpan.textContent = `[${wid}]`;
+    rec.label.appendChild(widSpan);
+    const titleStr = String(p.title || wid);
+    rec.label.appendChild(document.createTextNode(titleStr));
+    rec.label.title = p.target ? `[${wid}] ${titleStr} -> ${p.target}` : `[${wid}] ${titleStr}`;
+
+    const pct = st === "done" ? 100 : Math.max(0, Math.min(100, Number(p.pct) || 0));
+    rec.fill.style.width = `${pct.toFixed(1)}%`;
+    rec.pctEl.textContent = st === "connecting" && pct <= 0 ? "..." : `${pct.toFixed(1)}%`;
+
+    const doneMb = ((Number(p.done) || 0) / 1048576).toFixed(1);
+    const totalMb = ((Number(p.total) || 0) / 1048576).toFixed(1);
+    const note = String(p.note || "").trim();
+
+    if (st === "done") {
+      const parts = [`${doneMb} MB`, tr("dl_prog_elapsed", { s: (Number(p.elapsed_sec) || 0).toFixed(1) })];
+      if (note) parts.push(note);
+      else parts.push(tr("dl_prog_done"));
+      rec.metaEl.textContent = parts.join(" · ");
+    } else if (st === "error") {
+      const parts = [];
+      if (Number(p.total) > 0) parts.push(`${doneMb}/${totalMb} MB`);
+      parts.push(note || tr("dl_prog_failed"));
+      rec.metaEl.textContent = parts.join(" · ");
+    } else if (st === "connecting" && Number(p.done) <= 0) {
+      rec.metaEl.textContent = note || tr("dl_prog_connecting");
+    } else {
+      const parts = [];
+      if (Number(p.total) > 0) parts.push(`${doneMb}/${totalMb} MB`);
+      else parts.push(`${doneMb} MB`);
+      if (Number(p.speed_bps) > 0) parts.push(formatSpeedShort(p.speed_bps));
+      if (Number(p.eta_sec) > 0) parts.push(tr("dl_prog_eta", { s: formatEtaShort(p.eta_sec) }));
+      if (note) parts.push(note);
+      rec.metaEl.textContent = parts.join(" · ");
+    }
+
+    const eng = p.engine === "steamcmd" ? "SteamCMD" : `HTTP·${Math.max(1, Number(p.threads) || 1)}T`;
+    rec.tagEl.textContent = p.resumed && p.engine !== "steamcmd" ? `${eng}·${tr("dl_prog_resumed")}` : eng;
+
+    const nearBottom = out.scrollHeight - out.scrollTop - out.clientHeight < 64;
+    if (nearBottom) {
+      out.scrollTop = out.scrollHeight;
+    }
   }
 
   function appendLogs(lines) {
@@ -3073,8 +3251,15 @@
       case "log":
         appendLogs(payload.lines || []);
         break;
+      case "download_progress":
+        upsertDownloadProgressRow(payload);
+        break;
       case "task_state":
         state.running = Boolean(payload.running);
+        if (state.running) {
+          // New task run: start a fresh per-map progress bar map (keep prior finished bars in scrollback)
+          state.logProgressEls = new Map();
+        }
         if (typeof payload.cold_mode === "boolean") {
           state.coldMode = payload.cold_mode;
           updateModeUI();
@@ -3106,6 +3291,13 @@
         updateRunningUI();
         renderTable();
         if (payload.was_stopped) {
+          for (const rec of state.logProgressEls.values()) {
+            if (rec.state === "downloading" || rec.state === "connecting") {
+              rec.state = "error";
+              rec.row.className = "log-progress-row is-error";
+              rec.metaEl.textContent = tr("dl_prog_stopped");
+            }
+          }
           appendLogs([tr("stopped")]);
           showToast(tr("stopped"), "warn");
         } else if (payload.rc === 0) {
@@ -3738,6 +3930,31 @@
       }
     });
 
+    // Download engine & custom thread count controls
+    const commitDownloadThreads = () => {
+      const inp = $("inp-dl-threads");
+      if (!inp) return;
+      const nextVal = clampDownloadThreads(inp.value);
+      inp.value = String(nextVal);
+      if (nextVal !== state.dlThreads) {
+        state.dlThreads = nextVal;
+        persistDownloadPrefsNow();
+      }
+    };
+    $("sel-dl-mode").addEventListener("change", (ev) => {
+      state.dlMode = ev.target.value === "steamcmd" ? "steamcmd" : "http";
+      updateDownloadPrefsUI();
+      persistDownloadPrefsNow();
+    });
+    $("inp-dl-threads").addEventListener("change", commitDownloadThreads);
+    $("inp-dl-threads").addEventListener("blur", commitDownloadThreads);
+    $("inp-dl-threads").addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        commitDownloadThreads();
+        ev.target.blur();
+      }
+    });
+
     // Primary task buttons
     $("btn-check").addEventListener("click", async () => {
       await persistPathsNow();
@@ -3752,6 +3969,7 @@
 
     $("btn-download").addEventListener("click", async () => {
       await persistPathsNow();
+      await persistDownloadPrefsNow();
       if (!$("inp-lib").value.trim() && !$("inp-client").value.trim()) {
         showToast(tr("need_client_or_lib"), "warn");
         return;
@@ -4195,6 +4413,7 @@
     // Terminal controls
     $("btn-clear-log").addEventListener("click", () => {
       $("terminal-output").innerHTML = "";
+      state.logProgressEls = new Map();
     });
     $("btn-copy-log").addEventListener("click", () => copyText($("terminal-output").innerText || ""));
     $("btn-toggle-log").addEventListener("click", () => {
@@ -4282,6 +4501,8 @@
     state.cliA2sAuto = Boolean(ccfg.auto_listen);
     state.cliA2sInterval = clampA2sInterval(ccfg.poll_interval_sec !== undefined ? ccfg.poll_interval_sec : 1);
     state.cliA2sReconnect = ccfg.auto_reconnect !== undefined ? Boolean(ccfg.auto_reconnect) : true;
+    state.dlMode = data.download_mode === "steamcmd" ? "steamcmd" : "http";
+    state.dlThreads = clampDownloadThreads(data.download_threads !== undefined ? data.download_threads : 8);
     state.cliGroupView = true;
     state.subScope = state.appMode === "client" ? "all" : (ccfg.sub_scope === "all" ? "all" : "maps");
     state.cliPresets = Array.isArray(data.presets) ? data.presets : [];
@@ -4291,6 +4512,7 @@
     $("chk-a2s-auto").checked = state.cliA2sAuto;
     $("inp-a2s-interval").value = String(state.cliA2sInterval);
     $("chk-a2s-reconnect").checked = state.cliA2sReconnect;
+    updateDownloadPrefsUI();
 
     // In client mode, let Workshop Browser show ALL categories by default (not locked to Campaigns)
     if (state.appMode === "client") {

@@ -369,6 +369,15 @@
                 <span data-i18n="btn_download">下载 / 更新</span>
               </button>
               <button type="button" class="btn btn-neutral server-only" id="btn-index" data-i18n="btn_index">重建索引</button>
+              <div class="dl-pref-pill" id="dl-pref-pill">
+                <select id="sel-dl-mode" class="dl-mode-select" aria-label="Download Engine">
+                  <option value="http" data-i18n="dl_mode_http">HTTP 多线程</option>
+                  <option value="steamcmd" data-i18n="dl_mode_steamcmd">SteamCMD 优先</option>
+                </select>
+                <span class="a2s-interval-sep" aria-hidden="true"></span>
+                <input id="inp-dl-threads" class="a2s-interval-input mono" type="number" min="1" max="16" step="1" value="8" aria-label="Download Threads" />
+                <span class="a2s-interval-unit" data-i18n="dl_threads_unit">线程</span>
+              </div>
             </div>
 
             <div class="btn-group">

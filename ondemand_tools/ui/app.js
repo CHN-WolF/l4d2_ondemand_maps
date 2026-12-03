@@ -221,6 +221,8 @@
       st_update: "可更新",
       st_ok: "已下载",
       st_downloading: "下载中",
+      st_connecting: "连接中",
+      st_queued: "排队中",
       src_manual: "手动添加",
       src_sub: "订阅",
       src_client: "客户端工坊",
@@ -527,6 +529,8 @@
       st_update: "Update",
       st_ok: "Downloaded",
       st_downloading: "Downloading",
+      st_connecting: "Connecting",
+      st_queued: "Queued",
       src_manual: "Manual",
       src_sub: "Subscribed",
       src_client: "Client Workshop",
@@ -641,6 +645,10 @@
     pendingSubRequest: null,
     checkedWids: new Set(),
     downloadingWids: new Set(),
+    activeDownloadWid: "",
+    activeDownloadState: "",
+    activeDownloadPct: 0,
+    dlBatchCompletedCount: 0,
     subFilterQuery: "",
     subFilterStatus: "all",
     subFilterCategory: "all",
@@ -650,6 +658,8 @@
     confirmResolver: null,
     // Client Addon Manager state
     cliLoadedOnce: false,
+    cliDirty: false,
+    cliRefreshTimer: null,
     cliScanning: false,
     cliItems: [],
     cliGroups: [],
@@ -1054,7 +1064,7 @@
     $("view-manager").classList.toggle("hidden", state.view !== "manager");
     $("view-workshop").classList.toggle("hidden", state.view !== "workshop");
 
-    if (state.view === "client" && !state.cliLoadedOnce) {
+    if (state.view === "client" && (!state.cliLoadedOnce || state.cliDirty)) {
       refreshClientAddons();
     } else if (state.view === "workshop" && !state.wsLoadedOnce) {
       fetchWorkshopBrowse(1);
@@ -1325,18 +1335,28 @@
       filtered.forEach((it, index) => {
         const wid = String(it.wid);
         const isChecked = state.checkedWids.has(wid);
-        const isDownloading = state.downloadingWids.has(wid);
-        const st = isDownloading ? "downloading" : (it.status || "ok");
+        const isActiveDl = state.activeDownloadWid === wid && state.downloadingWids.has(wid);
+        const isQueuedDl = !isActiveDl && state.downloadingWids.has(wid);
+        const st = isActiveDl ? "downloading" : isQueuedDl ? "queued" : (it.status || "ok");
 
         const trEl = document.createElement("tr");
         if (isChecked) trEl.className = "checked";
         trEl.dataset.wid = wid;
 
-        const stText =
-          st === "downloading" ? tr("st_downloading")
-            : st === "missing" ? tr("st_missing")
+        let stText =
+          st === "missing" ? tr("st_missing")
             : st === "update" ? tr("st_update")
+            : st === "queued" ? tr("st_queued")
             : tr("st_ok");
+        if (st === "downloading") {
+          if (state.activeDownloadState === "connecting") {
+            stText = tr("st_connecting");
+          } else if (state.activeDownloadPct > 0) {
+            stText = `${Math.round(state.activeDownloadPct)}%`;
+          } else {
+            stText = tr("st_downloading");
+          }
+        }
 
         const srcInfo = translateSource(it);
 
@@ -1944,6 +1964,7 @@
       return;
     }
     state.cliLoadedOnce = true;
+    state.cliDirty = false;
     state.cliItems = Array.isArray(res.items) ? res.items : [];
     state.cliGroups = Array.isArray(res.groups) ? res.groups : [];
     state.cliConflicts = res.conflicts || { pair_count: 0, shown_count: 0, mod_conflict_count: 0, campaign_overlap_count: 0, addon_count: 0, pairs: [] };
@@ -3249,6 +3270,151 @@
     out.scrollTop = out.scrollHeight;
   }
 
+  function mapTargetToLocalSource(target, fallback = "") {
+    const t = String(target || "").trim().toLowerCase();
+    if (t === "addons\\workshop" || t === "addons/workshop") return "客户端工坊";
+    if (t === "addons") return "客户端 addons";
+    if (t === "_workshop_cache") return "离线缓存";
+    return fallback;
+  }
+
+  function applyCurrentSubSort() {
+    if (!state.items.length) return;
+    if (!state.sortCol) {
+      const order = { missing: 0, update: 1, ok: 2 };
+      state.items.sort((a, b) => {
+        const oa = order[a.status] ?? 9;
+        const ob = order[b.status] ?? 9;
+        if (oa !== ob) return oa - ob;
+        return String(a.title || "").localeCompare(String(b.title || ""), undefined, { sensitivity: "base" });
+      });
+      return;
+    }
+    const col = state.sortCol;
+    const dir = state.sortDesc ? -1 : 1;
+    if (col === "chk") {
+      state.items.sort((a, b) => ((state.checkedWids.has(String(b.wid)) ? 1 : 0) - (state.checkedWids.has(String(a.wid)) ? 1 : 0)) * dir);
+    } else if (col === "status") {
+      const order = { missing: 0, update: 1, ok: 2 };
+      state.items.sort((a, b) => ((order[a.status] ?? 9) - (order[b.status] ?? 9)) * dir);
+    } else if (col === "source") {
+      state.items.sort((a, b) => String(a.local_source || "").localeCompare(String(b.local_source || "")) * dir);
+    } else if (col === "size") {
+      state.items.sort((a, b) => ((Number(a.size) || 0) - (Number(b.size) || 0)) * dir);
+    }
+  }
+
+  function syncDownloadProgressToList(p) {
+    if (!p || !p.wid) return;
+    const wid = String(p.wid);
+    const st = String(p.state || "downloading");
+    const doneBytes = Number(p.done) || 0;
+    const totalBytes = Number(p.total) || 0;
+    const pct = st === "done" ? 100 : Math.max(0, Math.min(100, Number(p.pct) || 0));
+
+    if (st === "done") {
+      const it = state.items.find((x) => String(x.wid) === wid);
+      const hadActive = state.activeDownloadWid === wid;
+      const wasDownloading = state.downloadingWids.has(wid);
+      const wasChecked = state.checkedWids.has(wid);
+      const wasPending = it && (it.status !== "ok" || Boolean(it.missing_preview));
+
+      if (hadActive) {
+        state.activeDownloadWid = "";
+        state.activeDownloadState = "";
+        state.activeDownloadPct = 0;
+      }
+      state.downloadingWids.delete(wid);
+      state.checkedWids.delete(wid);
+
+      let changed = hadActive || wasDownloading || wasChecked;
+      if (it) {
+        if (it.status !== "ok") {
+          it.status = "ok";
+          changed = true;
+        }
+        if (it.missing_preview) {
+          it.missing_preview = false;
+          changed = true;
+        }
+        if (doneBytes > 0 && Number(it.size || 0) !== doneBytes) {
+          it.size = doneBytes;
+          changed = true;
+        }
+        const newSrc = mapTargetToLocalSource(p.target, it.local_source || "");
+        if (newSrc && it.local_source !== newSrc) {
+          it.local_source = newSrc;
+          changed = true;
+        }
+      }
+
+      if (wasPending || wasDownloading) {
+        state.dlBatchCompletedCount++;
+        state.cliDirty = true;
+        if (state.view === "client") {
+          if (state.cliRefreshTimer) clearTimeout(state.cliRefreshTimer);
+          state.cliRefreshTimer = setTimeout(() => {
+            state.cliRefreshTimer = null;
+            if (state.cliDirty && !state.cliScanning) {
+              refreshClientAddons();
+            }
+          }, 1800);
+        }
+      }
+
+      if (changed) {
+        const scrollEl = $("table-scroll");
+        const prevScroll = scrollEl ? scrollEl.scrollTop : 0;
+        applyCurrentSubSort();
+        renderTable();
+        if (scrollEl) scrollEl.scrollTop = prevScroll;
+      }
+      return;
+    }
+
+    if (st === "error") {
+      const hadActive = state.activeDownloadWid === wid;
+      const wasDownloading = state.downloadingWids.has(wid);
+      if (hadActive) {
+        state.activeDownloadWid = "";
+        state.activeDownloadState = "";
+        state.activeDownloadPct = 0;
+      }
+      state.downloadingWids.delete(wid);
+      if (hadActive || wasDownloading) {
+        const scrollEl = $("table-scroll");
+        const prevScroll = scrollEl ? scrollEl.scrollTop : 0;
+        renderTable();
+        if (scrollEl) scrollEl.scrollTop = prevScroll;
+      }
+      return;
+    }
+
+    const prevActive = state.activeDownloadWid;
+    const prevActiveSt = state.activeDownloadState;
+    state.activeDownloadWid = wid;
+    state.activeDownloadState = st;
+    state.activeDownloadPct = totalBytes > 0 ? pct : 0;
+    state.downloadingWids.add(wid);
+
+    const badgeText =
+      st === "connecting" ? tr("st_connecting")
+        : (totalBytes > 0 && pct > 0) ? `${Math.round(pct)}%`
+        : tr("st_downloading");
+
+    if (prevActive !== wid) {
+      const scrollEl = $("table-scroll");
+      const prevScroll = scrollEl ? scrollEl.scrollTop : 0;
+      renderTable();
+      if (scrollEl) scrollEl.scrollTop = prevScroll;
+    } else if (prevActiveSt !== st || st === "downloading") {
+      const badgeEl = document.querySelector(`#sub-tbody tr[data-wid="${wid}"] .badge-status`);
+      if (badgeEl && badgeEl.textContent !== badgeText) {
+        badgeEl.textContent = badgeText;
+      }
+    }
+  }
+
   // =========================================================================
   // Backend Event Dispatcher (pushed via window.evaluate_js)
   // =========================================================================
@@ -3264,19 +3430,27 @@
         break;
       case "download_progress":
         upsertDownloadProgressRow(payload);
+        syncDownloadProgressToList(payload);
         break;
       case "task_state":
         state.running = Boolean(payload.running);
         if (state.running) {
           // New task run: start a fresh per-map progress bar map (keep prior finished bars in scrollback)
           state.logProgressEls = new Map();
+          state.activeDownloadWid = "";
+          state.activeDownloadState = "";
+          state.activeDownloadPct = 0;
+          state.dlBatchCompletedCount = 0;
         }
         if (typeof payload.cold_mode === "boolean") {
           state.coldMode = payload.cold_mode;
           updateModeUI();
         }
-        if (!state.running && state.downloadingWids.size > 0) {
+        if (!state.running && (state.downloadingWids.size > 0 || state.activeDownloadWid)) {
           state.downloadingWids.clear();
+          state.activeDownloadWid = "";
+          state.activeDownloadState = "";
+          state.activeDownloadPct = 0;
           renderTable();
         }
         updateRunningUI();
@@ -3289,12 +3463,19 @@
             .map((it) => String(it.wid))
         );
         state.downloadingWids.clear();
+        state.activeDownloadWid = "";
+        state.activeDownloadState = "";
+        state.activeDownloadPct = 0;
         renderTable();
         if (state.wsItems.length) renderWorkshopGrid();
         break;
       case "task_done": {
+        const completedInBatch = state.dlBatchCompletedCount;
         state.running = false;
         state.downloadingWids.clear();
+        state.activeDownloadWid = "";
+        state.activeDownloadState = "";
+        state.activeDownloadPct = 0;
         if (typeof payload.cold_mode === "boolean") {
           state.coldMode = payload.cold_mode;
           updateModeUI();
@@ -3308,6 +3489,9 @@
               rec.row.className = "log-progress-row is-error";
               rec.metaEl.textContent = tr("dl_prog_stopped");
             }
+          }
+          if (payload.kind === "download" && state.cliLoadedOnce && (completedInBatch > 0 || state.cliDirty)) {
+            refreshClientAddons();
           }
           appendLogs([tr("stopped")]);
           showToast(tr("stopped"), "warn");
@@ -3340,6 +3524,11 @@
           }
           appendLogs([tr("done_err", { rc: payload.rc })]);
           showToast(tr("done_err", { rc: payload.rc }), "err");
+          if (payload.kind === "download" && completedInBatch > 0) {
+            const accId = $("sel-account").value || "";
+            api().check_subscriptions(accId, true);
+            if (state.cliLoadedOnce) refreshClientAddons();
+          }
         }
         break;
       }
@@ -4228,6 +4417,7 @@
     $("ws-detail-btn-dl").addEventListener("click", async () => {
       if (!state.wsDetail || !api()) return;
       await persistPathsNow();
+      await persistDownloadPrefsNow();
       if (!$("inp-lib").value.trim() && !$("inp-client").value.trim()) {
         showToast(tr("need_client_or_lib"), "warn");
         return;
@@ -4242,13 +4432,17 @@
         await addWorkshopItemsToList([d]);
       }
       const accId = $("sel-account").value || "";
+      state.downloadingWids = new Set([String(d.wid)]);
+      renderTable();
       const res = await api().download_selected([String(d.wid)], accId);
       if (res && res.ok) {
         showToast(tr("ws_dl_started", { title: d.title || d.wid }), "ok");
         closeModal("modal-ws-detail");
         switchView("manager");
-      } else if (res && res.error_key) {
-        showToast(tr(res.error_key), "warn");
+      } else {
+        state.downloadingWids.clear();
+        renderTable();
+        if (res && res.error_key) showToast(tr(res.error_key), "warn");
       }
     });
 

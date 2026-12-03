@@ -645,6 +645,7 @@
     pendingSubRequest: null,
     checkedWids: new Set(),
     downloadingWids: new Set(),
+    downloadQueueOrder: new Map(),
     activeDownloadWid: "",
     activeDownloadState: "",
     activeDownloadPct: 0,
@@ -1313,6 +1314,26 @@
     }
 
     const filtered = getFilteredSubItems();
+    if (state.downloadingWids.size > 0 || state.activeDownloadWid) {
+      const rankOf = (wid) => {
+        if (wid === state.activeDownloadWid && state.downloadingWids.has(wid)) return 0;
+        if (state.downloadingWids.has(wid)) return 1;
+        return 2;
+      };
+      filtered.sort((a, b) => {
+        const wa = String(a.wid);
+        const wb = String(b.wid);
+        const ra = rankOf(wa);
+        const rb = rankOf(wb);
+        if (ra !== rb) return ra - rb;
+        if (ra === 1) {
+          const qa = state.downloadQueueOrder.has(wa) ? state.downloadQueueOrder.get(wa) : Number.MAX_SAFE_INTEGER;
+          const qb = state.downloadQueueOrder.has(wb) ? state.downloadQueueOrder.get(wb) : Number.MAX_SAFE_INTEGER;
+          if (qa !== qb) return qa - qb;
+        }
+        return 0;
+      });
+    }
     const activeFilter = hasActiveSubFilter();
 
     $("btn-clear-sub-filter").classList.toggle("hidden", !state.subFilterQuery.trim());
@@ -3286,7 +3307,9 @@
         const oa = order[a.status] ?? 9;
         const ob = order[b.status] ?? 9;
         if (oa !== ob) return oa - ob;
-        return String(a.title || "").localeCompare(String(b.title || ""), undefined, { sensitivity: "base" });
+        const ta = String(a.title || "").toLowerCase();
+        const tb = String(b.title || "").toLowerCase();
+        return ta < tb ? -1 : ta > tb ? 1 : 0;
       });
       return;
     }
@@ -3448,6 +3471,7 @@
         }
         if (!state.running && (state.downloadingWids.size > 0 || state.activeDownloadWid)) {
           state.downloadingWids.clear();
+          state.downloadQueueOrder.clear();
           state.activeDownloadWid = "";
           state.activeDownloadState = "";
           state.activeDownloadPct = 0;
@@ -3463,6 +3487,7 @@
             .map((it) => String(it.wid))
         );
         state.downloadingWids.clear();
+        state.downloadQueueOrder.clear();
         state.activeDownloadWid = "";
         state.activeDownloadState = "";
         state.activeDownloadPct = 0;
@@ -3473,6 +3498,7 @@
         const completedInBatch = state.dlBatchCompletedCount;
         state.running = false;
         state.downloadingWids.clear();
+        state.downloadQueueOrder.clear();
         state.activeDownloadWid = "";
         state.activeDownloadState = "";
         state.activeDownloadPct = 0;
@@ -4209,10 +4235,14 @@
       const selected = pendingItems.map((it) => String(it.wid));
       const accId = $("sel-account").value || "";
       state.downloadingWids = new Set(selected);
+      state.downloadQueueOrder = new Map(selected.map((w, idx) => [w, idx]));
       renderTable();
+      const scrollEl = $("table-scroll");
+      if (scrollEl) scrollEl.scrollTop = 0;
       const res = await api().download_selected(selected, accId);
       if (res && !res.ok) {
         state.downloadingWids.clear();
+        state.downloadQueueOrder.clear();
         renderTable();
         if (res.error_key) showToast(tr(res.error_key), "warn");
       }
@@ -4433,7 +4463,10 @@
       }
       const accId = $("sel-account").value || "";
       state.downloadingWids = new Set([String(d.wid)]);
+      state.downloadQueueOrder = new Map([[String(d.wid), 0]]);
       renderTable();
+      const scrollEl = $("table-scroll");
+      if (scrollEl) scrollEl.scrollTop = 0;
       const res = await api().download_selected([String(d.wid)], accId);
       if (res && res.ok) {
         showToast(tr("ws_dl_started", { title: d.title || d.wid }), "ok");
@@ -4441,6 +4474,7 @@
         switchView("manager");
       } else {
         state.downloadingWids.clear();
+        state.downloadQueueOrder.clear();
         renderTable();
         if (res && res.error_key) showToast(tr(res.error_key), "warn");
       }

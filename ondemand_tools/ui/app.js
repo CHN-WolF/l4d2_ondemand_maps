@@ -3133,9 +3133,10 @@
       const label = document.createElement("span");
       label.className = "log-prog-label";
 
-      const track = document.createElement("span");
+      const track = document.createElement("div");
       track.className = "log-prog-track";
-      const fill = document.createElement("span");
+      track.setAttribute("aria-hidden", "true");
+      const fill = document.createElement("div");
       fill.className = "log-prog-fill";
       track.appendChild(fill);
 
@@ -3153,36 +3154,46 @@
       while (out.childNodes.length > 2500) {
         out.removeChild(out.firstChild);
       }
-      rec = { row, label, fill, pctEl, metaEl, tagEl, state: "" };
+      rec = { row, label, fill, pctEl, metaEl, tagEl, state: "", labelKey: "" };
       state.logProgressEls.set(wid, rec);
     }
 
     const st = String(p.state || "downloading");
+    const totalBytes = Number(p.total) || 0;
+    const doneBytes = Number(p.done) || 0;
+    const isIndeterminate = st === "connecting" || (st === "downloading" && totalBytes <= 0);
     rec.state = st;
-    rec.row.className = `log-progress-row is-${st}`;
-
-    // Left label: (idx/total) [wid] title
-    rec.label.textContent = "";
-    if (p.idx && p.total_items) {
-      const idxSpan = document.createElement("span");
-      idxSpan.className = "log-prog-idx";
-      idxSpan.textContent = `(${p.idx}/${p.total_items})`;
-      rec.label.appendChild(idxSpan);
+    const nextCls = `log-progress-row is-${st}${isIndeterminate ? " is-indeterminate" : ""}`;
+    if (rec.row.className !== nextCls) {
+      rec.row.className = nextCls;
     }
-    const widSpan = document.createElement("span");
-    widSpan.className = "log-prog-wid";
-    widSpan.textContent = `[${wid}]`;
-    rec.label.appendChild(widSpan);
+
+    // Left label: (idx/total) [wid] title (only rebuild DOM when metadata changes)
     const titleStr = String(p.title || wid);
-    rec.label.appendChild(document.createTextNode(titleStr));
-    rec.label.title = p.target ? `[${wid}] ${titleStr} -> ${p.target}` : `[${wid}] ${titleStr}`;
+    const labelKey = `${p.idx || ""}/${p.total_items || ""}|${titleStr}|${p.target || ""}`;
+    if (rec.labelKey !== labelKey) {
+      rec.labelKey = labelKey;
+      rec.label.textContent = "";
+      if (p.idx && p.total_items) {
+        const idxSpan = document.createElement("span");
+        idxSpan.className = "log-prog-idx";
+        idxSpan.textContent = `(${p.idx}/${p.total_items})`;
+        rec.label.appendChild(idxSpan);
+      }
+      const widSpan = document.createElement("span");
+      widSpan.className = "log-prog-wid";
+      widSpan.textContent = `[${wid}]`;
+      rec.label.appendChild(widSpan);
+      rec.label.appendChild(document.createTextNode(titleStr));
+      rec.label.title = p.target ? `[${wid}] ${titleStr} -> ${p.target}` : `[${wid}] ${titleStr}`;
+    }
 
     const pct = st === "done" ? 100 : Math.max(0, Math.min(100, Number(p.pct) || 0));
-    rec.fill.style.width = `${pct.toFixed(1)}%`;
-    rec.pctEl.textContent = st === "connecting" && pct <= 0 ? "..." : `${pct.toFixed(1)}%`;
+    rec.fill.style.width = isIndeterminate ? "0%" : `${pct.toFixed(1)}%`;
+    rec.pctEl.textContent = isIndeterminate ? "..." : `${pct.toFixed(1)}%`;
 
-    const doneMb = ((Number(p.done) || 0) / 1048576).toFixed(1);
-    const totalMb = ((Number(p.total) || 0) / 1048576).toFixed(1);
+    const doneMb = (doneBytes / 1048576).toFixed(1);
+    const totalMb = (totalBytes / 1048576).toFixed(1);
     const note = String(p.note || "").trim();
 
     if (st === "done") {
@@ -3311,10 +3322,22 @@
             refreshClientAddons();
           }
         } else if (payload.rc === 2) {
+          for (const rec of state.logProgressEls.values()) {
+            if (rec.state === "downloading" || rec.state === "connecting") {
+              rec.state = "error";
+              rec.row.className = "log-progress-row is-error";
+            }
+          }
           appendLogs([tr("done_err", { rc: payload.rc })]);
           const ok = await showConfirm(tr("need_admin_symlink"), "need_admin_title");
           if (ok) api().relaunch_as_admin();
         } else {
+          for (const rec of state.logProgressEls.values()) {
+            if (rec.state === "downloading" || rec.state === "connecting") {
+              rec.state = "error";
+              rec.row.className = "log-progress-row is-error";
+            }
+          }
           appendLogs([tr("done_err", { rc: payload.rc })]);
           showToast(tr("done_err", { rc: payload.rc }), "err");
         }

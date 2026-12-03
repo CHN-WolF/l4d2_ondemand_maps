@@ -745,7 +745,7 @@ class ProgressReporter:
 
     def _emit_locked(self, force: bool = False) -> None:
         now = time.monotonic()
-        if not force and (now - self._last_emit) < 0.18:
+        if not force and (now - self._last_emit) < 0.12:
             return
         self._last_emit = now
 
@@ -926,7 +926,7 @@ def _download_http_single_stream(
                 mode = "ab" if downloaded > 0 else "wb"
                 with part_path.open(mode) as out:
                     while True:
-                        buf = resp.read(131072)
+                        buf = resp.read(65536)
                         if not buf:
                             break
                         out.write(buf)
@@ -1117,7 +1117,7 @@ def download_via_http(
                             while attempt_written < expected_len:
                                 if abort_event.is_set():
                                     break
-                                to_read = min(131072, expected_len - attempt_written)
+                                to_read = min(65536, expected_len - attempt_written)
                                 buf = resp.read(to_read)
                                 if not buf:
                                     break

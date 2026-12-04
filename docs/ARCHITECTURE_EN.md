@@ -38,12 +38,14 @@ flowchart LR
 
 ### 2.1 Windows NTFS Junctions & Zero-Byte Map Library
 - **Goal**: Prevent L4D2 dedicated servers from suffering slow boot times, string-table exhaustion, and precache crashes (`ED_Alloc`) when hosting hundreds of custom campaigns — without duplicating multi-gigabyte `.vpk` files.
-- **Zero-Byte Library Construction**: [sync_workshop_maps.py `ensure_hardlink`](../ondemand_tools/sync_workshop_maps.py#L2215-L2237) populates `library_root/<campaign_key>/`:
-  - Same volume: creates NTFS **hard links** (`os.link`, zero Admin privileges required, zero extra disk usage);
-  - Cross volume: creates **symbolic links** (`os.symlink`), raising [`SymlinkPrivilegeError`](../ondemand_tools/sync_workshop_maps.py#L2207-L2208) when elevated privileges are needed so the UI prompts 1-click elevation via [gui.py `relaunch_as_admin`](../ondemand_tools/gui.py#L1347-L1357).
-- **Instant Repointing & Reversible Mode Switch**:
-  - [`repoint_junction`](../ondemand_tools/sync_workshop_maps.py#L2299-L2313) swaps `addons\workshop` between `_empty` and the target campaign folder via `cmd /c rmdir` + `cmd /c mklink /J`, verifying [`is_reparse_point`](../ondemand_tools/sync_workshop_maps.py#L2292-L2296) (`GetFileAttributesW & FILE_ATTRIBUTE_REPARSE_POINT`) first so real folders are never deleted.
-  - `--enable-cold-mode` / `--disable-cold-mode` verify `srcds.exe` is stopped via [`is_process_running`](../ondemand_tools/sync_workshop_maps.py#L2280-L2289), and preserve/restore migrated manual VPKs via [`migrate_manual_maps`](../ondemand_tools/sync_workshop_maps.py#L2335-L2361) and [`restore_manual_maps`](../ondemand_tools/sync_workshop_maps.py#L2364-L2390).
+- **Zero-Byte Hardlink Library & Cross-Drive Handling**: `ensure_hardlink` in `sync_workshop_maps.py` creates **0-byte NTFS hardlinks** (`os.link`, preserving real file size for `srcds.exe`, zero extra disk usage, zero Admin privileges) under `library_root/<campaign_key>/`:
+  - When manual VPKs in server `addons\` or real `addons\workshop\` reside on a different drive than `library_root`, `run_sync` incrementally mirrors them into `library_root/_srv_cache/` (auto-pruned when deleted or migrated) so hardlinks succeed without elevation;
+  - When a Co-located Client Reuse directory sits on a different drive than `library_root`, `ensure_hardlink` raises a dedicated `CrossDriveLinkError` (`rc=3`, distinct from real permission errors `SymlinkPrivilegeError` `rc=2`) so the UI guides the user to Settings instead of falsely prompting for Administrator restart.
+- **Instant Repointing & Full Reversible Migration**:
+  - `repoint_junction` swaps `addons\workshop` between `_empty` and the target campaign via `cmd /c rmdir` + `cmd /c mklink /J` (using `encoding="mbcs", errors="replace"` for Chinese Windows safety), verifying `is_reparse_point` first.
+  - `--enable-cold-mode` / `--disable-cold-mode` verify `srcds.exe` is stopped; when server `addons` is distinct from client `addons`, enabling Cold Mode safely migrates both `addons\*.vpk` (`_migrated_manual.json` -> `_manual_cache`) and any non-empty real `addons\workshop\*` (`_migrated_workshop.json` -> `_workshop_cache` / `_manual_cache` / `_workshop_backup`), automatically rebuilds the index, and fully restores everything on disable.
+- **Dual Deployment Modes & Symmetric Isolation (`--no-client-reuse` / `--client-only`)**:
+  - Explicit `server_reuse_client` boolean in `config.json` (auto-recommended on first run); `gui.py` injects `--no-client-reuse` for Dedicated Server tasks (scanning/storing exclusively in `_workshop_cache`, `_manual_cache`, and server `addons/`, including non-numeric manual VPKs) and `--client-only` for Client tasks, tagging all events with `task_mode`/`scan_mode` while `app.js` isolates `state.items` vs `state.clientSubItems`.
 
 ### 2.2 File-IPC Resident Daemon (`junction_helper.py`)
 - **Why File IPC**: Eliminates RCON credentials/ports and avoids `WinError 32` file-lock errors while `srcds.exe` runs.
@@ -68,8 +70,8 @@ flowchart LR
 - **5-Signal Campaign Grouping Engine** ([`build_campaign_groups`](../ondemand_tools/sync_workshop_maps.py#L1980-L2200)):
   1. **Mission Name** match across parts;
   2. **BSP-in-Mission** membership linking chapter-only VPKs;
-  3. **Steam Creator + Normalized Title / Filename Stem** ([`normalize_title_for_match`](../ondemand_tools/sync_workshop_maps.py#L1927-L1934) strips `Part N`, `Vol.N`, `[Assets]` suffixes);
-  4. **Pure-Asset Companion Scoring** (title token overlap + creator + `addoninfo` author, threshold `>= 55`);
+  3. **Steam Creator + Bilingual Normalized Title / Filename Stem**: `normalize_title_for_match` and `is_multipart_campaign_title` recognize and strip `Part N`, `Pack-N`, `Vol.N`, `2/3`, `[Assets]`, and Chinese part markers (`第二部分`, `分包`, `分卷`);
+  4. **Pure-Asset Companion Scoring & Orphan Multi-Part Clustering**: scores texture/model companion VPKs (threshold `>= 55`) against mission anchors, and runs Union-Find orphan multi-part clustering in `client_addon_manager.py` so multi-part asset packs still classify as `campaign` and group together even when Part 1 is missing;
   5. **Manual Overrides** via `custom_groups.json`.
 - **Localized Title Resolution & Config Generation**: [`load_sm_phrases`](../ondemand_tools/sync_workshop_maps.py#L454-L475) merges SourceMod Chinese translation phrases, generating `ondemand_maps.cfg` via [`write_ondemand_cfg`](../ondemand_tools/sync_workshop_maps.py#L2244-L2273) and `_sync_report.txt`.
 
@@ -83,7 +85,7 @@ flowchart LR
 
 ### 4.2 Workshop Browser & Safe Unsubscribe Cleanup
 - **SSR Browse & Detail Gallery**: [steam_auth.py `browse_workshop`](../ondemand_tools/steam_auth.py#L850-L1008) / [`_parse_ssr_browse`](../ondemand_tools/steam_auth.py#L772-L847) / [`get_workshop_detail`](../ondemand_tools/steam_auth.py#L1011-L1170) scrape Steam Workshop listings with all 6 official L4D2 tag groups, multi-image HD galleries (lightbox), YouTube previews, required-item dependency detection, and safe BBCode rendering.
-- **Cloud Subscribe/Unsubscribe + Cleanup**: [`subscribe_workshop_items`](../ondemand_tools/steam_auth.py#L549-L640) supports single & batch cloud operations; after unsubscribing, [gui.py `cleanup_unsubscribed_files`](../ondemand_tools/gui.py#L436-L583) removes local VPKs, `.jpg` thumbnails, and symlinks while strictly preserving manual entries in `workshop_sources.txt`.
+- **Live Cloud Subscription Sync & Safe Cleanup**: `steam_auth.fetch_cloud_subscriptions` concurrently fetches paginated `myworkshopfiles` subscriptions via the QR-authenticated `sessionid` + `steamLoginSecure` cookies (auto-refreshing expired cookies and falling back to local `550_subscriptions.vdf`), syncing `subscribed_wids` back to the UI and enabling full subscription syncing on Dedicated Servers without Steam Desktop. `subscribe_workshop_items` powers single & batch cloud operations (with **Subscribe All** / **Add All** automatically including both the main item and all `required_items`), and `cleanup_unsubscribed_files` cleans local files strictly within the active mode's boundary while preserving manual `workshop_sources.txt` entries.
 
 ---
 
@@ -91,7 +93,7 @@ flowchart LR
 
 ### 5.1 Dynamic Chunked Multi-Thread HTTP + Crash-Consistent Resume (Default)
 - **Range Probing**: [sync_workshop_maps.py `_probe_http_range`](../ondemand_tools/sync_workshop_maps.py#L820-L848) probes `Range: bytes=0-0` to verify `206 Partial Content` and exact total size (`cdn.steamusercontent.com` natively supports `Accept-Ranges: bytes`).
-- **Dynamic Work-Stealing Queue**: [`download_via_http`](../ondemand_tools/sync_workshop_maps.py#L964-L1203) defaults to **8 threads (customizable `1–16`)**, slicing files into adaptive `1 / 2 / 4 MB` chunks fetched dynamically by `ThreadPoolExecutor` (eliminating tail stragglers on slow cross-border connections; benchmarked ~8.8× faster than 1-thread on a 464 MB map), while automatically respecting Windows system proxy and `HTTP_PROXY`/`HTTPS_PROXY`.
+- **Dynamic Work-Stealing Queue**: `download_via_http` defaults to **16 threads (customizable `1–16`)**, slicing files into adaptive `1 / 2 / 4 MB` chunks fetched dynamically by `ThreadPoolExecutor` while automatically respecting Windows system proxy and `HTTP_PROXY`/`HTTPS_PROXY`.
 - **Crash-Consistent Resume**:
   - Pre-allocates `<wid>.vpk.part` via NTFS sparse seek; after each chunk completes, **flushes `out_f.flush()` BEFORE atomically persisting the completed-chunk bitmap in `<wid>.vpk.part.meta`**;
   - Failed chunks deduct in-flight bytes and retry up to 4 times with exponential backoff; on network failure or hard cancel (`taskkill`), completed chunks remain intact and resume cleanly on the next run;
@@ -171,7 +173,7 @@ sequenceDiagram
 
 - **Native Win32 Physical-Pixel Frameless Drag & HiDPI**: [gui.py `_start_native_drag`](../ondemand_tools/gui.py#L105-L190), [`_enable_hidpi`](../ondemand_tools/gui.py#L220-L231), and [`_calc_initial_window_bounds`](../ondemand_tools/gui.py#L193-L217) (`1280×920` centered).
 - **Dynamic Modal Stacking**: [app.js `openModal`](../ondemand_tools/ui/app.js#L906-L914) increments `modalZCounter` so nested QR login modals always appear on top.
-- **Unified Tables, Resizable Columns & Quick Copy**: Aligned 8-column Server/Client tables, [app.js `initResizableTable`](../ondemand_tools/ui/app.js#L2811-L2890) drag/double-click auto-fit, hover copy buttons + delegated silent `contextmenu` copy ([`copyCellValue` / `attachCellCopy` / `appendMapTokens`](../ondemand_tools/ui/app.js#L788-L845), [app.js L4276-L4287](../ondemand_tools/ui/app.js#L4276-L4287) including per-map `.cli-map-token` right-click), Shift range-check, dual themes, and 303 bilingual I18N keys.
+- **Dual-End 3-State Inspector Drawer, Resizable Tables & Quick Copy**: Master-detail Server & Client layouts with collapsible shared console and consolidated `#modal-settings`; strict checkbox-driven 3-state inspector (`0` overview / `1` single detail with clickable map-code copy chips on both ends / `>1` batch operations); clickable stat chips that clear prior selection and select all matching items; `initResizableTable` drag/double-click auto-fit; hover & delegated silent `contextmenu` copy; Shift range-check; dual themes; and 438 1:1 bilingual I18N keys.
 
 ---
 

@@ -38,12 +38,14 @@ flowchart LR
 
 ### 2.1 Windows NTFS 目录联接（Junction）与零字节地图库
 - **设计目标**：解决 L4D2 专用服务器同时挂载数百张三方图导致启动极慢、内存与字符串表溢出崩溃（`ED_Alloc` / precache overflow）的问题，同时不产生额外磁盘复制。
-- **零空间图库构建**：[sync_workshop_maps.py `ensure_hardlink`](../ondemand_tools/sync_workshop_maps.py#L2215-L2237) 在 `library_root/<campaign_key>/` 下为每张战役的 VPK 建立链接：
-  - 同盘符优先创建 NTFS **硬链接**（`os.link`，无需管理员权限、0 额外占用）；
-  - 跨盘符创建 **符号链接**（`os.symlink`），权限不足时抛出 [`SymlinkPrivilegeError`](../ondemand_tools/sync_workshop_maps.py#L2207-L2208)，由前端弹窗引导一键提权重启（[gui.py `relaunch_as_admin`](../ondemand_tools/gui.py#L1347-L1357)）。
-- **毫秒级切图与可逆开关**：
-  - [`repoint_junction`](../ondemand_tools/sync_workshop_maps.py#L2299-L2313) 通过 `cmd /c rmdir` + `cmd /c mklink /J` 将服务端 `addons\workshop` 原子重指向 `_empty` 或目标战役目录；先用 Win32 `GetFileAttributesW & FILE_ATTRIBUTE_REPARSE_POINT`（[`is_reparse_point`](../ondemand_tools/sync_workshop_maps.py#L2292-L2296)）校验，绝不误删真实目录。
-  - `--enable-cold-mode` / `--disable-cold-mode` 支持一键开启与完全可逆关闭，且执行前通过 [`is_process_running`](../ondemand_tools/sync_workshop_maps.py#L2280-L2289) 检查 `srcds.exe` 未在运行；历史迁移的手动地图通过 [`migrate_manual_maps`](../ondemand_tools/sync_workshop_maps.py#L2335-L2361) 与 [`restore_manual_maps`](../ondemand_tools/sync_workshop_maps.py#L2364-L2390) 记录在 `_migrated_manual.json` 中无损还原。
+- **零空间图库构建与跨盘处理**：`sync_workshop_maps.py` 中的 `ensure_hardlink` 在 `library_root/<campaign_key>/` 下为每张战役的 VPK 建立 **0 字节 NTFS 硬链接**（`os.link`，真实文件体积让 `srcds.exe` 稳定加载、0 额外占盘、无需管理员权限）：
+  - 当服务端 `addons\` 或实体 `addons\workshop\` 内的手动图与按需地图库跨盘时，`run_sync` 自动增量镜像至 `library_root/_srv_cache/` 后在同盘建硬链接（并在源图删除或冷加载迁移后自动清理镜像）；
+  - 当同机复用客户端模式下客户端目录与地图库跨盘时，抛出独立异常 `CrossDriveLinkError`（退出码 `3`，区别于真实权限不足 `SymlinkPrivilegeError` 退出码 `2`），由前端明确提示调整地图库至同盘。
+- **毫秒级切图与全目录可逆迁移**：
+  - `repoint_junction` 通过 `cmd /c rmdir` + `cmd /c mklink /J`（使用 `encoding="mbcs", errors="replace"` 兼容中文 Windows）将服务端 `addons\workshop` 原子重指向 `_empty` 或目标战役目录；先用 Win32 `GetFileAttributesW & FILE_ATTRIBUTE_REPARSE_POINT`（`is_reparse_point`）校验，绝不误删真实目录。
+  - `--enable-cold-mode` / `--disable-cold-mode` 执行前检查 `srcds.exe` 未运行；独立服务器或服务端目录与客户端目录不同时，开启冷加载自动将服务端 `addons\*.vpk` 迁入 `_manual_cache\`（`_migrated_manual.json`），并将非空实体 `addons\workshop\*` 分类迁入 `_workshop_cache\` / `_manual_cache\` / `_workshop_backup\`（`_migrated_workshop.json`），随后自动重建索引；关闭冷加载时按两份清单全部原样还原。
+- **双部署模式与对称隔离（`--no-client-reuse` / `--client-only`）**：
+  - `config.json` 引入显式 `server_reuse_client` 布尔项（首启按本机是否探测到客户端自动推荐）：独立服务器模式由 `gui.py` 自动注入 `--no-client-reuse`（纯走 `_workshop_cache\`、`_manual_cache\` 与服务端 `addons\`，同时识别非数字手动 VPK）；客户端模式自动注入 `--client-only`（纯走客户端 `addons\` 与 `addons\workshop\`），且 `gui.py` 在所有任务/订阅/进度事件中附加 `task_mode` / `scan_mode`，前端分设 `state.items` 与 `state.clientSubItems` 实现完全隔离。
 
 ### 2.2 文件 IPC 常驻守护进程（`junction_helper.py`）
 - **为什么采用文件 IPC**：完全脱离 RCON 密码和端口暴露，避免 `srcds.exe` 占用文件时的 `WinError 32`。
@@ -72,8 +74,8 @@ flowchart LR
 - **5 信号多卷战役自动分组引擎**（[`build_campaign_groups`](../ondemand_tools/sync_workshop_maps.py#L1980-L2200)）：
   1. **Mission 名称匹配**：同一 `missions/*.txt` 声明归为同一战役；
   2. **BSP-in-Mission 关联**：根据章节 BSP 列表把仅含部分章节的分卷归入对应主战役；
-  3. **Steam 创作者 + 标题/文件名标准化**：通过 [`normalize_title_for_match`](../ondemand_tools/sync_workshop_maps.py#L1927-L1934) 剥离 `Part 1/2`、`Vol.3`、`[Assets]` 等后缀，联合创作者 ID 与文件名前缀识别多部曲；
-  4. **纯资源依赖包加权打分**：对不含 BSP 与 Mission 的材质/模型分卷按标题相似度、同创作者、同 `addoninfo` 作者综合打分（阈值 `>= 55`）自动挂载到主战役；
+  3. **Steam 创作者 + 中英文标题/文件名标准化**：`normalize_title_for_match` 与 `is_multipart_campaign_title` 统一剥离并识别 `Part 1/2`、`Pack-2`、`Vol.3`、`2/3`、`第二部分`、`分包`、`分卷`、`[Assets]` 等多语言分卷标记，联合创作者 ID 与文件名前缀识别多部曲；
+  4. **纯资源依赖包加权打分与孤立分卷聚类**：对不含 BSP 与 Mission 的材质/模型分卷按标题相似度、同创作者、同 `addoninfo` 作者综合打分（阈值 `>= 55`）自动挂载到主战役；客户端 `scan_client_addons` 在缺少主卷（Part 1）时额外执行 Union-Find 孤立分卷聚类，自动识别为 `campaign` 并合并成组；
   5. **自定义分组覆盖**：支持 `custom_groups.json` 手动微调边界战役。
 - **中英文标题优先级与配置生成**：[`load_sm_phrases`](../ondemand_tools/sync_workshop_maps.py#L454-L475) 读取服务端 SourceMod 翻译词库，按「SourceMod 中文翻译 → 手动/工坊中文标题 → Mission DisplayTitle → 工坊原标题」择优展示，并由 [`write_ondemand_cfg`](../ondemand_tools/sync_workshop_maps.py#L2244-L2273) 生成 `ondemand_maps.cfg` 及 `_sync_report.txt` 分组报告。
 
@@ -88,7 +90,7 @@ flowchart LR
 
 ### 4.2 创意工坊浏览器与退订精准清理
 - **SSR 抓取与结构化详情**：[steam_auth.py `browse_workshop`](../ondemand_tools/steam_auth.py#L850-L1008) 与 [`_parse_ssr_browse`](../ondemand_tools/steam_auth.py#L772-L847) 抓取 Steam 工坊列表页，内置 6 大 L4D2 官方分类筛选与中文标签映射；[`get_workshop_detail`](../ondemand_tools/steam_auth.py#L1011-L1170) 提取高清多图画廊、YouTube 视频 ID、5 星评分、必需物品/多卷依赖列表及 BBCode 描述，前端渲染安全富文本与全屏灯箱。
-- **批量订阅 / 退订与自动删文件**：[`subscribe_workshop_items`](../ondemand_tools/steam_auth.py#L549-L640) 支持真实 Steam 云端批量订阅与取消订阅（同时支持勾选订阅表批量退订）；退订成功后 [gui.py `cleanup_unsubscribed_files`](../ondemand_tools/gui.py#L436-L583) 自动删除本地对应的已下载 VPK、封面 `.jpg`、地图库软连接及缓存记录，但**严格保护手动添加到 `workshop_sources.txt` 的项目不被误删**。
+- **云端实时订阅拉取与退订精准清理**：`steam_auth.fetch_cloud_subscriptions` 基于已扫码登录的 `sessionid` + `steamLoginSecure` 并发分页拉取 `myworkshopfiles` 实时订阅（自动处理 Cookie 过期刷新与本地 `550_subscriptions.vdf` 回退），并随 `subscriptions` 事件同步更新前端 `subscribed_wids`，使独立服务器在未安装 Steam 客户端时也能完整同步账号订阅；`subscribe_workshop_items` 支持真实 Steam 云端批量订阅（详情页「全部订阅」与「全部加入列表」自动包含当前主卷与全部 `required_items`）与退订，退订后 `cleanup_unsubscribed_files` 自动按当前模式隔离清理本地文件并严格保护 `workshop_sources.txt` 手动项。
 
 ---
 
@@ -96,7 +98,7 @@ flowchart LR
 
 ### 5.1 动态分片多线程 HTTP + 崩溃一致性断点续传（默认通道）
 - **Range 能力探测**：[sync_workshop_maps.py `_probe_http_range`](../ondemand_tools/sync_workshop_maps.py#L820-L848) 发送 `Range: bytes=0-0` 验证服务端支持 `206 Partial Content`（已实测 `cdn.steamusercontent.com` 原生支持 `Accept-Ranges: bytes`）并取得精确总字节数。
-- **动态工作窃取分片调度**：[`download_via_http`](../ondemand_tools/sync_workshop_maps.py#L964-L1203) 默认启用 **8 线程（支持自定义 `1–16` 线程）**，按文件体积自适应切分为 `1 MB / 2 MB / 4 MB` 分片队列并由 `ThreadPoolExecutor` 动态领取（避免跨境网络下单个慢连接拖垮整张图；实测 464 MB 三方图从单线程 `0.21 MB/s` 提升至 8 线程 `1.84 MB/s`，提速近 9 倍），且自动继承 Windows 系统代理及 `HTTP_PROXY`/`HTTPS_PROXY`。
+- **动态工作窃取分片调度**：`download_via_http` 默认启用 **16 线程（支持自定义 `1–16` 线程）**，按文件体积自适应切分为 `1 MB / 2 MB / 4 MB` 分片队列并由 `ThreadPoolExecutor` 动态领取（避免跨境网络下单个慢连接拖垮整张图），且自动继承 Windows 系统代理及 `HTTP_PROXY`/`HTTPS_PROXY`。
 - **崩溃一致性断点续传**：
   - 首次下载使用 NTFS 稀疏定位预创建 `<wid>.vpk.part`，并在每完成一个分片时**先 `out_f.flush()` 落盘，再原子写入 `<wid>.vpk.part.meta` 的已完成分片位图**；
   - 单分片出错时扣除当前分片已计字节后执行最多 4 次指数退避重试；即使断网或点击「中止任务」硬终止进程，已落盘分片 100% 保留，下次重新下载自动校对 `url + total + chunk_size` 后**仅续传剩余分片**；
@@ -182,11 +184,9 @@ sequenceDiagram
 
 - **无边框窗口原生拖拽与 HiDPI 适配**：[gui.py `_start_native_drag`](../ondemand_tools/gui.py#L105-L190) 基于 Win32 物理像素坐标实现首次打开即刻顺滑拖拽并支持全顶栏非按钮区域拖拽；[`_enable_hidpi`](../ondemand_tools/gui.py#L220-L231) 与 [`_calc_initial_window_bounds`](../ondemand_tools/gui.py#L193-L217) 计算 `1280×920` 居中高分屏窗口尺寸。
 - **动态弹窗层级堆叠**：[app.js `openModal`](../ondemand_tools/ui/app.js#L906-L914) 使用自增 `modalZCounter` 确保从工坊详情弹窗内唤起扫码登录弹窗时永远渲染在最顶层。
-- **表格效率与快捷复制**：
-  - 服务端/客户端统一 8 列表头（含独立「工坊 ID」列与统一「战役 / Mod 名称」列，支持排序）；
-  - [app.js `initResizableTable`](../ondemand_tools/ui/app.js#L2811-L2890) 支持拖拽列宽与双击自适应；
-  - [`copyCellValue` / `attachCellCopy` / `appendMapTokens`](../ondemand_tools/ui/app.js#L788-L845) 与委托 `contextmenu`（[app.js L4276-L4287](../ondemand_tools/ui/app.js#L4276-L4287)）实现悬停浮现复制图标 + 右键静默复制（地图列支持右键单个 `.cli-map-token` 精准复制单个地图代码）；
-  - 支持 Shift 连续范围勾选、点击统计胶囊过滤、0ms 全量/仅战役瞬切、暖调羊皮纸/曜石黑金双主题与完整中英双语（303 组 I18N 键）。
+- **双端统一三态抽屉、快捷复制与双语架构**：
+  - 双端均采用 Master-Detail 分栏 + 底部可折叠共享控制台 + 顶栏集中设置弹窗（`#modal-settings`）；右侧严格由勾选数驱动三态（0 项概览 / 1 项单条详情含可点击复制的关卡代码列表 / >1 项批量操作面板）；
+  - 双端统计筛选胶囊点击时清空旧勾选并全选目标分类；`initResizableTable` 支持拖拽列宽与双击自适应；悬停复制按钮 + 委托右键静默复制；支持 Shift 范围勾选、暖调羊皮纸/曜石黑金双主题与完整中英双语（438 组 1:1 I18N 键）。
 
 ---
 

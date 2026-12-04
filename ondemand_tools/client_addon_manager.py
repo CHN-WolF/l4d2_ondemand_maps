@@ -477,6 +477,9 @@ def infer_category(
     is_campaign: bool,
     buckets: dict,
     ws_tags: list[str],
+    title: str = "",
+    addon_title: str = "",
+    filename: str = "",
 ) -> str:
     """Classify a VPK into: campaign | weapon | survivor | sound | ui | mod."""
     if is_campaign:
@@ -497,6 +500,16 @@ def infer_category(
         return "weapon"
     if s_cnt > 0 and s_cnt > w_cnt:
         return "survivor"
+
+    # Multi-part campaign asset packs (e.g. "Unattainable Part 2 / Part 3", "Pack-2", "2/3")
+    # often carry only textures/models/sounds with no .bsp or 'Campaigns' tag.
+    if (
+        not (tags_l & _TAG_WEAPON)
+        and not (tags_l & _TAG_SURVIVOR)
+        and sync_mod.is_multipart_campaign_title(title, addon_title, filename)
+    ):
+        return "campaign"
+
     if ui_cnt > 0 and ui_cnt >= max(snd_cnt, oth_cnt // 2):
         return "ui"
     if snd_cnt > 0 and snd_cnt >= oth_cnt:
@@ -747,6 +760,15 @@ def scan_client_addons(
     vpk_infos_for_grouping: List[sync_mod.VpkInfo] = []
     record_by_path: Dict[Path, dict] = {}
 
+    # Build optional fallback index from meta_cache (for renamed VPKs that match a known Workshop item)
+    meta_by_size: Dict[int, List[tuple[str, dict]]] = {}
+    for m_wid, m_info in meta_cache.items():
+        if not str(m_wid).isdigit() or not isinstance(m_info, dict):
+            continue
+        msz = int(m_info.get("file_size") or 0)
+        if msz > 0:
+            meta_by_size.setdefault(msz, []).append((str(m_wid), m_info))
+
     for rel_key, full, source_kind in vpk_files:
         try:
             st = full.stat()
@@ -774,6 +796,19 @@ def scan_client_addons(
         new_disk_cache[key_lower] = parsed
 
         wid = full.stem if full.stem.isdigit() else ""
+        if not wid and st.st_size in meta_by_size:
+            cands = meta_by_size[st.st_size]
+            if len(cands) == 1:
+                wid = cands[0][0]
+            else:
+                low_name = full.name.lower()
+                low_addon = str(parsed.get("addon_title") or "").strip().lower()
+                for c_wid, c_info in cands:
+                    c_fn = str(c_info.get("filename") or "").strip().lower()
+                    c_ti = str(c_info.get("title") or "").strip().lower()
+                    if (c_fn and Path(c_fn).name == low_name) or (low_addon and c_ti and (low_addon in c_ti or c_ti in low_addon)):
+                        wid = c_wid
+                        break
         ws_meta = meta_cache.get(wid, {}) if wid else {}
         ws_title = str(ws_meta.get("title") or "").strip()
         ws_creator = str(ws_meta.get("creator") or "").strip()
@@ -817,7 +852,35 @@ def scan_client_addons(
 
         # Clean display title preference: Workshop title > AddonTitle > filename stem
         display_title = ws_title or vinfo.addon_title or full.stem
-        category = infer_category(has_map_content, parsed.get("buckets") or {}, ws_tags)
+        category = infer_category(
+            has_map_content or vinfo.addon_is_campaign,
+            parsed.get("buckets") or {},
+            ws_tags,
+            title=ws_title,
+            addon_title=vinfo.addon_title,
+            filename=ws_filename or full.name,
+        )
+        is_camp_item = has_map_content or (category == "campaign")
+
+        # Resolve optional local preview image (<wid>.jpg/.png) for Inspector Drawer
+        preview_uri = ""
+        for cand_img in (full.with_suffix(".jpg"), full.with_suffix(".png")):
+            if cand_img.is_file():
+                try:
+                    preview_uri = cand_img.resolve().as_uri()
+                except Exception:
+                    preview_uri = ""
+                break
+        if not preview_uri and wid and library_root:
+            cache_dir = Path(library_root) / "_workshop_cache"
+            for ext in (".jpg", ".png"):
+                cand_img = cache_dir / f"{wid}{ext}"
+                if cand_img.is_file():
+                    try:
+                        preview_uri = cand_img.resolve().as_uri()
+                    except Exception:
+                        preview_uri = ""
+                    break
 
         rec = {
             "rel_key": rel_key,
@@ -829,7 +892,9 @@ def scan_client_addons(
             "addon_title": vinfo.addon_title,
             "author": vinfo.addon_author or ws_creator,
             "category": category,
-            "is_campaign": has_map_content,
+            "is_campaign": is_camp_item,
+            "_ws_creator": ws_creator,
+            "_ws_filename": ws_filename,
             "group_key": "",
             "group_title": "",
             "group_size": 1,
@@ -838,6 +903,7 @@ def scan_client_addons(
             "enabled": enabled,
             "tags": ws_tags[:6],
             "file_count": int(parsed.get("total_files", 0) or 0),
+            "preview_uri": preview_uri,
             "conflict_count": 0,
             "conflicts_with": [],
             "_sig": sig,
@@ -911,8 +977,87 @@ def scan_client_addons(
             "partial": 0 < enabled_cnt < g_size,
         })
 
-    # Standalone map VPKs (have .bsp but no mission txt and didn't merge into any mission group)
+    # Group orphan multi-part campaign VPKs (e.g., Part 2 + Part 3 installed without Part 1's mission file)
+    # by shared normalized base title or same creator + filename stem before falling back to solo groups.
+    orphan_camps = [r for r in raw_records if r["is_campaign"] and not r["group_key"]]
+    if len(orphan_camps) >= 2:
+        parent_idx = list(range(len(orphan_camps)))
+
+        def _uf_find(i: int) -> int:
+            while parent_idx[i] != i:
+                parent_idx[i] = parent_idx[parent_idx[i]]
+                i = parent_idx[i]
+            return i
+
+        def _uf_union(i: int, j: int) -> None:
+            ri, rj = _uf_find(i), _uf_find(j)
+            if ri != rj:
+                parent_idx[rj] = ri
+
+        title_buckets: Dict[str, List[int]] = {}
+        stem_buckets: Dict[tuple[str, str], List[int]] = {}
+        for idx, r in enumerate(orphan_camps):
+            seen_nt: set[str] = set()
+            for raw_t in (r.get("title", ""), r.get("addon_title", ""), Path(r["filename"]).stem):
+                nt = sync_mod.normalize_title_for_match(raw_t)
+                if len(nt) >= 3 and nt not in seen_nt:
+                    seen_nt.add(nt)
+                    title_buckets.setdefault(nt, []).append(idx)
+            creator = str(r.get("_ws_creator") or "").strip()
+            ws_fn = str(r.get("_ws_filename") or "").strip()
+            if creator and ws_fn:
+                stem = re.sub(r"[\d_\-]+$", "", Path(ws_fn).stem.lower())
+                if len(stem) >= 4:
+                    stem_buckets.setdefault((creator, stem), []).append(idx)
+
+        for idxs in list(title_buckets.values()) + list(stem_buckets.values()):
+            if len(idxs) >= 2:
+                first = idxs[0]
+                for other in idxs[1:]:
+                    _uf_union(first, other)
+
+        clusters: Dict[int, List[dict]] = {}
+        for idx, r in enumerate(orphan_camps):
+            clusters.setdefault(_uf_find(idx), []).append(r)
+
+        used_mp_keys: set[str] = {g["key"] for g in groups_out}
+        for members in clusters.values():
+            if len(members) < 2:
+                continue
+            members.sort(key=lambda x: str(x.get("title") or x["filename"]).lower())
+            cleaned_titles = [sync_mod.clean_display_title(m.get("title") or m.get("addon_title") or m["filename"]) for m in members]
+            grp_title = next((t for t in cleaned_titles if sync_mod.has_cjk(t)), None) or cleaned_titles[0]
+            base_k = sync_mod.make_safe_key(
+                "mp_" + (sync_mod.normalize_title_for_match(grp_title) or Path(members[0]["filename"]).stem),
+                used_mp_keys,
+            )
+            g_size = len(members)
+            group_maps = sorted({m for r in members for m in r["maps"]})
+            for r in members:
+                r["is_campaign"] = True
+                r["category"] = "campaign"
+                r["group_key"] = base_k
+                r["group_title"] = grp_title
+                r["group_size"] = g_size
+            enabled_cnt = sum(1 for r in members if r["enabled"])
+            groups_out.append({
+                "key": base_k,
+                "title": grp_title,
+                "mission_name": "",
+                "maps": group_maps,
+                "chapter_count": len(group_maps),
+                "rel_keys": [r["rel_key"] for r in members],
+                "vpk_count": g_size,
+                "total_size": sum(r["size"] for r in members),
+                "enabled_count": enabled_cnt,
+                "enabled": enabled_cnt == g_size,
+                "partial": 0 < enabled_cnt < g_size,
+            })
+
+    # Standalone map VPKs (have .bsp or campaign tag/title, didn't merge into any multi-part group)
     for r in raw_records:
+        r.pop("_ws_creator", None)
+        r.pop("_ws_filename", None)
         if r["is_campaign"] and not r["group_key"]:
             gkey = f"solo_{re.sub(r'[^a-zA-Z0-9_-]+', '_', r['filename'].lower())}"
             r["group_key"] = gkey

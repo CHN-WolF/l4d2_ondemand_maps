@@ -85,6 +85,33 @@
       cli_solo_tip: "仅启用此战役，自动禁用其他三方战役（保留常驻 Mod）",
       cli_detail_btn: "详情",
       cli_detail_tip: "查看 Steam 创意工坊详情画廊、简介与依赖",
+      cli_insp_empty_title: "选择一项查看详情",
+      cli_insp_empty_desc: "点击左侧列表任意战役或 Mod，在此查看封面、关卡代码、冲突并快捷启停",
+      cli_insp_enable: "启用此项",
+      cli_insp_disable: "停用此项",
+      cli_insp_enable_camp: "启用此战役",
+      cli_insp_disable_camp: "停用此战役",
+      cli_insp_open_ws: "查看完整创意工坊详情",
+      cli_insp_conflict_fmt: "⚠ 与 {n} 项存在文件重叠",
+      cli_insp_inspect: "排查 →",
+      cli_insp_maps_hdr: "包含关卡 ({n}) · 点击复制",
+      cli_insp_copy_all: "复制全部",
+      cli_insp_files_hdr: "VPK 文件 ({n})",
+      cli_insp_copy_title: "复制战役 / Mod 名称",
+      cli_insp_copy_wid: "点击复制工坊 ID",
+      cli_insp_author: "作者：{author}",
+      cli_insp_no_cover: "本地暂无封面图",
+      cli_status_toggle_tip: "点击直接切换启用 / 禁用",
+      cli_local_vpk_tag: "本地 VPK",
+      cli_local_vpk_tip: "非工坊数字文件名（手动放置在 addons 根目录）：{file}",
+      cli_insp_search_ws: "在创意工坊搜索同名作品",
+      sub_insp_empty_title: "选择一项查看详情",
+      sub_insp_empty_desc: "点击左侧列表任意工坊条目，在此预览封面、复制名称/ID 或快捷下载与管理",
+      sub_insp_dl_now: "下载 / 更新",
+      sub_insp_up_to_date: "本地已最新",
+      sub_insp_updated_at: "最后更新：{date}",
+      sub_insp_tags_hdr: "工坊标签",
+      sub_insp_path_hdr: "本地文件路径",
       cli_size_tip: "总占用 {total} · 已启用 {enabled}",
       cli_disable_maps: "禁全部战役",
       cli_enable_all: "全部启用",
@@ -144,7 +171,7 @@
       btn_logout: "退出/注销",
       mode_ondemand: "按需加载模式 (秒启, 投票时挂载)",
       mode_full: "未开启按需模式",
-      btn_check: "读取订阅 / 检测更新",
+      btn_check: "同步订阅 / 检测更新",
       btn_download: "下载 / 更新",
       btn_index: "重建索引",
       btn_stop: "中止任务",
@@ -155,14 +182,15 @@
       btn_search: "搜索创意工坊",
       sub_title: "Steam 创意工坊订阅列表",
       stat_total: "共",
+      stat_ok: "已下载",
       stat_missing: "未下载",
       stat_update: "可更新",
       stat_checked: "已勾选",
       btn_sel_all: "全选",
       btn_sel_pending: "仅选未下载/需更新",
       btn_sel_none: "取消全选",
-      btn_unsub_selected: "取消订阅选中",
-      btn_del_manual: "删除选中手动项",
+      btn_unsub_selected: "取消订阅",
+      btn_del_manual: "删除",
       sub_filter_ph: "筛选地图名称或工坊 ID...",
       flt_st_all: "全部状态",
       flt_st_ok: "已下载",
@@ -178,9 +206,16 @@
       flt_empty_title: "没有符合筛选条件的地图",
       flt_empty_desc: "尝试清空关键词或重置状态、来源筛选条件",
       no_unsub_sel: "请先在列表中勾选至少一个要取消订阅的地图。",
-      confirm_unsub_sel: "确定要从 Steam 账号取消订阅已勾选的 {n} 个创意工坊地图吗？\n\n取消订阅后将自动删除本地已下载的对应地图文件（手动添加列表中的地图将保留）。",
+      no_unsub_only_local: "所选条目均未在 Steam 账号订阅（属于手动项或本地 addons），如需删除本地文件请点击「删除」。",
+      confirm_unsub_sel: "确定要从 Steam 账号取消订阅已勾选的 {n} 个创意工坊地图吗？\n\n取消订阅后将自动删除本地对应的地图文件（手动添加列表中的条目将保留）。",
+      confirm_unsub_sel_skip_local: "已勾选条目中有 {n} 个为 Steam 订阅项（已自动跳过 {skip} 个未订阅的手动/本地项）。\n\n确定从 Steam 账号取消订阅这 {n} 项并删除本地对应地图文件吗？",
       ws_unsub_clean_ok: "已取消订阅 {n} 项并清理本地文件（释放 {size}）。",
       sub_auth_qr_unsub: "立即扫码登录并取消订阅",
+      no_del_sel: "请先在列表中勾选至少一个要删除的条目。",
+      no_del_nothing_local: "所选条目均为未下载的纯订阅项，本地没有可删除的文件；如需退订请点击「取消订阅」。",
+      confirm_del_local_title: "确认删除本地文件",
+      del_local_ok: "已删除 {n} 项（清理 {files} 个本地文件，释放 {size}）。",
+      del_local_manual_only_ok: "已移除 {n} 个手动添加条目。",
       col_idx: "#",
       col_chk: "选",
       col_wid: "工坊 ID",
@@ -189,7 +224,7 @@
       col_status: "状态",
       col_source: "来源",
       empty_title: "暂无地图订阅数据",
-      empty_desc: "点击上方「读取订阅 / 检测更新」加载账号订阅，或切换到「创意工坊浏览」搜索并添加地图",
+      empty_desc: "点击上方「同步订阅 / 检测更新」加载账号订阅，或切换到「创意工坊浏览」搜索并添加地图",
       log_title: "运行日志",
       btn_copy_log: "复制",
       btn_clear: "清空日志",
@@ -208,6 +243,8 @@
       confirm_disable: "将关闭服务端按需加载模式并清理服务端 workshop 挂载点（不会改变客户端 addons 文件夹）。\n\n请确保已关闭 srcds.exe，确认继续？",
       need_admin_title: "需要管理员权限",
       need_admin_symlink: "创建软连接需要管理员权限（或在 Windows 设置中开启「开发人员模式」）。\n\n是否立即以管理员身份重启本工具？",
+      cross_drive_title: "无法跨盘创建零空间硬链接",
+      cross_drive_msg: "检测到地图源文件与「按需地图库」不在同一个盘符（NTFS 硬链接无法跨盘，且服务端加载 0 KB 软连接会闪退）。\n\n请打开「设置」，将「按需地图库」路径改到与地图相同的盘符下，即可免管理员权限完成建库。\n\n是否立即打开设置？",
       no_report: "尚未生成 _sync_report.txt，请先执行一次「重建索引」。",
       report_title: "同步与战役分组报告",
       btn_open_external: "用记事本打开",
@@ -228,6 +265,10 @@
       src_client: "客户端工坊",
       src_addons: "客户端 addons",
       src_cache: "离线缓存",
+      src_manual_cache: "手动冷库",
+      src_srv_addons: "服务端 addons",
+      src_srv_ws: "服务端 workshop",
+      sub_local_vpk_badge: "本地 VPK",
       qr_title: "Steam 手机 App 扫码登录",
       qr_hint: "请使用手机 Steam App 扫描下方二维码确认登录",
       qr_loading: "正在向 Steam 获取登录二维码...",
@@ -315,6 +356,101 @@
       acc_tag_local: "本机只读",
       ws_auth_ok: "✓ {name} · 可订阅",
       ws_auth_need: "扫码授权订阅",
+      // Global unified UI & Settings modal strings
+      nav_my_library: "我的图库",
+      header_acc_unset: "未登录",
+      header_settings: "设置",
+      cli_a2s_short: "A2S",
+      cli_a2s_sync_short: "查服启图",
+      cli_a2s_connect_short: "连服",
+      cli_a2s_auto_short: "监听",
+      cli_a2s_reconnect_short: "自动重连",
+      cli_preset_apply_short: "应用",
+      cli_preset_save_short: "保存",
+      cli_lib_title: "我的图库 (本地 VPK + 工坊订阅)",
+      cli_stat_pending: "未下载 / 更新",
+      cli_rescan_short: "扫描本地",
+      cli_sync_subs: "同步订阅 / 检测更新",
+      btn_stop_short: "中止",
+      cli_keep_mods_short: "切图保留 Mod",
+      cli_st_pending: "未下载 / 可更新",
+      cli_st_cloud_missing: "未下载",
+      cli_upd_tag: "↑ 可更新",
+      btn_report_short: "同步报告",
+      cold_toggle_on: "按需冷加载",
+      cold_toggle_off: "按需冷加载",
+      scope_all_short: "全部",
+      scope_maps_short: "仅战役",
+      settings_modal_title: "环境目录、Steam 账号与下载设置",
+      settings_sec_paths: "目录路径",
+      settings_sec_acc: "Steam 账号与云端订阅授权",
+      settings_sec_dl: "下载通道与并发线程",
+      settings_dl_hint: "推荐 HTTP 多线程（支持 1～16 线程分片 + 断点续传 + 自动走系统代理）",
+      btn_done_settings: "完成",
+      cli_insp_dl_btn: "立即下载",
+      cli_insp_update_btn: "更新此项",
+      cli_engine_hint_fmt: "{engine} · {threads} 线程",
+      cli_dl_none_pending: "当前没有未下载或可更新的条目（可先点击「同步订阅 / 检测更新」检查云端状态）。",
+      cli_no_local_to_toggle: "已勾选条目均为未下载项，请先下载后再启用/禁用。",
+      cli_no_wid_for_unsub: "已勾选条目中没有关联 Steam 工坊订阅的项目（纯本地 VPK 请使用「删除」）。",
+      cli_no_del_target: "已勾选条目没有可删除的本地文件或手动记录。",
+      terminal_summary_idle: "就绪",
+      terminal_summary_running: "任务执行中...",
+      // 3-State Inspector Drawer strings
+      insp_checked_one: "✓ 已勾选 1 项",
+      insp_clear_sel: "✕ 取消勾选",
+      insp_ov_cli_title: "我的图库概览",
+      insp_ov_srv_title: "服务端订阅概览",
+      insp_ov_status_ok: "本地正常",
+      insp_ov_status_warn: "有待处理",
+      insp_kpi_total_size: "总占用 · {n} VPK",
+      insp_kpi_enabled_size: "已启用 · {n} 项",
+      insp_kpi_camp_mod: "三方战役 / Mod",
+      insp_kpi_pending: "未下载 / 可更新",
+      insp_kpi_pending_val: "{n} 项",
+      insp_kpi_srv_total: "当前范围订阅总数",
+      insp_kpi_srv_size: "条目累计体积",
+      insp_kpi_srv_ok: "本地已最新",
+      insp_health_ok: "✓ 当前已启用 VPK 无文件冲突",
+      insp_global_tools: "全局快捷工具",
+      insp_disable_all_camps: "一键禁用全部三方战役（保留 Mod）",
+      insp_srv_select_pending: "勾选全部待下载 / 更新 ({n})",
+      insp_srv_cold_on: "按需冷加载：已开启",
+      insp_srv_cold_off: "按需冷加载：未开启",
+      cold_desc_on: "已开启 · 零空间软连接秒启，投票换图动态挂载",
+      cold_desc_off: "未开启 · 当前为常规全量加载模式",
+      insp_all_enable: "全部启用",
+      insp_all_disable: "全部禁用",
+      confirm_enable_all: "确定将本地全部 {n} 个 VPK（含所有三方战役与 Mod）一次性启用吗？\n\n注意：同时启用大量三方战役可能引起地图资源冲突。",
+      confirm_disable_all: "确定将本地全部 {n} 个 VPK（含所有战役与 Mod）一次性禁用吗？",
+      insp_srv_all_uptodate: "✓ 当前 {n} 项均为本地最新，无需下载",
+      insp_srv_empty_hint: "点击右上角「同步订阅 / 检测更新」即可拉取账号工坊列表",
+      insp_cli_tips_html: "<strong>快捷操作</strong><br/>• <b>单击行</b>：选中该项并在右侧查看详情<br/>• <b>点复选框 / Shift</b>：追加多选进入批量面板<br/>• <b>双击行</b>：快速切换启用 / 禁用<br/>• <b>右键名称 / ID</b>：直接复制，零干扰",
+      insp_srv_tips_html: "<strong>快捷操作</strong><br/>• <b>单击行</b>：选中该项并在右侧查看详情<br/>• <b>点复选框 / Shift</b>：追加多选进入批量面板<br/>• <b>表头复选框</b>：一键全选 / 清空当前列表<br/>• <b>右键名称 / ID</b>：直接复制，零干扰",
+      insp_batch_count: "已勾选 {n} 项",
+      insp_batch_cli_meta: "{camps} 战役 · {mods} Mod · 共 {vpks} VPK · 总计 {size}",
+      insp_batch_cli_status: "状态：{on} 已启用 / {off} 已禁用{pend}",
+      insp_batch_pend_suffix: " / {n} 待下载更新",
+      insp_batch_srv_meta: "共 {n} 个工坊条目 · 累计 {size}",
+      insp_batch_srv_status: "状态：{ok} 已下载 / {upd} 可更新 / {miss} 未下载",
+      insp_batch_dl_btn: "批量下载 / 更新 ({n})",
+      insp_batch_en_btn: "批量启用 ({n})",
+      insp_batch_dis_btn: "批量禁用 ({n})",
+      insp_batch_unsub_btn: "批量取消订阅",
+      insp_batch_del_btn: "批量删除",
+      insp_batch_list_hdr: "已选清单（点 × 可单项移出）",
+      insp_batch_more: "… 还有 {n} 项未展开",
+      // Server Deployment Mode (Dedicated vs Client Reuse)
+      settings_sec_deploy: "地图存储来源（部署模式）",
+      settings_deploy_auto: "首启按本机环境自动推荐",
+      deploy_dedicated_title: "独立服务器（无需客户端）",
+      deploy_dedicated_desc: "适合云主机 / 独立开服机：仅填服务端与地图库，地图自动下载至地图库 _workshop_cache。",
+      deploy_reuse_title: "同机复用客户端（零重复下载）",
+      deploy_reuse_desc: "适合本机兼跑客户端 + 服务端：直接软连接复用本机客户端工坊地图，省去重复占盘。",
+      btn_detect_client: "自动探测",
+      settings_dedicated_note: "当前为独立服务器模式：无需安装 L4D2 客户端，所有工坊地图自动下载并缓存在按需地图库 _workshop_cache 目录（不影响切回客户端模式）。",
+      detect_client_ok: "已自动探测到客户端目录：{path}",
+      detect_client_fail: "未在本机自动探测到 Steam L4D2 客户端，请手动点击「浏览」选择。",
     },
     en: {
       title: "L4D2 Workshop & Map Manager · Server",
@@ -339,7 +475,7 @@
       cat_mod: "Other Mod",
       need_client_or_lib: "Please configure Client Dir or Map Library path first.",
       cli_rescan: "Rescan VPKs",
-      cli_open_dir: "Open addons",
+      cli_open_dir: "Addons Dir",
       cli_launch_game: "Launch L4D2",
       cli_a2s_label: "Server Addr (A2S)",
       cli_a2s_sync: "Query & Match",
@@ -393,6 +529,33 @@
       cli_solo_tip: "Enable only this campaign and disable all other campaigns (keep Mods)",
       cli_detail_btn: "Details",
       cli_detail_tip: "Open Steam Workshop detail gallery & description",
+      cli_insp_empty_title: "Select an Item",
+      cli_insp_empty_desc: "Click any campaign or Mod on the left to inspect cover, map codes, conflicts, and toggle quickly.",
+      cli_insp_enable: "Enable",
+      cli_insp_disable: "Disable",
+      cli_insp_enable_camp: "Enable Campaign",
+      cli_insp_disable_camp: "Disable Campaign",
+      cli_insp_open_ws: "View Full Workshop Details",
+      cli_insp_conflict_fmt: "⚠ Overlaps with {n} item(s)",
+      cli_insp_inspect: "Inspect →",
+      cli_insp_maps_hdr: "Maps ({n}) · Click to Copy",
+      cli_insp_copy_all: "Copy All",
+      cli_insp_files_hdr: "VPK Files ({n})",
+      cli_insp_copy_title: "Copy Campaign / Mod Title",
+      cli_insp_copy_wid: "Click to Copy Workshop ID",
+      cli_insp_author: "By {author}",
+      cli_insp_no_cover: "No Local Preview",
+      cli_status_toggle_tip: "Click to toggle Enabled / Disabled",
+      cli_local_vpk_tag: "Local VPK",
+      cli_local_vpk_tip: "Non-Workshop VPK in addons folder: {file}",
+      cli_insp_search_ws: "Search on Workshop",
+      sub_insp_empty_title: "Select an Item",
+      sub_insp_empty_desc: "Click any Workshop item on the left to preview cover, copy title/ID, download, or manage.",
+      sub_insp_dl_now: "Download / Update",
+      sub_insp_up_to_date: "Up to Date",
+      sub_insp_updated_at: "Updated: {date}",
+      sub_insp_tags_hdr: "Workshop Tags",
+      sub_insp_path_hdr: "Local File Path",
       cli_size_tip: "Total {total} · Enabled {enabled}",
       cli_disable_maps: "Disable All Campaigns",
       cli_enable_all: "Enable All",
@@ -452,7 +615,7 @@
       btn_logout: "Logout",
       mode_ondemand: "On-Demand Mode (Instant Boot, Mount on Vote)",
       mode_full: "On-Demand Mode Disabled",
-      btn_check: "Load Subscriptions / Check Updates",
+      btn_check: "Sync / Check Updates",
       btn_download: "Download / Update",
       btn_index: "Rebuild Index",
       btn_stop: "Stop Task",
@@ -463,14 +626,15 @@
       btn_search: "Search Workshop",
       sub_title: "Steam Workshop Subscriptions",
       stat_total: "Total",
+      stat_ok: "Downloaded",
       stat_missing: "Missing",
       stat_update: "Update",
       stat_checked: "Checked",
       btn_sel_all: "Select All",
       btn_sel_pending: "Select Pending",
       btn_sel_none: "Clear",
-      btn_unsub_selected: "Unsubscribe Selected",
-      btn_del_manual: "Delete Manual",
+      btn_unsub_selected: "Unsubscribe",
+      btn_del_manual: "Delete",
       sub_filter_ph: "Filter map name or Workshop ID...",
       flt_st_all: "All Status",
       flt_st_ok: "Downloaded",
@@ -486,9 +650,16 @@
       flt_empty_title: "No Matching Maps",
       flt_empty_desc: "Try clearing the filter keyword or resetting status/source filters.",
       no_unsub_sel: "Please check at least one map in the list to unsubscribe.",
-      confirm_unsub_sel: "Unsubscribe {n} checked Workshop item(s) from your Steam account?\n\nDownloaded local files for these items will be automatically deleted (manually added items are kept).",
+      no_unsub_only_local: "Selected items are not subscribed on Steam (manual/local addons only). Use \"Delete\" to remove local files.",
+      confirm_unsub_sel: "Unsubscribe {n} checked Workshop item(s) from your Steam account?\n\nDownloaded local files for these items will be deleted automatically (manually added items are kept).",
+      confirm_unsub_sel_skip_local: "{n} checked item(s) are Steam subscriptions ({skip} unsubscribed local/manual item(s) skipped).\n\nUnsubscribe these {n} item(s) and delete their local files?",
       ws_unsub_clean_ok: "Unsubscribed {n} item(s) and freed {size} locally.",
       sub_auth_qr_unsub: "QR Login & Unsubscribe",
+      no_del_sel: "Please check at least one item in the list to delete.",
+      no_del_nothing_local: "Selected items are undownloaded Steam subscriptions with no local files. Use \"Unsubscribe\" to remove them from your Steam account.",
+      confirm_del_local_title: "Confirm Local Deletion",
+      del_local_ok: "Deleted {n} item(s) ({files} local file(s), freed {size}).",
+      del_local_manual_only_ok: "Removed {n} manual item(s).",
       col_idx: "#",
       col_chk: "Sel",
       col_wid: "Workshop ID",
@@ -497,7 +668,7 @@
       col_status: "Status",
       col_source: "Source",
       empty_title: "No Workshop Maps Loaded",
-      empty_desc: "Click \"Load Subscriptions / Check Updates\" or switch to \"Workshop Browser\" to discover and add maps.",
+      empty_desc: "Click \"Sync / Check Updates\" above or switch to \"Workshop Browser\" to discover and add maps.",
       log_title: "Console Output",
       btn_copy_log: "Copy",
       btn_clear: "Clear Log",
@@ -516,6 +687,8 @@
       confirm_disable: "This will disable on-demand mode and clear the server workshop mount (client addons will not be touched).\n\nMake sure srcds.exe is closed. Continue?",
       need_admin_title: "Administrator Privileges Required",
       need_admin_symlink: "Creating symlinks requires Administrator privileges (or Windows Developer Mode).\n\nRestart this tool as Administrator now?",
+      cross_drive_title: "Cross-Drive Hardlink Not Supported",
+      cross_drive_msg: "Map source files and the On-Demand Map Library are on different drives (NTFS hardlinks cannot cross drives, and srcds.exe crashes on 0 KB symlinks).\n\nOpen Settings and place the On-Demand Map Library on the same drive as your map files — no Administrator privileges required.\n\nOpen Settings now?",
       no_report: "_sync_report.txt not found yet. Please run Rebuild Index first.",
       report_title: "Sync & Campaign Grouping Report",
       btn_open_external: "Open in Editor",
@@ -536,6 +709,10 @@
       src_client: "Client Workshop",
       src_addons: "Client addons",
       src_cache: "Offline Cache",
+      src_manual_cache: "Manual Cache",
+      src_srv_addons: "Server addons",
+      src_srv_ws: "Server workshop",
+      sub_local_vpk_badge: "Local VPK",
       qr_title: "Steam Mobile App QR Login",
       qr_hint: "Scan the QR code below with the Steam Mobile App to sign in",
       qr_loading: "Requesting QR code from Steam...",
@@ -623,6 +800,101 @@
       acc_tag_local: "Local Only",
       ws_auth_ok: "✓ {name} · Ready",
       ws_auth_need: "QR Auth to Subscribe",
+      // Global unified UI & Settings modal strings
+      nav_my_library: "My Library",
+      header_acc_unset: "Sign In",
+      header_settings: "Settings",
+      cli_a2s_short: "A2S",
+      cli_a2s_sync_short: "Sync Map",
+      cli_a2s_connect_short: "Connect",
+      cli_a2s_auto_short: "Watch",
+      cli_a2s_reconnect_short: "Reconn",
+      cli_preset_apply_short: "Apply",
+      cli_preset_save_short: "Save",
+      cli_lib_title: "My Library",
+      cli_stat_pending: "Pending",
+      cli_rescan_short: "Scan Local",
+      cli_sync_subs: "Sync / Check Updates",
+      btn_stop_short: "Stop",
+      cli_keep_mods_short: "Keep Mods",
+      cli_st_pending: "Undownloaded / Updates",
+      cli_st_cloud_missing: "Not Downloaded",
+      cli_upd_tag: "↑ Update",
+      btn_report_short: "Report",
+      cold_toggle_on: "On-Demand Cold",
+      cold_toggle_off: "On-Demand Cold",
+      scope_all_short: "All",
+      scope_maps_short: "Campaigns",
+      settings_modal_title: "Paths, Steam Account & Download Settings",
+      settings_sec_paths: "Directories",
+      settings_sec_acc: "Steam Account & Cloud Auth",
+      settings_sec_dl: "Download Engine & Threads",
+      settings_dl_hint: "HTTP Multi-Thread recommended (1-16 chunks, resume support & system proxy)",
+      btn_done_settings: "Done",
+      cli_insp_dl_btn: "Download Now",
+      cli_insp_update_btn: "Update Now",
+      cli_engine_hint_fmt: "{engine} · {threads}T",
+      cli_dl_none_pending: "No items need downloading or updating (click 'Sync Subs / Updates' first).",
+      cli_no_local_to_toggle: "Selected items are not downloaded yet. Download them first.",
+      cli_no_wid_for_unsub: "No Steam-subscribed items in selection (use Delete for local VPKs).",
+      cli_no_del_target: "No local files or manual items to delete in selection.",
+      terminal_summary_idle: "Idle",
+      terminal_summary_running: "Running...",
+      // 3-State Inspector Drawer strings
+      insp_checked_one: "✓ 1 Item Selected",
+      insp_clear_sel: "✕ Clear",
+      insp_ov_cli_title: "My Library Overview",
+      insp_ov_srv_title: "Subscriptions Overview",
+      insp_ov_status_ok: "Healthy",
+      insp_ov_status_warn: "Action Needed",
+      insp_kpi_total_size: "Total · {n} VPKs",
+      insp_kpi_enabled_size: "Enabled · {n}",
+      insp_kpi_camp_mod: "Campaigns / Mods",
+      insp_kpi_pending: "Undownloaded / Updates",
+      insp_kpi_pending_val: "{n} items",
+      insp_kpi_srv_total: "Scoped Subscriptions",
+      insp_kpi_srv_size: "Combined Size",
+      insp_kpi_srv_ok: "Up to Date",
+      insp_health_ok: "✓ No conflicts among enabled VPKs",
+      insp_global_tools: "Quick Actions",
+      insp_disable_all_camps: "Disable All Campaigns (Keep Mods)",
+      insp_srv_select_pending: "Select All Pending ({n})",
+      insp_srv_cold_on: "On-Demand Cold Loader: ON",
+      insp_srv_cold_off: "On-Demand Cold Loader: OFF",
+      cold_desc_on: "Enabled · Zero-space symlinks & dynamic vote mount",
+      cold_desc_off: "Disabled · Standard full-load mode",
+      insp_all_enable: "Enable All",
+      insp_all_disable: "Disable All",
+      confirm_enable_all: "Enable all {n} local VPKs (campaigns & mods) at once?\n\nNote: Enabling many custom campaigns simultaneously may cause asset conflicts.",
+      confirm_disable_all: "Disable all {n} local VPKs (campaigns & mods) at once?",
+      insp_srv_all_uptodate: "✓ All {n} items are up to date locally",
+      insp_srv_empty_hint: "Click 'Sync Subs / Check Updates' above to fetch your Workshop list",
+      insp_cli_tips_html: "<strong>Quick Tips</strong><br/>• <b>Click row</b>: Select item & inspect details<br/>• <b>Checkbox / Shift</b>: Multi-select for batch actions<br/>• <b>Double-click row</b>: Quick enable / disable<br/>• <b>Right-click title / ID</b>: Instant copy",
+      insp_srv_tips_html: "<strong>Quick Tips</strong><br/>• <b>Click row</b>: Select item & inspect details<br/>• <b>Checkbox / Shift</b>: Multi-select for batch actions<br/>• <b>Header checkbox</b>: Select / clear all visible<br/>• <b>Right-click title / ID</b>: Instant copy",
+      insp_batch_count: "{n} Items Selected",
+      insp_batch_cli_meta: "{camps} campaigns · {mods} mods · {vpks} VPKs · {size}",
+      insp_batch_cli_status: "Status: {on} enabled / {off} disabled{pend}",
+      insp_batch_pend_suffix: " / {n} pending",
+      insp_batch_srv_meta: "{n} Workshop items · Total {size}",
+      insp_batch_srv_status: "Status: {ok} downloaded / {upd} updates / {miss} missing",
+      insp_batch_dl_btn: "Batch Download / Update ({n})",
+      insp_batch_en_btn: "Enable ({n})",
+      insp_batch_dis_btn: "Disable ({n})",
+      insp_batch_unsub_btn: "Batch Unsubscribe",
+      insp_batch_del_btn: "Batch Delete",
+      insp_batch_list_hdr: "Selected Items (click × to remove)",
+      insp_batch_more: "… and {n} more items",
+      // Server Deployment Mode (Dedicated vs Client Reuse)
+      settings_sec_deploy: "Map Storage Mode (Server Deployment)",
+      settings_deploy_auto: "Auto-recommended on launch",
+      deploy_dedicated_title: "Dedicated Server (No Client)",
+      deploy_dedicated_desc: "For VPS / standalone hosts: only Server & Library paths needed; maps download to _workshop_cache.",
+      deploy_reuse_title: "Co-located Client Reuse",
+      deploy_reuse_desc: "For same-PC client + server: symlink maps from your Steam L4D2 client to avoid duplicate downloads.",
+      btn_detect_client: "Detect",
+      settings_dedicated_note: "Dedicated Server mode: no L4D2 client required. All Workshop maps download to <Library>/_workshop_cache (Client Mode remains unaffected).",
+      detect_client_ok: "Detected L4D2 client directory: {path}",
+      detect_client_fail: "Could not auto-detect Steam L4D2 client. Click Browse to locate it manually.",
     },
   };
 
@@ -634,15 +906,21 @@
     logCollapsed: false,
     running: false,
     coldMode: false,
+    serverReuseClient: false,
     isMaximized: false,
     accounts: [],
     activeAccountId: "",
     subScope: "all", // "all" | "maps"
-    items: [],
+    items: [], // Server mode subscription/local list
+    clientSubItems: [], // Client mode cloud subscription/update list (isolated when serverReuseClient=false)
+    serverItemsReuse: null, // boolean | null: serverReuseClient value when state.items was last scanned
+    activeTaskMode: "", // "server" | "client" | ""
     manualWids: new Set(),
     subscribedWids: new Set(),
     subscribingWids: new Set(),
     pendingSubRequest: null,
+    subSelectedWid: "",
+    subLastCheckIdx: -1,
     checkedWids: new Set(),
     downloadingWids: new Set(),
     downloadQueueOrder: new Map(),
@@ -669,6 +947,7 @@
     cliPresets: [],
     cliGroupView: true,
     cliExpandedGroups: new Set(),
+    cliSelectedKey: "",
     cliCheckedKeys: new Set(),
     cliVisibleCheckKeys: [],
     cliLastCheckIdx: -1,
@@ -690,7 +969,7 @@
     cliA2sLastMap: "",
     cliA2sLastErr: "",
     dlMode: "http",
-    dlThreads: 8,
+    dlThreads: 16,
     logProgressEls: new Map(),
     conflictModalTab: "all",
     conflictModalFilterKey: "",
@@ -768,9 +1047,19 @@
     return out;
   }
 
+  function getActiveSubItems() {
+    return state.appMode === "client" ? state.clientSubItems : state.items;
+  }
+
+  function isDownloadVisibleInMode(viewMode) {
+    if (!state.activeTaskMode) return true;
+    if (state.serverReuseClient) return true;
+    return state.activeTaskMode === viewMode;
+  }
+
   function isWidInLocalList(wid) {
     const w = String(wid);
-    return state.manualWids.has(w) || state.items.some((it) => String(it.wid) === w);
+    return state.manualWids.has(w) || getActiveSubItems().some((it) => String(it.wid) === w);
   }
 
   const COPY_ICON_SVG = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
@@ -935,6 +1224,10 @@
       // Stop any playing video iframe cleanly
       $("ws-stage").innerHTML = "";
     }
+    if (id === "modal-settings") {
+      persistPathsNow();
+      persistDownloadPrefsNow();
+    }
   }
 
   function openLightbox(url) {
@@ -992,9 +1285,34 @@
     const subEl = document.querySelector(".brand-subtitle");
     if (titleEl) titleEl.textContent = tr(isClient ? "title_client" : "title");
     if (subEl) subEl.textContent = tr(isClient ? "subtitle_client" : "subtitle");
-    const mgrLbl = $("tab-manager-label");
-    if (mgrLbl) mgrLbl.textContent = tr(isClient ? "nav_manager_client" : "nav_manager");
+    const homeLbl = $("tab-home-label");
+    if (homeLbl) homeLbl.textContent = tr(isClient ? "nav_my_library" : "nav_manager");
     updateSubScopeUI();
+    updateHeaderAccountPill();
+    updateServerDeployModeUI();
+  }
+
+  function updateServerDeployModeUI() {
+    const isClientApp = state.appMode === "client";
+    const reuse = Boolean(state.serverReuseClient);
+    const btnDed = $("btn-deploy-dedicated");
+    const btnReuse = $("btn-deploy-reuse");
+    if (btnDed) {
+      btnDed.classList.toggle("active", !reuse);
+      btnDed.setAttribute("aria-checked", String(!reuse));
+    }
+    if (btnReuse) {
+      btnReuse.classList.toggle("active", reuse);
+      btnReuse.setAttribute("aria-checked", String(reuse));
+    }
+    const clientField = $("path-field-client");
+    if (clientField) {
+      clientField.classList.toggle("hidden", !isClientApp && !reuse);
+    }
+    const dedNote = $("settings-dedicated-note");
+    if (dedNote) {
+      dedNote.classList.toggle("hidden", isClientApp || reuse);
+    }
   }
 
   async function switchAppMode(newMode, persist = true) {
@@ -1009,6 +1327,9 @@
     }
     applyAppModeUI();
     renderTable();
+    if (target === "client") {
+      renderClientTable();
+    }
 
     if (persist && api()) {
       const res = await api().set_app_mode(target);
@@ -1021,7 +1342,7 @@
     // Smoothly align current view with the active mode
     if (target === "server" && state.view === "client") {
       switchView("manager");
-    } else if (target === "client" && (changed && state.view === "manager")) {
+    } else if (target === "client" && state.view === "manager") {
       switchView("client");
     } else if (target === "client" && state.view === "client" && !state.cliLoadedOnce) {
       refreshClientAddons();
@@ -1056,14 +1377,23 @@
   }
 
   function switchView(view) {
+    if (view === "home") {
+      view = state.appMode === "client" ? "client" : "manager";
+    }
     if (view !== "client" && view !== "workshop") view = "manager";
     state.view = view;
-    $("tab-client").classList.toggle("active", state.view === "client");
-    $("tab-manager").classList.toggle("active", state.view === "manager");
-    $("tab-workshop").classList.toggle("active", state.view === "workshop");
+    const isWs = state.view === "workshop";
+    const tabHome = $("tab-home");
+    const tabWs = $("tab-workshop");
+    if (tabHome) tabHome.classList.toggle("active", !isWs);
+    if (tabWs) tabWs.classList.toggle("active", isWs);
     $("view-client").classList.toggle("hidden", state.view !== "client");
     $("view-manager").classList.toggle("hidden", state.view !== "manager");
-    $("view-workshop").classList.toggle("hidden", state.view !== "workshop");
+    $("view-workshop").classList.toggle("hidden", !isWs);
+
+    // Shared collapsible console is visible in both Client & Server views, hidden on Workshop browser
+    const termCard = $("terminal-card");
+    if (termCard) termCard.classList.toggle("hidden", isWs);
 
     if (state.view === "client" && (!state.cliLoadedOnce || state.cliDirty)) {
       refreshClientAddons();
@@ -1140,23 +1470,55 @@
     const txt = $("status-badge-text");
     if (txt) txt.textContent = tr("badge_running");
 
-    ["btn-check", "btn-download", "btn-index", "btn-enable", "btn-disable"].forEach((id) => {
+    ["btn-check", "btn-download", "btn-index", "btn-toggle-cold", "btn-cli-sync-subs", "btn-cli-download"].forEach((id) => {
       const el = $(id);
       if (el) el.disabled = state.running;
     });
-    $("btn-stop").disabled = !state.running;
+    const btnStop = $("btn-stop");
+    if (btnStop) {
+      btnStop.classList.toggle("hidden", !state.running);
+      btnStop.disabled = !state.running;
+    }
+    const btnCliStop = $("btn-cli-stop");
+    if (btnCliStop) {
+      btnCliStop.classList.toggle("hidden", !state.running);
+      btnCliStop.disabled = !state.running;
+    }
   }
 
   function updateModeUI() {
-    const pill = $("mode-pill");
-    pill.classList.toggle("enabled", state.coldMode);
-    $("mode-pill-text").textContent = tr(state.coldMode ? "mode_ondemand" : "mode_full");
+    const toggleBtn = $("btn-toggle-cold");
+    if (toggleBtn) {
+      toggleBtn.classList.toggle("enabled", state.coldMode);
+      toggleBtn.title = tr(state.coldMode ? "mode_ondemand" : "mode_full");
+    }
+    const txt = $("cold-toggle-text");
+    if (txt) {
+      txt.textContent = tr(state.coldMode ? "cold_toggle_on" : "cold_toggle_off");
+    }
+    const pill = $("cold-status-pill");
+    if (pill) {
+      pill.classList.toggle("enabled", state.coldMode);
+    }
+    const desc = $("cold-status-desc");
+    if (desc) {
+      desc.textContent = tr(state.coldMode ? "cold_desc_on" : "cold_desc_off");
+    }
+  }
+
+  function updateTerminalSummary(text) {
+    const el = $("terminal-summary");
+    if (!el) return;
+    const clean = String(text || "").replace(/\s+/g, " ").trim();
+    el.textContent = clean ? `· ${clean}` : "";
+    el.title = clean;
   }
 
   function updateLogCollapseUI() {
     const card = $("terminal-card");
-    card.classList.toggle("collapsed", state.logCollapsed);
-    $("btn-toggle-log").textContent = tr(state.logCollapsed ? "btn_expand" : "btn_collapse");
+    if (card) card.classList.toggle("collapsed", state.logCollapsed);
+    const btn = $("btn-toggle-log");
+    if (btn) btn.textContent = tr(state.logCollapsed ? "btn_expand" : "btn_collapse");
   }
 
   function syncPathInputs(cfg) {
@@ -1164,7 +1526,6 @@
     const map = [
       ["inp-srv", cfg.left4dead2_dir || ""],
       ["inp-client", cfg.client_left4dead2_dir || ""],
-      ["inp-client-view", cfg.client_left4dead2_dir || ""],
       ["inp-lib", cfg.library_root || ""],
       ["inp-steamcmd", cfg.steamcmd_exe || ""],
     ];
@@ -1173,6 +1534,32 @@
       if (!el) continue;
       el.value = val;
       el.title = val;
+    }
+  }
+
+  function updateHeaderAccountPill() {
+    const btn = $("btn-open-settings");
+    const nameEl = $("header-acc-name");
+    const active = (state.accounts || []).find(
+      (a) => String(a.account_id || a.steamid64 || "") === String(state.activeAccountId)
+    );
+    if (btn && nameEl) {
+      if (active) {
+        const displayName = active.persona_name || active.account_name || active.account_id;
+        const isQr = active.source === "qr";
+        nameEl.textContent = displayName;
+        btn.classList.toggle("authed", isQr);
+        btn.title = `${displayName} (${active.account_id || ""}) · ${tr(isQr ? "acc_tag_qr" : "acc_tag_local")}`;
+      } else {
+        nameEl.textContent = tr("header_acc_unset");
+        btn.classList.remove("authed");
+        btn.title = tr("settings_modal_title");
+      }
+    }
+    const hintBtn = $("btn-srv-engine-hint");
+    if (hintBtn) {
+      const engLabel = state.dlMode === "steamcmd" ? "SteamCMD" : "HTTP";
+      hintBtn.textContent = `⚙ ${tr("cli_engine_hint_fmt", { engine: engLabel, threads: clampDownloadThreads(state.dlThreads) })}`;
     }
   }
 
@@ -1185,6 +1572,7 @@
       opt.textContent = tr("no_acc");
       sel.appendChild(opt);
       updateWorkshopAuthPill();
+      updateHeaderAccountPill();
       return;
     }
     for (const acc of state.accounts) {
@@ -1203,6 +1591,7 @@
       state.activeAccountId = String(state.accounts[0].account_id || "");
     }
     updateWorkshopAuthPill();
+    updateHeaderAccountPill();
   }
 
   function updateWorkshopAuthPill() {
@@ -1234,9 +1623,15 @@
       if (raw === "客户端工坊") return { text: isManual ? `${tr("src_client")} · ${tr("src_manual")}` : tr("src_client"), manual: isManual };
       if (raw === "客户端 addons") return { text: isManual ? `${tr("src_addons")} · ${tr("src_manual")}` : tr("src_addons"), manual: isManual };
       if (raw === "离线缓存") return { text: isManual ? `${tr("src_cache")} · ${tr("src_manual")}` : tr("src_cache"), manual: isManual };
+      if (raw === "手动冷库") return { text: tr("src_manual_cache"), manual: true };
+      if (raw === "服务端 addons") return { text: tr("src_srv_addons"), manual: isManual };
+      if (raw === "服务端 workshop") return { text: tr("src_srv_ws"), manual: isManual };
       return { text: raw || tr("src_sub"), manual: isManual };
     }
     if (raw === "仅账号订阅") return { text: tr("src_sub"), manual: false };
+    if (raw === "手动冷库" || raw === "服务端 addons" || raw === "服务端 workshop") {
+      return { text: raw, manual: isManual };
+    }
     if (isManual && raw && !raw.includes("手动")) {
       return { text: `${raw} · 手动`, manual: true };
     }
@@ -1269,7 +1664,8 @@
       const wid = String(it.wid);
       if (q) {
         const title = String(it.title || "").toLowerCase();
-        if (!title.includes(q) && !wid.includes(q)) return false;
+        const mapsHit = Array.isArray(it.maps) && it.maps.some((m) => String(m || "").toLowerCase().includes(q));
+        if (!title.includes(q) && !wid.includes(q) && !mapsHit) return false;
       }
       if (stFlt !== "all") {
         if (stFlt === "checked") {
@@ -1290,12 +1686,782 @@
         const rawSrc = String(it.local_source || "");
         const isManual = Boolean(it.manual) || rawSrc.includes("手动");
         if (srcFlt === "client" && rawSrc !== "客户端工坊" && rawSrc !== "客户端 addons") return false;
-        if (srcFlt === "cache" && rawSrc !== "离线缓存") return false;
-        if (srcFlt === "manual" && !isManual && rawSrc !== "客户端 addons") return false;
+        if (srcFlt === "cache" && rawSrc !== "离线缓存" && rawSrc !== "手动冷库") return false;
+        if (srcFlt === "manual" && !isManual && rawSrc !== "客户端 addons" && rawSrc !== "服务端 addons" && rawSrc !== "服务端 workshop" && rawSrc !== "手动冷库") return false;
         if (srcFlt === "sub_only" && rawSrc !== "仅账号订阅") return false;
       }
       return true;
     });
+  }
+
+  function isSubItemSubscribed(it) {
+    if (!it) return false;
+    const wid = String(it.wid);
+    if (!/^\d+$/.test(wid)) return false;
+    if (typeof it.subscribed === "boolean") {
+      return it.subscribed || state.subscribedWids.has(wid);
+    }
+    return state.subscribedWids.has(wid) || String(it.local_source || "") === "仅账号订阅";
+  }
+
+  function hasSubItemLocalFile(it) {
+    if (!it) return false;
+    const src = String(it.local_source || "");
+    return (
+      src === "客户端 addons" ||
+      src === "客户端工坊" ||
+      src === "离线缓存" ||
+      src === "手动冷库" ||
+      src === "服务端 addons" ||
+      src === "服务端 workshop" ||
+      Boolean(it.is_local_vpk) ||
+      it.status === "ok" ||
+      it.status === "update"
+    );
+  }
+
+  async function unsubscribeSubItems(checkedItems) {
+    if (!checkedItems || !checkedItems.length) {
+      showToast(tr("no_unsub_sel"), "warn");
+      return;
+    }
+    const subTargets = checkedItems.filter(isSubItemSubscribed).map((it) => String(it.wid));
+    if (!subTargets.length) {
+      showToast(tr("no_unsub_only_local"), "warn");
+      return;
+    }
+    const skipCnt = checkedItems.length - subTargets.length;
+    const msg = skipCnt > 0
+      ? tr("confirm_unsub_sel_skip_local", { n: subTargets.length, skip: skipCnt })
+      : tr("confirm_unsub_sel", { n: subTargets.length });
+    const ok = await showConfirm(msg);
+    if (!ok) return;
+    requestWorkshopSubscribe(subTargets, true);
+  }
+
+  async function deleteSubItems(checkedItems) {
+    if (!api() || !checkedItems || !checkedItems.length) {
+      showToast(tr("no_del_sel"), "warn");
+      return;
+    }
+    const actionable = checkedItems.filter((it) => {
+      const isManual = Boolean(it.manual) || String(it.local_source || "").includes("手动") || state.manualWids.has(String(it.wid));
+      return isManual || hasSubItemLocalFile(it);
+    });
+    if (!actionable.length) {
+      showToast(tr("no_del_nothing_local"), "warn");
+      return;
+    }
+
+    const localOnlyItems = actionable.filter((it) => !isSubItemSubscribed(it));
+    const subLocalItems = actionable.filter((it) => isSubItemSubscribed(it));
+    const fileItems = actionable.filter(hasSubItemLocalFile);
+    const estBytes = fileItems.reduce((acc, it) => acc + (Number(it.size) || 0), 0);
+    const sizeStr = estBytes > 0 ? formatSize(estBytes) : "";
+
+    let confirmMsg = "";
+    if (state.lang === "en") {
+      const lines = [];
+      if (localOnlyItems.length) {
+        lines.push(`• Remove ${localOnlyItems.length} manual / local addons item(s) and delete their local VPK files.`);
+      }
+      if (subLocalItems.length) {
+        lines.push(`• Delete local files for ${subLocalItems.length} Steam subscribed item(s) (status becomes Missing; Steam subscription is NOT cancelled).`);
+      }
+      if (sizeStr) lines.push(`\nEstimated disk space to free: ~${sizeStr}`);
+      lines.push("\nContinue?");
+      confirmMsg = lines.join("\n");
+    } else {
+      const lines = [];
+      if (localOnlyItems.length) {
+        lines.push(`• 彻底删除 ${localOnlyItems.length} 个手动添加 / 客户端 addons 条目及对应本地文件（VPK、封面、软连接等）。`);
+      }
+      if (subLocalItems.length) {
+        lines.push(`• 仅清理 ${subLocalItems.length} 个已订阅条目的本地文件（状态切回「未下载」，不会取消 Steam 账号订阅；如需退订请用「取消订阅」）。`);
+      }
+      if (sizeStr) lines.push(`\n预计释放磁盘空间：约 ${sizeStr}`);
+      lines.push("\n确认继续删除？");
+      confirmMsg = lines.join("\n");
+    }
+
+    const ok = await showConfirm(confirmMsg, "confirm_del_local_title");
+    if (!ok) return;
+
+    const targets = actionable.map((it) => String(it.wid));
+    const res = await api().delete_local_items(targets);
+    const failedSet = new Set(((res && res.failed_wids) || []).map(String));
+    const succeededTargets = targets.filter((w) => !failedSet.has(w));
+    const tset = new Set(succeededTargets);
+    succeededTargets.forEach((w) => {
+      state.manualWids.delete(w);
+      state.checkedWids.delete(w);
+    });
+
+    const nextItems = [];
+    for (const it of state.items) {
+      const wid = String(it.wid);
+      if (!tset.has(wid)) {
+        nextItems.push(it);
+        continue;
+      }
+      if (isSubItemSubscribed(it)) {
+        it.manual = false;
+        it.status = "missing";
+        it.local_source = "仅账号订阅";
+        it.local_path = "";
+        it.missing_preview = false;
+        nextItems.push(it);
+      }
+    }
+    state.items = nextItems;
+    applyCurrentSubSort();
+    renderTable();
+    if (state.appMode === "client" || state.cliLoadedOnce) renderClientTable();
+    if (state.wsItems.length) renderWorkshopGrid();
+
+    const delFiles = Number((res && res.deleted_files) || 0);
+    const freedBytes = Number((res && res.freed_bytes) || 0);
+    if (delFiles > 0) {
+      state.cliDirty = true;
+      if (state.cliLoadedOnce || state.view === "client") refreshClientAddons();
+    }
+    if (failedSet.size > 0) {
+      const warnMsg = state.lang === "en"
+        ? `${failedSet.size} item(s) could not be deleted (files may be locked by L4D2). Close the game and retry.`
+        : `有 ${failedSet.size} 个条目因文件被占用未能删除（请先关闭 L4D2 后重试）。`;
+      appendLogs([`[警告] ${warnMsg}`]);
+      showToast(warnMsg, "warn");
+    } else if (delFiles > 0) {
+      const msg = tr("del_local_ok", { n: succeededTargets.length, files: delFiles, size: formatSize(freedBytes) });
+      appendLogs([`[完成] ${msg}`]);
+      showToast(msg, "ok");
+    } else {
+      const removed = Number((res && res.removed_manual) || succeededTargets.length);
+      const msg = tr("del_local_manual_only_ok", { n: removed });
+      appendLogs([`[完成] ${msg}`]);
+      showToast(msg, "ok");
+    }
+  }
+
+  function renderSubOverviewInspector(scoped) {
+    const emptyEl = $("sub-insp-empty");
+    const contentEl = $("sub-insp-content");
+    if (!emptyEl || !contentEl) return;
+
+    emptyEl.classList.add("hidden");
+    contentEl.classList.remove("hidden");
+    contentEl.innerHTML = "";
+
+    let totalBytes = 0;
+    let cntMissing = 0;
+    let cntUpdate = 0;
+    let cntOk = 0;
+    for (const it of scoped) {
+      totalBytes += Number(it.size || 0);
+      if (it.status === "missing") cntMissing++;
+      else if (it.status === "update") cntUpdate++;
+      else cntOk++;
+    }
+    const pendingTot = cntMissing + cntUpdate;
+
+    // 1. Hero KPI Overview Card
+    const hero = document.createElement("div");
+    hero.className = "insp-overview-hero";
+    const head = document.createElement("div");
+    head.className = "insp-ov-head";
+    head.innerHTML = `<h3 class="insp-ov-title">${escapeHtml(tr("insp_ov_srv_title"))}</h3><span class="badge-status ${pendingTot > 0 ? "update" : "ok"}">${escapeHtml(tr(pendingTot > 0 ? "insp_ov_status_warn" : "insp_ov_status_ok"))}</span>`;
+    hero.appendChild(head);
+
+    const kpiGrid = document.createElement("div");
+    kpiGrid.className = "insp-kpi-grid tabular";
+
+    const box1 = document.createElement("div");
+    box1.className = "insp-kpi-box";
+    box1.innerHTML = `<span class="insp-kpi-val mono">${scoped.length}</span><span class="insp-kpi-lbl">${escapeHtml(tr("insp_kpi_srv_total"))}</span>`;
+
+    const box2 = document.createElement("div");
+    box2.className = "insp-kpi-box";
+    box2.innerHTML = `<span class="insp-kpi-val mono">${escapeHtml(formatSize(totalBytes))}</span><span class="insp-kpi-lbl">${escapeHtml(tr("insp_kpi_srv_size"))}</span>`;
+
+    const box3 = document.createElement("button");
+    box3.type = "button";
+    box3.className = `insp-kpi-box${pendingTot > 0 ? " clickable" : ""}`;
+    box3.innerHTML = `<span class="insp-kpi-val ${pendingTot > 0 ? "warn" : ""} mono">${escapeHtml(tr("insp_kpi_pending_val", { n: pendingTot }))}</span><span class="insp-kpi-lbl">${escapeHtml(tr("insp_kpi_pending"))}</span>`;
+    if (pendingTot > 0) {
+      box3.addEventListener("click", () => {
+        scoped.forEach((it) => {
+          if (it.status === "missing" || it.status === "update") state.checkedWids.add(String(it.wid));
+        });
+        renderTable();
+      });
+    }
+
+    const box4 = document.createElement("div");
+    box4.className = "insp-kpi-box";
+    box4.innerHTML = `<span class="insp-kpi-val ok mono">${cntOk}</span><span class="insp-kpi-lbl">${escapeHtml(tr("insp_kpi_srv_ok"))}</span>`;
+
+    kpiGrid.append(box1, box2, box3, box4);
+    hero.appendChild(kpiGrid);
+    contentEl.appendChild(hero);
+
+    // 2. Cold Loader Status Banner
+    const coldBanner = document.createElement("div");
+    coldBanner.className = state.coldMode ? "insp-health-ok" : "cli-insp-conflict-box";
+    if (!state.coldMode) {
+      coldBanner.style.background = "var(--surface-subtle)";
+      coldBanner.style.borderColor = "var(--card-border)";
+      coldBanner.style.color = "var(--text-secondary)";
+      coldBanner.style.cursor = "default";
+    }
+    coldBanner.innerHTML = `<span>${escapeHtml(tr(state.coldMode ? "insp_srv_cold_on" : "insp_srv_cold_off"))}</span><span class="mono" style="font-size:10.5px;">${escapeHtml(state.dlMode === "steamcmd" ? "SteamCMD" : `HTTP·${clampDownloadThreads(state.dlThreads)}T`)}</span>`;
+    contentEl.appendChild(coldBanner);
+
+    // 3. Global Quick Actions (Zero-Duplication: only screen-unique shortcuts)
+    if (pendingTot > 0) {
+      const actTitle = document.createElement("div");
+      actTitle.className = "cli-insp-section-title";
+      actTitle.textContent = tr("insp_global_tools");
+      contentEl.appendChild(actTitle);
+
+      const selPendBtn = document.createElement("button");
+      selPendBtn.type = "button";
+      selPendBtn.className = "btn btn-sm btn-primary";
+      selPendBtn.style.width = "100%";
+      selPendBtn.textContent = tr("insp_srv_select_pending", { n: pendingTot });
+      selPendBtn.addEventListener("click", () => {
+        state.checkedWids.clear();
+        scoped.forEach((it) => {
+          if (it.status === "missing" || it.status === "update") state.checkedWids.add(String(it.wid));
+        });
+        renderTable();
+      });
+      contentEl.appendChild(selPendBtn);
+    } else {
+      const statusCard = document.createElement("div");
+      statusCard.className = "insp-health-ok";
+      statusCard.style.background = "var(--surface-card)";
+      statusCard.style.borderColor = scoped.length > 0 ? "var(--success-border)" : "var(--card-border)";
+      statusCard.style.color = scoped.length > 0 ? "var(--success-text)" : "var(--text-muted)";
+      statusCard.style.fontWeight = "500";
+      statusCard.textContent = scoped.length > 0
+        ? tr("insp_srv_all_uptodate", { n: scoped.length })
+        : tr("insp_srv_empty_hint");
+      contentEl.appendChild(statusCard);
+    }
+
+    // 4. Quick Tips Box
+    const tips = document.createElement("div");
+    tips.className = "insp-tips-box";
+    tips.innerHTML = tr("insp_srv_tips_html");
+    contentEl.appendChild(tips);
+  }
+
+  function renderSubBatchInspector(checkedItems) {
+    const emptyEl = $("sub-insp-empty");
+    const contentEl = $("sub-insp-content");
+    if (!emptyEl || !contentEl) return;
+
+    emptyEl.classList.add("hidden");
+    contentEl.classList.remove("hidden");
+    contentEl.innerHTML = "";
+
+    let totalBytes = 0;
+    let cntOk = 0;
+    let cntUpd = 0;
+    let cntMiss = 0;
+    const pendingItems = [];
+    for (const it of checkedItems) {
+      totalBytes += Number(it.size || 0);
+      if (it.status === "missing") {
+        cntMiss++;
+        pendingItems.push(it);
+      } else if (it.status === "update") {
+        cntUpd++;
+        pendingItems.push(it);
+      } else {
+        cntOk++;
+        if (it.missing_preview) pendingItems.push(it);
+      }
+    }
+
+    // 1. Batch Hero Card
+    const hero = document.createElement("div");
+    hero.className = "insp-batch-hero";
+    const head = document.createElement("div");
+    head.className = "insp-batch-head";
+    const cntEl = document.createElement("span");
+    cntEl.className = "insp-batch-count tabular";
+    cntEl.textContent = tr("insp_batch_count", { n: checkedItems.length });
+    const clrBtn = document.createElement("button");
+    clrBtn.type = "button";
+    clrBtn.className = "btn btn-sm btn-neutral";
+    clrBtn.style.height = "24px";
+    clrBtn.textContent = tr("insp_clear_sel");
+    clrBtn.addEventListener("click", () => {
+      state.checkedWids.clear();
+      renderTable();
+    });
+    head.append(cntEl, clrBtn);
+
+    const meta1 = document.createElement("div");
+    meta1.className = "insp-batch-meta tabular";
+    meta1.textContent = tr("insp_batch_srv_meta", { n: checkedItems.length, size: formatSize(totalBytes) });
+
+    const meta2 = document.createElement("div");
+    meta2.className = "insp-batch-meta tabular";
+    meta2.textContent = tr("insp_batch_srv_status", { ok: cntOk, upd: cntUpd, miss: cntMiss });
+
+    hero.append(head, meta1, meta2);
+    contentEl.appendChild(hero);
+
+    // 2. Primary Batch Download / Update CTA (if any pending)
+    if (pendingItems.length > 0) {
+      const dlBtn = document.createElement("button");
+      dlBtn.type = "button";
+      dlBtn.className = "btn btn-sm btn-primary";
+      dlBtn.style.width = "100%";
+      dlBtn.disabled = state.running;
+      dlBtn.textContent = tr("insp_batch_dl_btn", { n: pendingItems.length });
+      dlBtn.addEventListener("click", () => $("btn-download").click());
+      contentEl.appendChild(dlBtn);
+    }
+
+    // 3. Batch Unsubscribe + Delete Row
+    const manageRow = document.createElement("div");
+    manageRow.className = "cli-insp-actions";
+    const unsubBtn = document.createElement("button");
+    unsubBtn.type = "button";
+    unsubBtn.className = "btn btn-sm btn-danger-soft";
+    unsubBtn.textContent = tr("insp_batch_unsub_btn");
+    unsubBtn.addEventListener("click", () => unsubscribeSubItems(checkedItems));
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn btn-sm btn-danger-soft";
+    delBtn.textContent = tr("insp_batch_del_btn");
+    delBtn.addEventListener("click", () => deleteSubItems(checkedItems));
+    manageRow.append(unsubBtn, delBtn);
+    contentEl.appendChild(manageRow);
+
+    // 4. Scrollable Selected Items List (with per-item × remove)
+    const sec = document.createElement("div");
+    sec.className = "cli-insp-section";
+    const secHdr = document.createElement("div");
+    secHdr.className = "cli-insp-section-hdr";
+    const secTitle = document.createElement("span");
+    secTitle.className = "cli-insp-section-title";
+    secTitle.textContent = tr("insp_batch_list_hdr");
+    secHdr.appendChild(secTitle);
+    sec.appendChild(secHdr);
+
+    const listEl = document.createElement("div");
+    listEl.className = "insp-batch-list";
+    const MAX_SHOW = 80;
+    const shown = checkedItems.slice(0, MAX_SHOW);
+    for (const it of shown) {
+      const wid = String(it.wid);
+      const row = document.createElement("div");
+      row.className = "insp-batch-item";
+      const nm = document.createElement("span");
+      nm.className = "insp-batch-item-name";
+      nm.textContent = it.title || wid;
+      nm.title = it.title || wid;
+      const sz = document.createElement("span");
+      sz.className = "insp-batch-item-size mono";
+      sz.textContent = formatSize(it.size);
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "insp-batch-rm";
+      rm.title = tr("insp_clear_sel");
+      rm.textContent = "×";
+      rm.addEventListener("click", () => {
+        state.checkedWids.delete(wid);
+        renderTable();
+      });
+      row.append(nm, sz, rm);
+      listEl.appendChild(row);
+    }
+    if (checkedItems.length > MAX_SHOW) {
+      const more = document.createElement("div");
+      more.className = "insp-batch-more";
+      more.textContent = tr("insp_batch_more", { n: checkedItems.length - MAX_SHOW });
+      listEl.appendChild(more);
+    }
+    sec.appendChild(listEl);
+    contentEl.appendChild(sec);
+  }
+
+  function renderSubInspectorPanel(scoped) {
+    const checkedItems = scoped.filter((it) => state.checkedWids.has(String(it.wid)));
+    if (checkedItems.length === 0) {
+      state.subSelectedWid = "";
+      renderSubOverviewInspector(scoped);
+    } else if (checkedItems.length === 1) {
+      state.subSelectedWid = String(checkedItems[0].wid);
+      renderSubInspector(checkedItems[0]);
+    } else {
+      state.subSelectedWid = "";
+      renderSubBatchInspector(checkedItems);
+    }
+  }
+
+  function renderSubInspector(it) {
+    const emptyEl = $("sub-insp-empty");
+    const contentEl = $("sub-insp-content");
+    if (!emptyEl || !contentEl) return;
+
+    if (!it) {
+      emptyEl.classList.remove("hidden");
+      contentEl.classList.add("hidden");
+      contentEl.innerHTML = "";
+      return;
+    }
+
+    emptyEl.classList.add("hidden");
+    contentEl.classList.remove("hidden");
+    contentEl.innerHTML = "";
+
+    // Top State Bar: 1 Item Checked + Quick Clear
+    const stBar = document.createElement("div");
+    stBar.className = "insp-state-bar";
+    const stLbl = document.createElement("span");
+    stLbl.textContent = tr("insp_checked_one");
+    const stClr = document.createElement("button");
+    stClr.type = "button";
+    stClr.className = "insp-state-clear";
+    stClr.textContent = tr("insp_clear_sel");
+    stClr.addEventListener("click", () => {
+      state.checkedWids.clear();
+      renderTable();
+    });
+    stBar.append(stLbl, stClr);
+    contentEl.appendChild(stBar);
+
+    const wid = String(it.wid);
+    const isNumericWid = /^\d+$/.test(wid);
+    const titleStr = it.title || wid;
+    const isSubbed = isSubItemSubscribed(it);
+    const isManual = Boolean(it.manual) || String(it.local_source || "").includes("手动") || state.manualWids.has(wid);
+    const hasLocal = hasSubItemLocalFile(it);
+    const needsDl = isNumericWid && (it.status === "missing" || it.status === "update" || Boolean(it.missing_preview));
+    const showSrvDl = isDownloadVisibleInMode("server");
+    const isActiveDl = showSrvDl && state.activeDownloadWid === wid && state.downloadingWids.has(wid);
+    const isQueuedDl = showSrvDl && !isActiveDl && state.downloadingWids.has(wid);
+    const st = isActiveDl ? "downloading" : isQueuedDl ? "queued" : (it.status || "ok");
+    const stText =
+      st === "downloading" ? tr("st_downloading")
+        : st === "queued" ? tr("st_queued")
+        : st === "missing" ? tr("st_missing")
+        : st === "update" ? tr("st_update")
+        : tr("st_ok");
+    const srcInfo = translateSource(it);
+
+    // 1. Cover Banner
+    const cover = document.createElement("div");
+    cover.className = "cli-insp-cover";
+    const addPlaceholder = () => {
+      const ph = document.createElement("div");
+      ph.className = "cli-insp-cover-placeholder";
+      ph.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg><span>${escapeHtml(tr("cli_insp_no_cover"))}</span>`;
+      cover.appendChild(ph);
+    };
+    if (it.preview_uri) {
+      const img = document.createElement("img");
+      img.src = it.preview_uri;
+      img.alt = titleStr;
+      img.addEventListener("error", () => {
+        img.remove();
+        addPlaceholder();
+      });
+      cover.appendChild(img);
+    } else {
+      addPlaceholder();
+    }
+    const coverOv = document.createElement("div");
+    coverOv.className = "cli-insp-cover-overlay";
+    coverOv.innerHTML = `<span>${escapeHtml(translateCategory(it.category || "campaign"))}</span><span class="mono">${escapeHtml(formatSize(it.size))}</span>`;
+    cover.appendChild(coverOv);
+    contentEl.appendChild(cover);
+
+    // 2. Title + Copy Button + Meta
+    const head = document.createElement("div");
+    head.className = "cli-insp-head";
+
+    const titleRow = document.createElement("div");
+    titleRow.className = "cli-insp-title-row";
+    const titleEl = document.createElement("h3");
+    titleEl.className = "cli-insp-title";
+    titleEl.textContent = titleStr;
+    titleEl.title = titleStr;
+    titleEl.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      copyCellValue(titleStr);
+    });
+    const titleCopyBtn = makeCellCopyBtn(titleStr, tr("cli_insp_copy_title"), false);
+    titleCopyBtn.classList.add("cli-insp-title-copy");
+    titleRow.append(titleEl, titleCopyBtn);
+    head.appendChild(titleRow);
+
+    if (it.time_updated) {
+      const updEl = document.createElement("div");
+      updEl.className = "cli-insp-meta-kv mono";
+      updEl.textContent = tr("sub_insp_updated_at", { date: formatDate(it.time_updated) });
+      head.appendChild(updEl);
+    }
+
+    const metaRow = document.createElement("div");
+    metaRow.className = "cli-insp-meta-row";
+    const stBadge = document.createElement("span");
+    stBadge.className = `badge-status ${st}`;
+    stBadge.textContent = stText;
+    metaRow.appendChild(stBadge);
+
+    const srcBadge = document.createElement("span");
+    srcBadge.className = `badge-source${srcInfo.manual ? " manual" : ""}`;
+    srcBadge.textContent = srcInfo.text;
+    metaRow.appendChild(srcBadge);
+
+    if (isNumericWid) {
+      const widChip = document.createElement("button");
+      widChip.type = "button";
+      widChip.className = "cli-insp-wid-chip";
+      widChip.title = tr("cli_insp_copy_wid");
+      widChip.innerHTML = `<span>ID: ${escapeHtml(wid)}</span>${COPY_ICON_SVG}`;
+      widChip.addEventListener("click", () => {
+        copyCellValue(wid);
+        widChip.classList.add("copied");
+        setTimeout(() => widChip.classList.remove("copied"), 900);
+      });
+      metaRow.appendChild(widChip);
+    } else if (it.filename) {
+      const fnChip = document.createElement("button");
+      fnChip.type = "button";
+      fnChip.className = "cli-insp-wid-chip";
+      fnChip.title = it.filename;
+      fnChip.innerHTML = `<span>${escapeHtml(it.filename)}</span>${COPY_ICON_SVG}`;
+      fnChip.addEventListener("click", () => {
+        copyCellValue(it.filename);
+        fnChip.classList.add("copied");
+        setTimeout(() => fnChip.classList.remove("copied"), 900);
+      });
+      metaRow.appendChild(fnChip);
+    }
+    head.appendChild(metaRow);
+    contentEl.appendChild(head);
+
+    // 3. Actions: Download / Update + Workshop Details + Unsubscribe / Delete
+    if (isNumericWid) {
+      const dlBtn = document.createElement("button");
+      dlBtn.type = "button";
+      dlBtn.className = `btn btn-sm ${needsDl ? "btn-primary" : "btn-neutral"}`;
+      dlBtn.style.width = "100%";
+      dlBtn.disabled = state.running || !needsDl;
+      dlBtn.textContent = needsDl ? tr("sub_insp_dl_now") : tr("sub_insp_up_to_date");
+      dlBtn.addEventListener("click", async () => {
+        if (!api() || state.running || !needsDl) return;
+        await persistPathsNow();
+        await persistDownloadPrefsNow();
+        if (state.appMode === "server" && !state.serverReuseClient) {
+          if (!$("inp-lib").value.trim()) {
+            showToast(tr("need_lib"), "warn");
+            return;
+          }
+        } else if (!$("inp-lib").value.trim() && !$("inp-client").value.trim()) {
+          showToast(tr("need_client_or_lib"), "warn");
+          return;
+        }
+        const accId = $("sel-account").value || "";
+        state.downloadingWids = new Set([wid]);
+        state.downloadQueueOrder = new Map([[wid, 0]]);
+        renderTable();
+        const res = await api().download_selected([wid], accId);
+        if (res && !res.ok) {
+          state.downloadingWids.clear();
+          state.downloadQueueOrder.clear();
+          renderTable();
+          if (res.error_key) showToast(tr(res.error_key), "warn");
+        }
+      });
+      contentEl.appendChild(dlBtn);
+
+      const wsBtn = document.createElement("button");
+      wsBtn.type = "button";
+      wsBtn.className = "btn btn-sm btn-neutral";
+      wsBtn.style.width = "100%";
+      wsBtn.innerHTML = `<span>${escapeHtml(tr("cli_insp_open_ws"))}</span><span aria-hidden="true">↗</span>`;
+      wsBtn.addEventListener("click", () => openWorkshopDetail(wid));
+      contentEl.appendChild(wsBtn);
+    }
+
+    const canUnsub = isSubbed;
+    const canDel = isManual || hasLocal;
+    if (canUnsub || canDel) {
+      const manageRow = document.createElement("div");
+      manageRow.className = `cli-insp-actions${canUnsub && canDel ? "" : " single"}`;
+      if (canUnsub) {
+        const unsubBtn = document.createElement("button");
+        unsubBtn.type = "button";
+        unsubBtn.className = "btn btn-sm btn-danger-soft";
+        unsubBtn.textContent = tr("btn_unsub_selected");
+        unsubBtn.addEventListener("click", async () => {
+          const ok = await showConfirm(tr("confirm_unsub_sel", { n: 1 }));
+          if (!ok) return;
+          requestWorkshopSubscribe([wid], true);
+        });
+        manageRow.appendChild(unsubBtn);
+      }
+      if (canDel) {
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn btn-sm btn-danger-soft";
+        delBtn.textContent = tr("btn_del_manual");
+        delBtn.addEventListener("click", async () => {
+          const sizeStr = hasLocal && Number(it.size) > 0 ? formatSize(it.size) : "";
+          const msg = isSubbed
+            ? (state.lang === "en"
+              ? `Delete local files for "${titleStr}"${sizeStr ? ` (~${sizeStr})` : ""}?\n\nStatus will become Missing; your Steam subscription is NOT cancelled.`
+              : `确定仅删除「${titleStr}」的本地文件${sizeStr ? `（约 ${sizeStr}）` : ""}吗？\n\n状态将切回「未下载」，不会取消 Steam 账号订阅。`)
+            : (state.lang === "en"
+              ? `Remove "${titleStr}" and delete its local files${sizeStr ? ` (~${sizeStr})` : ""}?`
+              : `确定彻底删除「${titleStr}」及对应本地文件${sizeStr ? `（约 ${sizeStr}）` : ""}吗？`);
+          const ok = await showConfirm(msg, "confirm_del_local_title");
+          if (!ok) return;
+          const res = await api().delete_local_items([wid]);
+          const failedSet = new Set(((res && res.failed_wids) || []).map(String));
+          if (failedSet.has(wid)) {
+            const warnMsg = state.lang === "en"
+              ? "Could not delete file (may be locked by L4D2). Close the game and retry."
+              : "文件可能被 L4D2 占用未能删除（请先关闭游戏后重试）。";
+            appendLogs([`[警告] ${warnMsg}`]);
+            showToast(warnMsg, "warn");
+            return;
+          }
+          state.manualWids.delete(wid);
+          state.checkedWids.delete(wid);
+          if (isSubbed) {
+            it.manual = false;
+            it.status = "missing";
+            it.local_source = "仅账号订阅";
+            it.local_path = "";
+            it.maps = [];
+            it.missing_preview = false;
+          } else {
+            state.items = state.items.filter((x) => String(x.wid) !== wid);
+          }
+          applyCurrentSubSort();
+          renderTable();
+          if (state.wsItems.length) renderWorkshopGrid();
+          const delFiles = Number((res && res.deleted_files) || 0);
+          const freedBytes = Number((res && res.freed_bytes) || 0);
+          if (delFiles > 0) {
+            state.cliDirty = true;
+            if (state.cliLoadedOnce || state.view === "client") refreshClientAddons();
+            const doneMsg = tr("del_local_ok", { n: 1, files: delFiles, size: formatSize(freedBytes) });
+            appendLogs([`[完成] ${doneMsg}`]);
+            showToast(doneMsg, "ok");
+          } else {
+            const doneMsg = tr("del_local_manual_only_ok", { n: 1 });
+            appendLogs([`[完成] ${doneMsg}`]);
+            showToast(doneMsg, "ok");
+          }
+        });
+        manageRow.appendChild(delBtn);
+      }
+      contentEl.appendChild(manageRow);
+    }
+
+    // 4. Maps Section (clickable one-click copy chips, matching Client inspector)
+    let maps = Array.isArray(it.maps) ? it.maps.filter(Boolean) : [];
+    if (!maps.length && isNumericWid && Array.isArray(state.cliItems) && state.cliItems.length) {
+      const matched = state.cliItems.find((ci) => String(ci.workshop_id || "") === wid && Array.isArray(ci.maps) && ci.maps.length);
+      if (matched) maps = matched.maps.filter(Boolean);
+    }
+    if (maps.length > 0) {
+      const mapSec = document.createElement("div");
+      mapSec.className = "cli-insp-section";
+      const mapHdr = document.createElement("div");
+      mapHdr.className = "cli-insp-section-hdr";
+      const mapTitle = document.createElement("span");
+      mapTitle.className = "cli-insp-section-title";
+      mapTitle.textContent = tr("cli_insp_maps_hdr", { n: maps.length });
+      const copyAllBtn = document.createElement("button");
+      copyAllBtn.type = "button";
+      copyAllBtn.className = "cli-insp-mini-btn";
+      copyAllBtn.textContent = tr("cli_insp_copy_all");
+      copyAllBtn.addEventListener("click", () => copyCellValue(maps.join(", ")));
+      mapHdr.append(mapTitle, copyAllBtn);
+      mapSec.appendChild(mapHdr);
+
+      const chipWrap = document.createElement("div");
+      chipWrap.className = "cli-insp-map-chips";
+      for (const mName of maps) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "cli-insp-map-chip";
+        chip.title = tr("copy_single_map_tip", { map: mName });
+        chip.innerHTML = `<span>${escapeHtml(mName)}</span>${COPY_ICON_SVG}`;
+        chip.addEventListener("click", () => {
+          copyCellValue(mName);
+          chip.classList.add("copied");
+          setTimeout(() => chip.classList.remove("copied"), 850);
+        });
+        chipWrap.appendChild(chip);
+      }
+      mapSec.appendChild(chipWrap);
+      contentEl.appendChild(mapSec);
+    }
+
+    // 5. Tags Section
+    const tags = Array.isArray(it.tags) ? it.tags.filter(Boolean) : [];
+    if (tags.length > 0) {
+      const tagSec = document.createElement("div");
+      tagSec.className = "cli-insp-section";
+      const tagHdr = document.createElement("div");
+      tagHdr.className = "cli-insp-section-hdr";
+      const tagTitle = document.createElement("span");
+      tagTitle.className = "cli-insp-section-title";
+      tagTitle.textContent = tr("sub_insp_tags_hdr");
+      tagHdr.appendChild(tagTitle);
+      tagSec.appendChild(tagHdr);
+
+      const chipWrap = document.createElement("div");
+      chipWrap.className = "cli-insp-tag-chips";
+      for (const tg of tags) {
+        const sp = document.createElement("span");
+        sp.className = "cli-insp-tag-chip";
+        sp.textContent = translateTag(tg);
+        chipWrap.appendChild(sp);
+      }
+      tagSec.appendChild(chipWrap);
+      contentEl.appendChild(tagSec);
+    }
+
+    // 5. Local File Path (if downloaded)
+    if (it.local_path) {
+      const pathSec = document.createElement("div");
+      pathSec.className = "cli-insp-section";
+      const pathHdr = document.createElement("div");
+      pathHdr.className = "cli-insp-section-hdr";
+      const pathTitle = document.createElement("span");
+      pathTitle.className = "cli-insp-section-title";
+      pathTitle.textContent = tr("sub_insp_path_hdr");
+      pathHdr.appendChild(pathTitle);
+      pathSec.appendChild(pathHdr);
+
+      const fRow = document.createElement("div");
+      fRow.className = "cli-insp-file-row";
+      const fLeft = document.createElement("div");
+      fLeft.className = "cli-insp-file-left";
+      const fName = document.createElement("span");
+      fName.className = "cli-insp-file-name";
+      fName.textContent = it.local_path;
+      fName.title = it.local_path;
+      fLeft.appendChild(fName);
+      const fCopy = makeCellCopyBtn(it.local_path, tr("copy_file_tip"), false);
+      fRow.append(fLeft, fCopy);
+      pathSec.appendChild(fRow);
+      contentEl.appendChild(pathSec);
+    }
   }
 
   function renderTable() {
@@ -1304,17 +2470,25 @@
     tbody.innerHTML = "";
 
     const scoped = getSubScopeItems();
+    const validSubWids = new Set(scoped.map((it) => String(it.wid)));
+    state.checkedWids.forEach((w) => {
+      if (!validSubWids.has(w)) state.checkedWids.delete(w);
+    });
+    const checkedScoped = scoped.filter((it) => state.checkedWids.has(String(it.wid)));
+    state.subSelectedWid = checkedScoped.length === 1 ? String(checkedScoped[0].wid) : "";
+
+    let cntOk = 0;
     let cntMissing = 0;
     let cntUpdate = 0;
-    let cntChecked = 0;
     for (const it of scoped) {
       if (it.status === "missing") cntMissing++;
       else if (it.status === "update") cntUpdate++;
-      if (state.checkedWids.has(String(it.wid))) cntChecked++;
+      else cntOk++;
     }
 
     const filtered = getFilteredSubItems();
-    if (state.downloadingWids.size > 0 || state.activeDownloadWid) {
+    const showSrvDl = isDownloadVisibleInMode("server");
+    if (showSrvDl && (state.downloadingWids.size > 0 || state.activeDownloadWid)) {
       const rankOf = (wid) => {
         if (wid === state.activeDownloadWid && state.downloadingWids.has(wid)) return 0;
         if (state.downloadingWids.has(wid)) return 1;
@@ -1350,18 +2524,20 @@
       empty.classList.remove("hidden");
       $("empty-state-title").textContent = tr(activeFilter && scoped.length ? "flt_empty_title" : "empty_title");
       $("empty-state-desc").textContent = tr(activeFilter && scoped.length ? "flt_empty_desc" : "empty_desc");
+      renderSubInspectorPanel(scoped);
     } else {
       empty.classList.add("hidden");
       const frag = document.createDocumentFragment();
       filtered.forEach((it, index) => {
         const wid = String(it.wid);
         const isChecked = state.checkedWids.has(wid);
-        const isActiveDl = state.activeDownloadWid === wid && state.downloadingWids.has(wid);
-        const isQueuedDl = !isActiveDl && state.downloadingWids.has(wid);
+        const isSelected = state.subSelectedWid === wid;
+        const isActiveDl = showSrvDl && state.activeDownloadWid === wid && state.downloadingWids.has(wid);
+        const isQueuedDl = showSrvDl && !isActiveDl && state.downloadingWids.has(wid);
         const st = isActiveDl ? "downloading" : isQueuedDl ? "queued" : (it.status || "ok");
 
         const trEl = document.createElement("tr");
-        if (isChecked) trEl.className = "checked";
+        trEl.className = `${isChecked ? "checked " : ""}${isSelected ? "cli-insp-selected" : ""}`.trim();
         trEl.dataset.wid = wid;
 
         let stText =
@@ -1386,7 +2562,7 @@
         tdIdx.textContent = String(index + 1);
 
         const tdChk = document.createElement("td");
-        tdChk.className = "col-center";
+        tdChk.className = "col-center cli-chk-cell";
         const box = document.createElement("span");
         box.className = `chk-box${isChecked ? " on" : ""}`;
         box.innerHTML = isChecked
@@ -1396,8 +2572,16 @@
 
         const tdWid = document.createElement("td");
         tdWid.className = "col-center col-wid-cell mono";
-        tdWid.textContent = wid;
-        tdWid.title = wid;
+        if (/^\d+$/.test(wid)) {
+          tdWid.textContent = wid;
+          tdWid.title = wid;
+        } else {
+          const b = document.createElement("span");
+          b.className = "badge-source";
+          b.textContent = tr("sub_local_vpk_badge");
+          tdWid.appendChild(b);
+          tdWid.title = it.filename || wid;
+        }
         attachCellCopy(tdWid, wid, tr("copy_wid_tip"), true);
 
         const tdCat = document.createElement("td");
@@ -1437,17 +2621,33 @@
         frag.appendChild(trEl);
       });
       tbody.appendChild(frag);
+      renderSubInspectorPanel(scoped);
     }
 
     $("stat-total").textContent = String(scoped.length);
+    $("stat-ok").textContent = String(cntOk);
     $("stat-missing").textContent = String(cntMissing);
     $("stat-update").textContent = String(cntUpdate);
-    $("stat-checked").textContent = String(cntChecked);
+
+    const dlTxt = $("btn-download-text");
+    if (dlTxt) {
+      const pendingTot = cntMissing + cntUpdate;
+      dlTxt.textContent = pendingTot > 0 ? `${tr("btn_download")} (${pendingTot})` : tr("btn_download");
+    }
+
+    const subChkAll = $("sub-chk-all");
+    if (subChkAll) {
+      const allVisChecked = filtered.length > 0 && filtered.every((it) => state.checkedWids.has(String(it.wid)));
+      subChkAll.className = `chk-box${allVisChecked ? " on" : ""}`;
+      subChkAll.innerHTML = allVisChecked
+        ? '<svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2 6.5 4.8 9.2 10 3.2"></polyline></svg>'
+        : "";
+    }
 
     $("sub-chip-total").classList.toggle("active", state.subFilterStatus === "all" && state.subFilterCategory === "all" && state.subFilterSource === "all" && !state.subFilterQuery.trim());
+    $("sub-chip-ok").classList.toggle("active", state.subFilterStatus === "ok");
     $("sub-chip-missing").classList.toggle("active", state.subFilterStatus === "missing");
     $("sub-chip-update").classList.toggle("active", state.subFilterStatus === "update");
-    $("sub-chip-checked").classList.toggle("active", state.subFilterStatus === "checked");
 
     ["idx", "chk", "wid", "category", "title", "size", "status", "source"].forEach((col) => {
       const ind = $(`sort-${col}`);
@@ -1470,7 +2670,12 @@
     } else if (col === "chk") {
       state.items.sort((a, b) => ((state.checkedWids.has(String(b.wid)) ? 1 : 0) - (state.checkedWids.has(String(a.wid)) ? 1 : 0)) * dir);
     } else if (col === "wid") {
-      state.items.sort((a, b) => (Number(a.wid) - Number(b.wid)) * dir);
+      state.items.sort((a, b) => {
+        const na = /^\d+$/.test(String(a.wid)) ? Number(a.wid) : Number.MAX_SAFE_INTEGER;
+        const nb = /^\d+$/.test(String(b.wid)) ? Number(b.wid) : Number.MAX_SAFE_INTEGER;
+        if (na !== nb) return (na - nb) * dir;
+        return String(a.wid || "").localeCompare(String(b.wid || "")) * dir;
+      });
     } else if (col === "category") {
       const catOrder = { campaign: 0, weapon: 1, survivor: 2, sound: 3, ui: 4, mod: 5 };
       state.items.sort((a, b) => ((catOrder[a.category] ?? 9) - (catOrder[b.category] ?? 9)) * dir);
@@ -1942,26 +3147,35 @@
   async function addWorkshopItemsToList(itemsToAdd) {
     if (!api() || !itemsToAdd.length) return;
     const res = await api().add_manual_items(itemsToAdd);
-    const existing = new Set(state.items.map((it) => String(it.wid)));
-    for (const r of itemsToAdd) {
-      const wid = String(r.wid);
-      state.manualWids.add(wid);
-      if (!existing.has(wid)) {
-        state.items.unshift({
-          wid,
-          title: r.title || wid,
-          size: r.size || 0,
-          time_updated: r.time_updated || 0,
-          status: "missing",
-          reason: "未下载",
-          local_source: "手动添加",
-          subscribed: false,
-          manual: true,
-        });
-        state.checkedWids.add(wid);
+    const upsertList = (arr, checkSet, isClientArr) => {
+      const existing = new Set(arr.map((it) => String(it.wid)));
+      for (const r of itemsToAdd) {
+        const wid = String(r.wid);
+        if (!existing.has(wid)) {
+          arr.unshift({
+            wid,
+            title: r.title || wid,
+            size: r.size || 0,
+            time_updated: r.time_updated || 0,
+            status: "missing",
+            reason: "未下载",
+            local_source: "手动添加",
+            subscribed: false,
+            manual: true,
+          });
+          if (checkSet) checkSet.add(isClientArr ? `c:${wid}` : wid);
+        }
       }
+    };
+    for (const r of itemsToAdd) state.manualWids.add(String(r.wid));
+    if (state.appMode === "server" || state.serverReuseClient) {
+      upsertList(state.items, state.checkedWids, false);
+    }
+    if (state.appMode === "client" || state.serverReuseClient) {
+      upsertList(state.clientSubItems, state.cliCheckedKeys, true);
     }
     renderTable();
+    if (state.appMode === "client" || state.cliLoadedOnce) renderClientTable();
     renderWorkshopGrid();
     const added = res ? res.added : itemsToAdd.length;
     const msg = tr("search_added", { n: added });
@@ -1994,6 +3208,7 @@
     const validKeys = new Set();
     state.cliGroups.forEach((g) => validKeys.add(`g:${g.key}`));
     state.cliItems.forEach((it) => validKeys.add(`v:${it.rel_key}`));
+    state.clientSubItems.forEach((it) => validKeys.add(`c:${String(it.wid)}`));
     state.cliCheckedKeys.forEach((k) => {
       if (!validKeys.has(k)) state.cliCheckedKeys.delete(k);
     });
@@ -2090,7 +3305,7 @@
     }
     state.cliA2sStatusKind = kind;
     state.cliA2sStatusText = text;
-    pill.className = `a2s-status-pill${kind !== "idle" ? ` ${kind}` : ""}`;
+    pill.className = `a2s-status-pill compact${kind !== "idle" ? ` ${kind}` : ""}`;
     txt.textContent = text;
     if (lblAuto) lblAuto.classList.toggle("active", state.cliA2sAuto);
     const chk = $("chk-a2s-auto");
@@ -2209,12 +3424,224 @@
     $("btn-cli-flat").classList.toggle("active", !state.cliGroupView);
   }
 
-  function renderClientStatsAndConflicts() {
+  function buildClientDisplayUnits() {
+    const itemsByRel = new Map();
+    for (const it of state.cliItems) itemsByRel.set(it.rel_key, it);
+
+    const subByWid = new Map();
+    for (const sub of state.clientSubItems) {
+      if (sub && sub.wid) subByWid.set(String(sub.wid), sub);
+    }
+
+    const coveredWids = new Set();
+    const displayUnits = [];
+
+    const enrichFromCloud = (wids) => {
+      const matchedSubs = [];
+      const pendingWids = [];
+      let needsUpdate = false;
+      let isSubscribed = false;
+      let isManual = false;
+      let cloudPreview = "";
+      let timeUpdated = 0;
+      const tagSet = new Set();
+
+      for (const w of wids) {
+        coveredWids.add(w);
+        if (state.subscribedWids.has(w)) isSubscribed = true;
+        if (state.manualWids.has(w)) isManual = true;
+        const sub = subByWid.get(w);
+        if (!sub) continue;
+        matchedSubs.push(sub);
+        if (isSubItemSubscribed(sub)) isSubscribed = true;
+        if (Boolean(sub.manual) || String(sub.local_source || "").includes("手动")) isManual = true;
+        if (sub.status === "update") {
+          needsUpdate = true;
+          pendingWids.push(w);
+        }
+        if (!cloudPreview && sub.preview_uri) cloudPreview = sub.preview_uri;
+        if (Number(sub.time_updated || 0) > timeUpdated) timeUpdated = Number(sub.time_updated || 0);
+        if (Array.isArray(sub.tags)) {
+          sub.tags.forEach((t) => { if (t) tagSet.add(t); });
+        }
+      }
+      return {
+        matchedSubs,
+        pendingWids,
+        needsUpdate,
+        isSubscribed,
+        isManual,
+        cloudPreview,
+        timeUpdated,
+        tags: Array.from(tagSet),
+      };
+    };
+
+    if (state.cliGroupView) {
+      const groupedRels = new Set();
+      for (const g of state.cliGroups) {
+        const members = (g.rel_keys || []).map((rk) => itemsByRel.get(rk)).filter(Boolean);
+        members.forEach((m) => groupedRels.add(m.rel_key));
+        const totalConflicts = members.reduce((acc, m) => acc + Number(m.conflict_count || 0), 0);
+        const anyConflict = members.some((m) => Number(m.conflict_count || 0) > 0);
+        const anyEnabled = members.some((m) => Boolean(m.enabled));
+        const allEnabled = members.length > 0 && members.every((m) => Boolean(m.enabled));
+        const groupWids = Array.from(new Set(members.map((m) => String(m.wid || "").trim()).filter(Boolean)));
+        const cloud = enrichFromCloud(groupWids);
+        const localPreview = (members.find((m) => m.preview_uri) || {}).preview_uri || "";
+        displayUnits.push({
+          kind: "group",
+          checkKey: `g:${g.key}`,
+          group: g,
+          members,
+          wids: groupWids,
+          primaryWid: groupWids[0] || "",
+          category: "campaign",
+          title: g.title,
+          maps: g.maps || [],
+          size: g.total_size || 0,
+          enabled: allEnabled,
+          partial: anyEnabled && !allEnabled,
+          anyEnabled,
+          conflictCount: totalConflicts,
+          anyConflict,
+          isCloudOnly: false,
+          needsUpdate: cloud.needsUpdate,
+          pendingWids: cloud.pendingWids,
+          isSubscribed: cloud.isSubscribed,
+          isManual: cloud.isManual,
+          previewUri: localPreview || cloud.cloudPreview,
+          timeUpdated: cloud.timeUpdated,
+          tags: cloud.tags,
+          subItem: cloud.matchedSubs[0] || null,
+          haystack: `${g.title} ${g.mission_name || ""} ${(g.maps || []).join(" ")} ${members.map((m) => `${m.title} ${m.wid} ${m.filename} ${m.author}`).join(" ")}`.toLowerCase(),
+        });
+      }
+      for (const it of state.cliItems) {
+        if (groupedRels.has(it.rel_key)) continue;
+        const w = String(it.wid || "").trim();
+        const wids = w ? [w] : [];
+        const cloud = enrichFromCloud(wids);
+        displayUnits.push({
+          kind: "vpk",
+          checkKey: `v:${it.rel_key}`,
+          item: it,
+          wids,
+          primaryWid: w,
+          category: it.category || "mod",
+          title: it.title,
+          maps: it.maps || [],
+          size: it.size || 0,
+          enabled: Boolean(it.enabled),
+          partial: false,
+          anyEnabled: Boolean(it.enabled),
+          conflictCount: Number(it.conflict_count || 0),
+          anyConflict: Number(it.conflict_count || 0) > 0,
+          isCloudOnly: false,
+          needsUpdate: cloud.needsUpdate,
+          pendingWids: cloud.pendingWids,
+          isSubscribed: cloud.isSubscribed,
+          isManual: cloud.isManual,
+          previewUri: it.preview_uri || cloud.cloudPreview,
+          timeUpdated: cloud.timeUpdated,
+          tags: cloud.tags,
+          subItem: cloud.matchedSubs[0] || null,
+          haystack: `${it.title} ${it.addon_title || ""} ${it.wid || ""} ${it.filename || ""} ${it.author || ""} ${(it.maps || []).join(" ")}`.toLowerCase(),
+        });
+      }
+    } else {
+      for (const it of state.cliItems) {
+        const w = String(it.wid || "").trim();
+        const wids = w ? [w] : [];
+        const cloud = enrichFromCloud(wids);
+        displayUnits.push({
+          kind: "vpk",
+          checkKey: `v:${it.rel_key}`,
+          item: it,
+          wids,
+          primaryWid: w,
+          category: it.category || "mod",
+          title: it.title,
+          maps: it.maps || [],
+          size: it.size || 0,
+          enabled: Boolean(it.enabled),
+          partial: false,
+          anyEnabled: Boolean(it.enabled),
+          conflictCount: Number(it.conflict_count || 0),
+          anyConflict: Number(it.conflict_count || 0) > 0,
+          isCloudOnly: false,
+          needsUpdate: cloud.needsUpdate,
+          pendingWids: cloud.pendingWids,
+          isSubscribed: cloud.isSubscribed,
+          isManual: cloud.isManual,
+          previewUri: it.preview_uri || cloud.cloudPreview,
+          timeUpdated: cloud.timeUpdated,
+          tags: cloud.tags,
+          subItem: cloud.matchedSubs[0] || null,
+          haystack: `${it.title} ${it.group_title || ""} ${it.addon_title || ""} ${it.wid || ""} ${it.filename || ""} ${it.author || ""} ${(it.maps || []).join(" ")}`.toLowerCase(),
+        });
+      }
+    }
+
+    // Merge undownloaded / cloud-only Workshop subscriptions & manual additions into My Library
+    let cloudOnlyCount = 0;
+    for (const sub of state.clientSubItems) {
+      const wid = String(sub.wid || "").trim();
+      if (!wid || !/^\d+$/.test(wid) || coveredWids.has(wid)) continue;
+      const isPendingCloud =
+        sub.status === "missing" ||
+        sub.status === "update" ||
+        sub.local_source === "仅账号订阅" ||
+        sub.local_source === "手动添加";
+      if (!isPendingCloud) continue;
+      cloudOnlyCount++;
+      const isManual = Boolean(sub.manual) || String(sub.local_source || "").includes("手动") || state.manualWids.has(wid);
+      displayUnits.push({
+        kind: "cloud",
+        checkKey: `c:${wid}`,
+        subItem: sub,
+        members: [],
+        wids: [wid],
+        primaryWid: wid,
+        category: String(sub.category || "campaign"),
+        title: sub.title || wid,
+        maps: [],
+        size: Number(sub.size || 0),
+        enabled: false,
+        partial: false,
+        anyEnabled: false,
+        conflictCount: 0,
+        anyConflict: false,
+        isCloudOnly: true,
+        needsUpdate: false,
+        pendingWids: [wid],
+        isSubscribed: isSubItemSubscribed(sub),
+        isManual,
+        previewUri: sub.preview_uri || "",
+        timeUpdated: Number(sub.time_updated || 0),
+        tags: Array.isArray(sub.tags) ? sub.tags.filter(Boolean) : [],
+        haystack: `${sub.title || ""} ${wid} ${(sub.tags || []).join(" ")}`.toLowerCase(),
+      });
+    }
+
+    const pendingUnits = displayUnits.filter((u) => u.isCloudOnly || u.needsUpdate);
+    return { displayUnits, cloudOnlyCount, pendingCount: pendingUnits.length };
+  }
+
+  function renderClientStatsAndConflicts(meta = null) {
     const st = state.cliStats || {};
-    $("cli-stat-total").textContent = String(st.total || 0);
+    const cloudOnlyCount = meta ? meta.cloudOnlyCount : 0;
+    const pendingCount = meta ? meta.pendingCount : 0;
+    $("cli-stat-total").textContent = String((st.total || 0) + cloudOnlyCount);
     $("cli-stat-groups").textContent = String(st.campaign_groups || 0);
     $("cli-stat-mods").textContent = String(st.mods || 0);
     $("cli-stat-enabled").textContent = String(st.enabled || 0);
+    const pendEl = $("cli-stat-pending");
+    if (pendEl) pendEl.textContent = String(pendingCount);
+    const cliDlTxt = $("btn-cli-download-text");
+    if (cliDlTxt) {
+      cliDlTxt.textContent = pendingCount > 0 ? `${tr("btn_download")} (${pendingCount})` : tr("btn_download");
+    }
 
     // Compute total & enabled disk footprint for hover tooltip
     let totalBytes = 0;
@@ -2234,7 +3661,8 @@
     $("cli-chip-groups").classList.toggle("active", state.cliFilterCat === "campaign");
     $("cli-chip-mods").classList.toggle("active", state.cliFilterCat === "all_mods");
     $("cli-chip-enabled").classList.toggle("active", state.cliFilterState === "enabled");
-    $("cli-stat-sel-pill").classList.toggle("active", state.cliFilterState === "checked");
+    const pendChip = $("cli-chip-pending");
+    if (pendChip) pendChip.classList.toggle("active", state.cliFilterState === "pending");
 
     const c = state.cliConflicts || {};
     const pairs = Number(c.pair_count || 0);
@@ -2258,6 +3686,9 @@
     } else if (mode === "partial") {
       sp.className = "badge-status update";
       sp.textContent = tr("cli_st_partial");
+    } else if (mode === "cloud") {
+      sp.className = "badge-status cloud-missing";
+      sp.textContent = tr("cli_st_cloud_missing");
     } else {
       sp.className = "badge-status missing";
       sp.textContent = tr("cli_st_off");
@@ -2275,23 +3706,6 @@
   }
 
   function updateClientSelectionUI() {
-    const cnt = state.cliCheckedKeys.size;
-    const pill = $("cli-stat-sel-pill");
-    const cntEl = $("cli-stat-checked");
-    if (cntEl) cntEl.textContent = String(cnt);
-    if (pill) pill.classList.toggle("hidden", cnt === 0);
-
-    const btnEn = $("btn-cli-enable-sel");
-    const btnDis = $("btn-cli-disable-sel");
-    if (btnEn) {
-      btnEn.disabled = cnt === 0;
-      btnEn.textContent = cnt > 0 ? `${tr("cli_enable_sel")} (${cnt})` : tr("cli_enable_sel");
-    }
-    if (btnDis) {
-      btnDis.disabled = cnt === 0;
-      btnDis.textContent = cnt > 0 ? `${tr("cli_disable_sel")} (${cnt})` : tr("cli_disable_sel");
-    }
-
     const allChk = $("cli-chk-all");
     if (allChk) {
       const vis = state.cliVisibleCheckKeys || [];
@@ -2301,6 +3715,17 @@
         ? '<svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2 6.5 4.8 9.2 10 3.2"></polyline></svg>'
         : "";
     }
+  }
+
+  function selectSingleClientKey(ck) {
+    if (state.cliCheckedKeys.size === 1 && state.cliCheckedKeys.has(ck)) {
+      return;
+    }
+    state.cliCheckedKeys = new Set([ck]);
+    const vis = state.cliVisibleCheckKeys || [];
+    const idx = vis.indexOf(ck);
+    if (idx >= 0) state.cliLastCheckIdx = idx;
+    renderClientTable();
   }
 
   function toggleClientRowCheck(ck, shiftKey) {
@@ -2320,6 +3745,31 @@
     }
     if (idx >= 0) state.cliLastCheckIdx = idx;
     renderClientTable();
+  }
+
+  async function unsubscribeClientUnits(units) {
+    if (!units || !units.length) {
+      showToast(tr("no_unsub_sel"), "warn");
+      return;
+    }
+    const subTargets = [];
+    for (const u of units) {
+      if (u.isSubscribed && u.wids && u.wids.length) {
+        subTargets.push(...u.wids);
+      }
+    }
+    const uniq = Array.from(new Set(subTargets));
+    if (!uniq.length) {
+      showToast(tr("cli_no_wid_for_unsub"), "warn");
+      return;
+    }
+    const skipCnt = Math.max(0, units.length - uniq.length);
+    const msg = skipCnt > 0
+      ? tr("confirm_unsub_sel_skip_local", { n: uniq.length, skip: skipCnt })
+      : tr("confirm_unsub_sel", { n: uniq.length });
+    const ok = await showConfirm(msg);
+    if (!ok) return;
+    requestWorkshopSubscribe(uniq, true);
   }
 
   async function applyClientSelectionEnabled(enabled) {
@@ -2345,11 +3795,895 @@
       }
     });
 
-    if (!Object.keys(updates).length) return;
+    if (!Object.keys(updates).length) {
+      showToast(tr("cli_no_local_to_toggle"), "warn");
+      return;
+    }
     const res = await api().set_client_addon_states(updates);
     applyClientScanPayload(res);
     if (res && res.ok) {
       showToast(tr("cli_applied_toast", { on: res.applied_enabled, off: res.applied_disabled }), "ok");
+    }
+  }
+
+  async function startClientDownloadWids(wids) {
+    if (!api() || state.running) return;
+    const clean = Array.from(new Set((wids || []).map((w) => String(w || "").trim()).filter(Boolean)));
+    if (!clean.length) return;
+    await persistPathsNow();
+    await persistDownloadPrefsNow();
+    if (!$("inp-client").value.trim() && !$("inp-lib").value.trim()) {
+      showToast(tr("need_client_or_lib"), "warn");
+      openModal("modal-settings");
+      return;
+    }
+    const accId = $("sel-account").value || "";
+    state.downloadingWids = new Set(clean);
+    state.downloadQueueOrder = new Map(clean.map((w, idx) => [w, idx]));
+    renderTable();
+    renderClientTable();
+    const scrollEl = $("cli-table-scroll");
+    if (scrollEl) scrollEl.scrollTop = 0;
+    const res = await api().download_selected(clean, accId);
+    if (res && !res.ok) {
+      state.downloadingWids.clear();
+      state.downloadQueueOrder.clear();
+      renderTable();
+      renderClientTable();
+      if (res.error_key) showToast(tr(res.error_key), "warn");
+    }
+  }
+
+  async function deleteClientUnits(units) {
+    if (!api() || !units || !units.length) return;
+    const wsWids = [];
+    const localOnlyRelKeys = [];
+    let estBytes = 0;
+    let subCount = 0;
+    let localOnlyCount = 0;
+
+    for (const u of units) {
+      if (u.kind === "cloud") {
+        if (u.isManual && u.primaryWid) {
+          wsWids.push(u.primaryWid);
+          localOnlyCount++;
+        }
+        continue;
+      }
+      const members = u.kind === "group" ? (u.members || []) : (u.item ? [u.item] : []);
+      let unitHasWid = false;
+      for (const m of members) {
+        estBytes += Number(m.size || 0);
+        const w = String(m.wid || "").trim();
+        if (w) {
+          wsWids.push(w);
+          unitHasWid = true;
+        } else if (m.rel_key) {
+          localOnlyRelKeys.push(m.rel_key);
+        }
+      }
+      if (u.isSubscribed && unitHasWid) subCount++;
+      else localOnlyCount++;
+    }
+
+    const uniqWids = Array.from(new Set(wsWids));
+    const uniqRelKeys = Array.from(new Set(localOnlyRelKeys));
+    if (!uniqWids.length && !uniqRelKeys.length) {
+      showToast(tr("cli_no_del_target"), "warn");
+      return;
+    }
+
+    const sizeStr = estBytes > 0 ? formatSize(estBytes) : "";
+    let confirmMsg = "";
+    if (state.lang === "en") {
+      const lines = [];
+      if (localOnlyCount > 0) {
+        lines.push(`• Permanently delete ${localOnlyCount} local / manual item(s) and their VPK files from disk.`);
+      }
+      if (subCount > 0) {
+        lines.push(`• Delete local files for ${subCount} Steam-subscribed item(s) (status becomes Not Downloaded; Steam subscription is NOT cancelled).`);
+      }
+      if (sizeStr) lines.push(`\nEstimated disk space to free: ~${sizeStr}`);
+      lines.push("\nContinue?");
+      confirmMsg = lines.join("\n");
+    } else {
+      const lines = [];
+      if (localOnlyCount > 0) {
+        lines.push(`• 彻底删除 ${localOnlyCount} 个本地 VPK / 手动添加条目及对应文件。`);
+      }
+      if (subCount > 0) {
+        lines.push(`• 仅清理 ${subCount} 个已订阅条目的本地文件（状态切回「未下载」，不会取消 Steam 账号订阅；如需退订请用「取消订阅」）。`);
+      }
+      if (sizeStr) lines.push(`\n预计释放磁盘空间：约 ${sizeStr}`);
+      lines.push("\n确认继续删除？");
+      confirmMsg = lines.join("\n");
+    }
+
+    const ok = await showConfirm(confirmMsg, "confirm_del_local_title");
+    if (!ok) return;
+
+    let totalDelFiles = 0;
+    let totalFreed = 0;
+    let failedCount = 0;
+    const succeededWids = new Set();
+
+    if (uniqWids.length) {
+      const res = await api().delete_local_items(uniqWids);
+      const failedSet = new Set(((res && res.failed_wids) || []).map(String));
+      failedCount += failedSet.size;
+      totalDelFiles += Number((res && res.deleted_files) || 0);
+      totalFreed += Number((res && res.freed_bytes) || 0);
+      for (const w of uniqWids) {
+        if (!failedSet.has(w)) {
+          succeededWids.add(w);
+          state.manualWids.delete(w);
+          state.checkedWids.delete(w);
+        }
+      }
+    }
+
+    if (uniqRelKeys.length) {
+      const res2 = await api().delete_client_vpk_files(uniqRelKeys);
+      const failedKeys = Array.isArray(res2 && res2.failed_keys) ? res2.failed_keys : [];
+      failedCount += failedKeys.length;
+      totalDelFiles += Number((res2 && res2.deleted_files) || 0);
+      totalFreed += Number((res2 && res2.freed_bytes) || 0);
+    }
+
+    // Update cloud state.clientSubItems cleanly for succeeded wids (and mirror to state.items if reusing client)
+    if (succeededWids.size > 0) {
+      const pruneAfterClientDelete = (arr) => {
+        const out = [];
+        for (const it of arr) {
+          const wid = String(it.wid);
+          if (!succeededWids.has(wid)) {
+            out.push(it);
+            continue;
+          }
+          if (isSubItemSubscribed(it)) {
+            it.manual = false;
+            it.status = "missing";
+            it.local_source = "仅账号订阅";
+            it.local_path = "";
+            it.maps = [];
+            it.missing_preview = false;
+            out.push(it);
+          }
+        }
+        return out;
+      };
+      state.clientSubItems = pruneAfterClientDelete(state.clientSubItems);
+      if (state.serverReuseClient) {
+        state.items = pruneAfterClientDelete(state.items);
+        applyCurrentSubSort();
+        renderTable();
+      }
+      if (state.wsItems.length) renderWorkshopGrid();
+    }
+
+    units.forEach((u) => state.cliCheckedKeys.delete(u.checkKey));
+    await refreshClientAddons();
+
+    if (failedCount > 0) {
+      const warnMsg = state.lang === "en"
+        ? `${failedCount} item(s) could not be deleted (files may be locked by L4D2). Close the game and retry.`
+        : `有 ${failedCount} 个文件因被 L4D2 占用未能删除（请先关闭游戏后重试）。`;
+      appendLogs([`[警告] ${warnMsg}`]);
+      showToast(warnMsg, "warn");
+    } else if (totalDelFiles > 0) {
+      const msg = tr("del_local_ok", { n: units.length, files: totalDelFiles, size: formatSize(totalFreed) });
+      appendLogs([`[完成] ${msg}`]);
+      showToast(msg, "ok");
+    } else {
+      const msg = tr("del_local_manual_only_ok", { n: units.length });
+      appendLogs([`[完成] ${msg}`]);
+      showToast(msg, "ok");
+    }
+  }
+
+  function renderClientOverviewInspector(displayUnits, pendingCount) {
+    const emptyEl = $("cli-insp-empty");
+    const contentEl = $("cli-insp-content");
+    if (!emptyEl || !contentEl) return;
+
+    emptyEl.classList.add("hidden");
+    contentEl.classList.remove("hidden");
+    contentEl.innerHTML = "";
+
+    const st = state.cliStats || {};
+    let totalBytes = 0;
+    let enabledBytes = 0;
+    for (const it of state.cliItems) {
+      const sz = Number(it.size || 0);
+      totalBytes += sz;
+      if (it.enabled) enabledBytes += sz;
+    }
+
+    const c = state.cliConflicts || {};
+    const conflictPairs = Number(c.pair_count || 0);
+    const hasWarn = conflictPairs > 0 || pendingCount > 0;
+
+    // 1. Overview Hero Card with 2x2 KPIs
+    const hero = document.createElement("div");
+    hero.className = "insp-overview-hero";
+    const head = document.createElement("div");
+    head.className = "insp-ov-head";
+    head.innerHTML = `<h3 class="insp-ov-title">${escapeHtml(tr("insp_ov_cli_title"))}</h3><span class="badge-status ${hasWarn ? "update" : "ok"}">${escapeHtml(tr(hasWarn ? "insp_ov_status_warn" : "insp_ov_status_ok"))}</span>`;
+    hero.appendChild(head);
+
+    const kpiGrid = document.createElement("div");
+    kpiGrid.className = "insp-kpi-grid tabular";
+
+    const box1 = document.createElement("div");
+    box1.className = "insp-kpi-box";
+    box1.innerHTML = `<span class="insp-kpi-val mono">${escapeHtml(formatSize(totalBytes))}</span><span class="insp-kpi-lbl">${escapeHtml(tr("insp_kpi_total_size", { n: st.total || 0 }))}</span>`;
+
+    const box2 = document.createElement("div");
+    box2.className = "insp-kpi-box";
+    box2.innerHTML = `<span class="insp-kpi-val ok mono">${escapeHtml(formatSize(enabledBytes))}</span><span class="insp-kpi-lbl">${escapeHtml(tr("insp_kpi_enabled_size", { n: st.enabled || 0 }))}</span>`;
+
+    const box3 = document.createElement("div");
+    box3.className = "insp-kpi-box";
+    box3.innerHTML = `<span class="insp-kpi-val accent mono">${st.campaign_groups || 0} / ${st.mods || 0}</span><span class="insp-kpi-lbl">${escapeHtml(tr("insp_kpi_camp_mod"))}</span>`;
+
+    const box4 = document.createElement("button");
+    box4.type = "button";
+    box4.className = `insp-kpi-box${pendingCount > 0 ? " clickable" : ""}`;
+    box4.innerHTML = `<span class="insp-kpi-val ${pendingCount > 0 ? "warn" : ""} mono">${escapeHtml(tr("insp_kpi_pending_val", { n: pendingCount }))}</span><span class="insp-kpi-lbl">${escapeHtml(tr("insp_kpi_pending"))}</span>`;
+    if (pendingCount > 0) {
+      box4.addEventListener("click", () => {
+        state.cliFilterState = "pending";
+        $("sel-cli-state").value = "pending";
+        renderClientTable();
+      });
+    }
+
+    kpiGrid.append(box1, box2, box3, box4);
+    hero.appendChild(kpiGrid);
+    contentEl.appendChild(hero);
+
+    // 2. Conflict Health Card
+    if (conflictPairs > 0) {
+      const confBtn = document.createElement("button");
+      confBtn.type = "button";
+      confBtn.className = "cli-insp-conflict-box";
+      confBtn.innerHTML = `<span>${escapeHtml(tr("cli_conflict_badge", { n: conflictPairs }))}</span><span style="font-size:11px;text-decoration:underline;flex-shrink:0;">${escapeHtml(tr("cli_insp_inspect"))}</span>`;
+      confBtn.addEventListener("click", () => openConflictModal(""));
+      contentEl.appendChild(confBtn);
+    } else {
+      const okBar = document.createElement("div");
+      okBar.className = "insp-health-ok";
+      okBar.textContent = tr("insp_health_ok");
+      contentEl.appendChild(okBar);
+    }
+
+    // 3. Global Quick Tools
+    const secTitle = document.createElement("div");
+    secTitle.className = "cli-insp-section-title";
+    secTitle.textContent = tr("insp_global_tools");
+    contentEl.appendChild(secTitle);
+
+    const disAllBtn = document.createElement("button");
+    disAllBtn.type = "button";
+    disAllBtn.className = "btn btn-sm btn-accent-soft";
+    disAllBtn.style.width = "100%";
+    disAllBtn.textContent = tr("insp_disable_all_camps");
+    disAllBtn.addEventListener("click", async () => {
+      if (!api()) return;
+      const res = await api().disable_all_client_campaigns(state.cliKeepMods);
+      applyClientScanPayload(res);
+      if (res && res.ok) {
+        showToast(tr("cli_applied_toast", { on: res.applied_enabled, off: res.applied_disabled }), "ok");
+      }
+    });
+    contentEl.appendChild(disAllBtn);
+
+    const rowBtns = document.createElement("div");
+    rowBtns.className = "cli-insp-actions";
+    const enAllBtn = document.createElement("button");
+    enAllBtn.type = "button";
+    enAllBtn.className = "btn btn-sm btn-success-soft";
+    enAllBtn.disabled = state.cliItems.length === 0;
+    enAllBtn.textContent = tr("insp_all_enable");
+    enAllBtn.addEventListener("click", async () => {
+      if (!api() || !state.cliItems.length) return;
+      const ok = await showConfirm(tr("confirm_enable_all", { n: state.cliItems.length }));
+      if (!ok) return;
+      const res = await api().set_all_client_addons(true);
+      applyClientScanPayload(res);
+      if (res && res.ok) {
+        showToast(tr("cli_applied_toast", { on: res.applied_enabled, off: res.applied_disabled }), "ok");
+      }
+    });
+
+    const disAllVpkBtn = document.createElement("button");
+    disAllVpkBtn.type = "button";
+    disAllVpkBtn.className = "btn btn-sm btn-danger-soft";
+    disAllVpkBtn.disabled = state.cliItems.length === 0;
+    disAllVpkBtn.textContent = tr("insp_all_disable");
+    disAllVpkBtn.addEventListener("click", async () => {
+      if (!api() || !state.cliItems.length) return;
+      const ok = await showConfirm(tr("confirm_disable_all", { n: state.cliItems.length }));
+      if (!ok) return;
+      const res = await api().set_all_client_addons(false);
+      applyClientScanPayload(res);
+      if (res && res.ok) {
+        showToast(tr("cli_applied_toast", { on: res.applied_enabled, off: res.applied_disabled }), "ok");
+      }
+    });
+    rowBtns.append(enAllBtn, disAllVpkBtn);
+    contentEl.appendChild(rowBtns);
+
+    // 4. Quick Tips Box
+    const tips = document.createElement("div");
+    tips.className = "insp-tips-box";
+    tips.innerHTML = tr("insp_cli_tips_html");
+    contentEl.appendChild(tips);
+  }
+
+  function renderClientBatchInspector(checkedUnits) {
+    const emptyEl = $("cli-insp-empty");
+    const contentEl = $("cli-insp-content");
+    if (!emptyEl || !contentEl) return;
+
+    emptyEl.classList.add("hidden");
+    contentEl.classList.remove("hidden");
+    contentEl.innerHTML = "";
+
+    let totalBytes = 0;
+    let camps = 0;
+    let mods = 0;
+    let vpks = 0;
+    let cntOn = 0;
+    let cntOff = 0;
+    let cntLocal = 0;
+    const pendingWidsSet = new Set();
+
+    for (const u of checkedUnits) {
+      totalBytes += Number(u.size || 0);
+      if (u.category === "campaign") camps++;
+      else mods++;
+      if (!u.isCloudOnly) {
+        cntLocal++;
+        vpks += u.kind === "group" ? (u.members ? u.members.length : 1) : 1;
+        if (u.anyEnabled) cntOn++;
+        else cntOff++;
+      }
+      if (u.pendingWids && u.pendingWids.length) {
+        u.pendingWids.forEach((w) => pendingWidsSet.add(w));
+      }
+    }
+    const pendingWids = Array.from(pendingWidsSet);
+
+    // 1. Warm Batch Hero Card
+    const hero = document.createElement("div");
+    hero.className = "insp-batch-hero";
+    const head = document.createElement("div");
+    head.className = "insp-batch-head";
+    const cntEl = document.createElement("span");
+    cntEl.className = "insp-batch-count tabular";
+    cntEl.textContent = tr("insp_batch_count", { n: checkedUnits.length });
+    const clrBtn = document.createElement("button");
+    clrBtn.type = "button";
+    clrBtn.className = "btn btn-sm btn-neutral";
+    clrBtn.style.height = "24px";
+    clrBtn.textContent = tr("insp_clear_sel");
+    clrBtn.addEventListener("click", () => {
+      state.cliCheckedKeys.clear();
+      renderClientTable();
+    });
+    head.append(cntEl, clrBtn);
+
+    const meta1 = document.createElement("div");
+    meta1.className = "insp-batch-meta tabular";
+    meta1.textContent = tr("insp_batch_cli_meta", {
+      camps,
+      mods,
+      vpks,
+      size: formatSize(totalBytes),
+    });
+
+    const meta2 = document.createElement("div");
+    meta2.className = "insp-batch-meta tabular";
+    meta2.textContent = tr("insp_batch_cli_status", {
+      on: cntOn,
+      off: cntOff,
+      pend: pendingWids.length > 0 ? tr("insp_batch_pend_suffix", { n: pendingWids.length }) : "",
+    });
+
+    hero.append(head, meta1, meta2);
+    contentEl.appendChild(hero);
+
+    // 2. Primary Batch Download / Update CTA (when pending items exist)
+    if (pendingWids.length > 0) {
+      const dlBtn = document.createElement("button");
+      dlBtn.type = "button";
+      dlBtn.className = "btn btn-sm btn-primary";
+      dlBtn.style.width = "100%";
+      dlBtn.disabled = state.running;
+      dlBtn.textContent = tr("insp_batch_dl_btn", { n: pendingWids.length });
+      dlBtn.addEventListener("click", () => startClientDownloadWids(pendingWids));
+      contentEl.appendChild(dlBtn);
+    }
+
+    // 3. Batch Enable + Disable Row
+    const toggleRow = document.createElement("div");
+    toggleRow.className = "cli-insp-actions";
+    const enBtn = document.createElement("button");
+    enBtn.type = "button";
+    enBtn.className = "btn btn-sm btn-success-soft";
+    enBtn.disabled = cntLocal === 0;
+    enBtn.textContent = tr("insp_batch_en_btn", { n: cntLocal || checkedUnits.length });
+    enBtn.addEventListener("click", () => applyClientSelectionEnabled(true));
+
+    const disBtn = document.createElement("button");
+    disBtn.type = "button";
+    disBtn.className = "btn btn-sm btn-danger-soft";
+    disBtn.disabled = cntLocal === 0;
+    disBtn.textContent = tr("insp_batch_dis_btn", { n: cntLocal || checkedUnits.length });
+    disBtn.addEventListener("click", () => applyClientSelectionEnabled(false));
+    toggleRow.append(enBtn, disBtn);
+    contentEl.appendChild(toggleRow);
+
+    // 4. Batch Unsubscribe + Delete Row
+    const manageRow = document.createElement("div");
+    manageRow.className = "cli-insp-actions";
+    const unsubBtn = document.createElement("button");
+    unsubBtn.type = "button";
+    unsubBtn.className = "btn btn-sm btn-danger-soft";
+    unsubBtn.textContent = tr("insp_batch_unsub_btn");
+    unsubBtn.addEventListener("click", () => unsubscribeClientUnits(checkedUnits));
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn btn-sm btn-danger-soft";
+    delBtn.textContent = tr("insp_batch_del_btn");
+    delBtn.addEventListener("click", () => deleteClientUnits(checkedUnits));
+    manageRow.append(unsubBtn, delBtn);
+    contentEl.appendChild(manageRow);
+
+    // 5. Scrollable Selected Items List (click × to remove single item)
+    const sec = document.createElement("div");
+    sec.className = "cli-insp-section";
+    const secHdr = document.createElement("div");
+    secHdr.className = "cli-insp-section-hdr";
+    const secTitle = document.createElement("span");
+    secTitle.className = "cli-insp-section-title";
+    secTitle.textContent = tr("insp_batch_list_hdr");
+    secHdr.appendChild(secTitle);
+    sec.appendChild(secHdr);
+
+    const listEl = document.createElement("div");
+    listEl.className = "insp-batch-list";
+    const MAX_SHOW = 80;
+    const shown = checkedUnits.slice(0, MAX_SHOW);
+    for (const u of shown) {
+      const row = document.createElement("div");
+      row.className = "insp-batch-item";
+      const nm = document.createElement("span");
+      nm.className = "insp-batch-item-name";
+      const partTag = u.kind === "group" && u.members && u.members.length > 1
+        ? ` (${tr("cli_parts_fmt", { n: u.members.length })})`
+        : "";
+      nm.textContent = `${u.title || ""}${partTag}`;
+      nm.title = nm.textContent;
+      const sz = document.createElement("span");
+      sz.className = "insp-batch-item-size mono";
+      sz.textContent = formatSize(u.size);
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "insp-batch-rm";
+      rm.title = tr("insp_clear_sel");
+      rm.textContent = "×";
+      rm.addEventListener("click", () => {
+        state.cliCheckedKeys.delete(u.checkKey);
+        renderClientTable();
+      });
+      row.append(nm, sz, rm);
+      listEl.appendChild(row);
+    }
+    if (checkedUnits.length > MAX_SHOW) {
+      const more = document.createElement("div");
+      more.className = "insp-batch-more";
+      more.textContent = tr("insp_batch_more", { n: checkedUnits.length - MAX_SHOW });
+      listEl.appendChild(more);
+    }
+    sec.appendChild(listEl);
+    contentEl.appendChild(sec);
+  }
+
+  function renderClientInspectorPanel(displayUnits, allUnitByKey, pendingCount) {
+    const checkedUnits = Array.from(state.cliCheckedKeys)
+      .map((k) => allUnitByKey.get(k))
+      .filter(Boolean);
+    if (checkedUnits.length === 0) {
+      state.cliSelectedKey = "";
+      renderClientOverviewInspector(displayUnits, pendingCount);
+    } else if (checkedUnits.length === 1) {
+      state.cliSelectedKey = checkedUnits[0].checkKey;
+      renderClientInspector(checkedUnits[0]);
+    } else {
+      state.cliSelectedKey = "";
+      renderClientBatchInspector(checkedUnits);
+    }
+  }
+
+  function renderClientInspector(u) {
+    const emptyEl = $("cli-insp-empty");
+    const contentEl = $("cli-insp-content");
+    if (!emptyEl || !contentEl) return;
+
+    if (!u) {
+      emptyEl.classList.remove("hidden");
+      contentEl.classList.add("hidden");
+      contentEl.innerHTML = "";
+      return;
+    }
+
+    emptyEl.classList.add("hidden");
+    contentEl.classList.remove("hidden");
+    contentEl.innerHTML = "";
+
+    // Top State Bar: 1 Item Checked + Quick Clear
+    const stBar = document.createElement("div");
+    stBar.className = "insp-state-bar";
+    const stLbl = document.createElement("span");
+    stLbl.textContent = tr("insp_checked_one");
+    const stClr = document.createElement("button");
+    stClr.type = "button";
+    stClr.className = "insp-state-clear";
+    stClr.textContent = tr("insp_clear_sel");
+    stClr.addEventListener("click", () => {
+      state.cliCheckedKeys.clear();
+      renderClientTable();
+    });
+    stBar.append(stLbl, stClr);
+    contentEl.appendChild(stBar);
+
+    const members = u.kind === "group" ? (u.members || []) : (u.item ? [u.item] : []);
+    const primaryWid = u.primaryWid || ((members.find((m) => m.wid) || {}).wid || "");
+    const previewUri = u.previewUri || ((members.find((m) => m.preview_uri) || {}).preview_uri || "");
+    const author = (members.find((m) => m.author) || {}).author || (u.subItem && u.subItem.creator) || "";
+
+    // 1. Cover Banner
+    const cover = document.createElement("div");
+    cover.className = "cli-insp-cover";
+
+    const addPlaceholder = () => {
+      const ph = document.createElement("div");
+      ph.className = "cli-insp-cover-placeholder";
+      ph.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg><span>${escapeHtml(tr("cli_insp_no_cover"))}</span>`;
+      cover.appendChild(ph);
+    };
+
+    if (previewUri) {
+      const img = document.createElement("img");
+      img.src = previewUri;
+      img.alt = u.title || "";
+      img.addEventListener("error", () => {
+        img.remove();
+        addPlaceholder();
+      });
+      cover.appendChild(img);
+    } else {
+      addPlaceholder();
+    }
+
+    const coverOv = document.createElement("div");
+    coverOv.className = "cli-insp-cover-overlay";
+    const metaParts = [translateCategory(u.category)];
+    if (members.length > 1) metaParts.push(tr("cli_parts_fmt", { n: members.length }));
+    coverOv.innerHTML = `<span>${escapeHtml(metaParts.join(" · "))}</span><span class="mono">${escapeHtml(formatSize(u.size))}</span>`;
+    cover.appendChild(coverOv);
+    contentEl.appendChild(cover);
+
+    // 2. Title (Full multi-line + always-visible Copy button + right-click copy)
+    const head = document.createElement("div");
+    head.className = "cli-insp-head";
+
+    const titleRow = document.createElement("div");
+    titleRow.className = "cli-insp-title-row";
+    const titleEl = document.createElement("h3");
+    titleEl.className = "cli-insp-title";
+    titleEl.textContent = u.title || "";
+    titleEl.title = u.title || "";
+    titleEl.addEventListener("contextmenu", (ev) => {
+      if (!u.title) return;
+      ev.preventDefault();
+      copyCellValue(u.title);
+    });
+    const titleCopyBtn = makeCellCopyBtn(u.title || "", tr("cli_insp_copy_title"), false);
+    titleCopyBtn.classList.add("cli-insp-title-copy");
+    titleRow.append(titleEl, titleCopyBtn);
+    head.appendChild(titleRow);
+
+    if (author) {
+      const authEl = document.createElement("div");
+      authEl.className = "cli-insp-author";
+      authEl.textContent = tr("cli_insp_author", { author });
+      authEl.title = author;
+      head.appendChild(authEl);
+    }
+
+    if (u.timeUpdated) {
+      const updEl = document.createElement("div");
+      updEl.className = "cli-insp-meta-kv mono";
+      updEl.textContent = tr("sub_insp_updated_at", { date: formatDate(u.timeUpdated) });
+      head.appendChild(updEl);
+    }
+
+    const metaRow = document.createElement("div");
+    metaRow.className = "cli-insp-meta-row";
+    const catBadge = document.createElement("span");
+    catBadge.className = `badge-cat ${u.category}`;
+    catBadge.textContent = translateCategory(u.category);
+    metaRow.appendChild(catBadge);
+
+    if (u.isCloudOnly) {
+      metaRow.appendChild(makeClientStatusBadge("cloud"));
+    } else {
+      const stMode = u.enabled ? "on" : (u.partial ? "partial" : "off");
+      metaRow.appendChild(makeClientStatusBadge(stMode));
+      if (u.needsUpdate) {
+        const updBadge = document.createElement("span");
+        updBadge.className = "badge-status update";
+        updBadge.textContent = tr("cli_upd_tag");
+        metaRow.appendChild(updBadge);
+      }
+    }
+
+    if (primaryWid) {
+      const widChip = document.createElement("button");
+      widChip.type = "button";
+      widChip.className = "cli-insp-wid-chip";
+      widChip.title = tr("cli_insp_copy_wid");
+      widChip.innerHTML = `<span>ID: ${escapeHtml(primaryWid)}</span>${COPY_ICON_SVG}`;
+      widChip.addEventListener("click", () => {
+        copyCellValue(primaryWid);
+        widChip.classList.add("copied");
+        setTimeout(() => widChip.classList.remove("copied"), 900);
+      });
+      metaRow.appendChild(widChip);
+    }
+    head.appendChild(metaRow);
+    contentEl.appendChild(head);
+
+    // 3. Lifecycle Actions (Cloud-Only Download OR Local Update + Enable/Disable + Solo + Workshop + Unsub/Delete)
+    if (u.isCloudOnly) {
+      const dlBtn = document.createElement("button");
+      dlBtn.type = "button";
+      dlBtn.className = "btn btn-sm btn-primary";
+      dlBtn.style.width = "100%";
+      dlBtn.disabled = state.running;
+      dlBtn.textContent = tr("cli_insp_dl_btn");
+      dlBtn.addEventListener("click", () => startClientDownloadWids(u.pendingWids));
+      contentEl.appendChild(dlBtn);
+    } else {
+      if (u.needsUpdate && u.pendingWids && u.pendingWids.length) {
+        const updBtn = document.createElement("button");
+        updBtn.type = "button";
+        updBtn.className = "btn btn-sm btn-primary";
+        updBtn.style.width = "100%";
+        updBtn.disabled = state.running;
+        updBtn.textContent = tr("cli_insp_update_btn");
+        updBtn.addEventListener("click", () => startClientDownloadWids(u.pendingWids));
+        contentEl.appendChild(updBtn);
+      }
+
+      const actionsRow = document.createElement("div");
+      actionsRow.className = `cli-insp-actions${u.category === "campaign" ? "" : " single"}`;
+
+      const toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      const isCamp = u.category === "campaign";
+      toggleBtn.className = `btn btn-sm ${u.enabled ? "btn-danger-soft" : "btn-success-soft"}`;
+      toggleBtn.textContent = u.enabled
+        ? tr(isCamp ? "cli_insp_disable_camp" : "cli_insp_disable")
+        : tr(isCamp ? "cli_insp_enable_camp" : "cli_insp_enable");
+      toggleBtn.addEventListener("click", async () => {
+        if (!api()) return;
+        if (u.kind === "group") {
+          const res = await api().toggle_client_group(u.group.key, !u.enabled);
+          applyClientScanPayload(res);
+        } else if (u.item) {
+          const res = await api().set_client_addon_states({ [u.item.rel_key]: !u.item.enabled });
+          applyClientScanPayload(res);
+        }
+      });
+      actionsRow.appendChild(toggleBtn);
+
+      if (isCamp) {
+        const soloBtn = document.createElement("button");
+        soloBtn.type = "button";
+        soloBtn.className = "btn btn-sm btn-primary";
+        soloBtn.textContent = tr("cli_solo_btn");
+        soloBtn.title = tr("cli_solo_tip");
+        soloBtn.addEventListener("click", async () => {
+          if (!api()) return;
+          const relKeys = u.kind === "vpk" && u.item ? [u.item.rel_key] : [];
+          const grpKeys = u.kind === "group" && u.group ? [u.group.key] : [];
+          const res = await api().enable_only_client_campaigns(relKeys, grpKeys, state.cliKeepMods);
+          applyClientScanPayload(res);
+          if (res && res.ok) {
+            showToast(tr("cli_applied_toast", { on: res.applied_enabled, off: res.applied_disabled }), "ok");
+          }
+        });
+        actionsRow.appendChild(soloBtn);
+      }
+      contentEl.appendChild(actionsRow);
+    }
+
+    if (primaryWid) {
+      const wsBtn = document.createElement("button");
+      wsBtn.type = "button";
+      wsBtn.className = "btn btn-sm btn-neutral";
+      wsBtn.style.width = "100%";
+      wsBtn.innerHTML = `<span>${escapeHtml(tr("cli_insp_open_ws"))}</span><span aria-hidden="true">↗</span>`;
+      wsBtn.addEventListener("click", () => openWorkshopDetail(primaryWid));
+      contentEl.appendChild(wsBtn);
+    } else if (u.title) {
+      const searchBtn = document.createElement("button");
+      searchBtn.type = "button";
+      searchBtn.className = "btn btn-sm btn-neutral";
+      searchBtn.style.width = "100%";
+      searchBtn.innerHTML = `<span>${escapeHtml(tr("cli_insp_search_ws"))}</span><span aria-hidden="true">↗</span>`;
+      searchBtn.addEventListener("click", () => {
+        const cleanQ = String(u.title || "")
+          .replace(/^【[^】]+】\s*/, "")
+          .replace(/\s*\([^)]*v\d[^)]*\)\s*/gi, " ")
+          .trim() || u.title;
+        $("ws-search-input").value = cleanQ;
+        state.wsQuery = cleanQ;
+        switchView("workshop");
+        fetchWorkshopBrowse(1);
+      });
+      contentEl.appendChild(searchBtn);
+    }
+
+    // Secondary Management Row: Unsubscribe + Delete
+    const canUnsub = Boolean(u.isSubscribed && u.wids && u.wids.length);
+    const canDel = !u.isCloudOnly || Boolean(u.isManual);
+    if (canUnsub || canDel) {
+      const manageRow = document.createElement("div");
+      manageRow.className = `cli-insp-actions${canUnsub && canDel ? "" : " single"}`;
+      if (canUnsub) {
+        const unsubBtn = document.createElement("button");
+        unsubBtn.type = "button";
+        unsubBtn.className = "btn btn-sm btn-danger-soft";
+        unsubBtn.textContent = tr("btn_unsub_selected");
+        unsubBtn.addEventListener("click", async () => {
+          const ok = await showConfirm(tr("confirm_unsub_sel", { n: u.wids.length }));
+          if (!ok) return;
+          requestWorkshopSubscribe(u.wids, true);
+        });
+        manageRow.appendChild(unsubBtn);
+      }
+      if (canDel) {
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn btn-sm btn-danger-soft";
+        delBtn.textContent = tr("btn_del_manual");
+        delBtn.addEventListener("click", () => deleteClientUnits([u]));
+        manageRow.appendChild(delBtn);
+      }
+      contentEl.appendChild(manageRow);
+    }
+
+    // 4. Conflict Alert Box (if any conflicts)
+    if (u.anyConflict) {
+      const firstConflictKey = u.kind === "group"
+        ? ((members.find((m) => m.conflict_count > 0) || {}).rel_key || "")
+        : (u.item ? u.item.rel_key : "");
+      const cPartners = u.kind === "group"
+        ? members.reduce((acc, m) => acc + Number(m.conflicts_with_total || 0), 0)
+        : Number((u.item && u.item.conflicts_with_total) || 1);
+      const confBox = document.createElement("button");
+      confBox.type = "button";
+      confBox.className = "cli-insp-conflict-box";
+      confBox.innerHTML = `<span>${escapeHtml(tr("cli_insp_conflict_fmt", { n: cPartners || 1 }))}</span><span style="font-size:11px;text-decoration:underline;flex-shrink:0;">${escapeHtml(tr("cli_insp_inspect"))}</span>`;
+      confBox.addEventListener("click", () => openConflictModal(firstConflictKey));
+      contentEl.appendChild(confBox);
+    }
+
+    // 5. Maps Section (clickable one-click copy chips)
+    const maps = Array.isArray(u.maps) ? u.maps : [];
+    if (maps.length > 0) {
+      const mapSec = document.createElement("div");
+      mapSec.className = "cli-insp-section";
+      const mapHdr = document.createElement("div");
+      mapHdr.className = "cli-insp-section-hdr";
+      const mapTitle = document.createElement("span");
+      mapTitle.className = "cli-insp-section-title";
+      mapTitle.textContent = tr("cli_insp_maps_hdr", { n: maps.length });
+      const copyAllBtn = document.createElement("button");
+      copyAllBtn.type = "button";
+      copyAllBtn.className = "cli-insp-mini-btn";
+      copyAllBtn.textContent = tr("cli_insp_copy_all");
+      copyAllBtn.addEventListener("click", () => copyCellValue(maps.join(", ")));
+      mapHdr.append(mapTitle, copyAllBtn);
+      mapSec.appendChild(mapHdr);
+
+      const chipWrap = document.createElement("div");
+      chipWrap.className = "cli-insp-map-chips";
+      for (const mName of maps) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "cli-insp-map-chip";
+        chip.title = tr("copy_single_map_tip", { map: mName });
+        chip.innerHTML = `<span>${escapeHtml(mName)}</span>${COPY_ICON_SVG}`;
+        chip.addEventListener("click", () => {
+          copyCellValue(mName);
+          chip.classList.add("copied");
+          setTimeout(() => chip.classList.remove("copied"), 850);
+        });
+        chipWrap.appendChild(chip);
+      }
+      mapSec.appendChild(chipWrap);
+      contentEl.appendChild(mapSec);
+    }
+
+    // 6. Workshop Tags (for cloud items or tagged local items without map list)
+    const tags = Array.isArray(u.tags) ? u.tags.filter(Boolean) : [];
+    if (tags.length > 0 && (u.isCloudOnly || maps.length === 0)) {
+      const tagSec = document.createElement("div");
+      tagSec.className = "cli-insp-section";
+      const tagHdr = document.createElement("div");
+      tagHdr.className = "cli-insp-section-hdr";
+      const tagTitle = document.createElement("span");
+      tagTitle.className = "cli-insp-section-title";
+      tagTitle.textContent = tr("sub_insp_tags_hdr");
+      tagHdr.appendChild(tagTitle);
+      tagSec.appendChild(tagHdr);
+
+      const chipWrap = document.createElement("div");
+      chipWrap.className = "cli-insp-tag-chips";
+      for (const tg of tags) {
+        const sp = document.createElement("span");
+        sp.className = "cli-insp-tag-chip";
+        sp.textContent = translateTag(tg);
+        chipWrap.appendChild(sp);
+      }
+      tagSec.appendChild(chipWrap);
+      contentEl.appendChild(tagSec);
+    }
+
+    // 7. VPK Files Section (click-to-copy filenames + individual part status)
+    if (members.length > 0) {
+      const fileSec = document.createElement("div");
+      fileSec.className = "cli-insp-section";
+      const fileHdr = document.createElement("div");
+      fileHdr.className = "cli-insp-section-hdr";
+      const fileTitle = document.createElement("span");
+      fileTitle.className = "cli-insp-section-title";
+      fileTitle.textContent = tr("cli_insp_files_hdr", { n: members.length });
+      fileHdr.appendChild(fileTitle);
+      fileSec.appendChild(fileHdr);
+
+      const listEl = document.createElement("div");
+      listEl.className = "cli-insp-file-list";
+      for (const m of members) {
+        const fRow = document.createElement("div");
+        fRow.className = "cli-insp-file-row";
+        const fLeft = document.createElement("div");
+        fLeft.className = "cli-insp-file-left";
+        const dot = document.createElement("span");
+        dot.className = `cli-insp-file-dot${m.enabled ? " on" : ""}`;
+        const fname = document.createElement("span");
+        fname.className = "cli-insp-file-name";
+        fname.textContent = m.rel_key || m.filename || "";
+        fname.title = m.rel_key || m.filename || "";
+        fLeft.append(dot, fname);
+
+        const fSize = document.createElement("span");
+        fSize.className = "cli-insp-file-size";
+        fSize.textContent = formatSize(m.size);
+
+        const fCopy = makeCellCopyBtn(m.rel_key || m.filename || "", tr("copy_file_tip"), false);
+        fRow.append(fLeft, fSize, fCopy);
+        listEl.appendChild(fRow);
+      }
+      fileSec.appendChild(listEl);
+      contentEl.appendChild(fileSec);
     }
   }
 
@@ -2358,8 +4692,23 @@
     const empty = $("cli-empty-state");
     if (!tbody || !empty) return;
     tbody.innerHTML = "";
-    renderClientStatsAndConflicts();
     updateClientViewModeUI();
+
+    const { displayUnits, cloudOnlyCount, pendingCount } = buildClientDisplayUnits();
+
+    // Prune any stale/hidden selection keys (e.g. from collapsed groups, switched flat/group views, or finished downloads)
+    const activeValidKeys = new Set();
+    for (const u of displayUnits) {
+      activeValidKeys.add(u.checkKey);
+      if (u.kind === "group" && u.members && u.members.length > 1 && state.cliExpandedGroups.has(u.group.key)) {
+        for (const m of u.members) activeValidKeys.add(`v:${m.rel_key}`);
+      }
+    }
+    state.cliCheckedKeys.forEach((k) => {
+      if (!activeValidKeys.has(k)) state.cliCheckedKeys.delete(k);
+    });
+
+    renderClientStatsAndConflicts({ cloudOnlyCount, pendingCount });
 
     const q = state.cliFilterQuery.trim().toLowerCase();
     const catFlt = state.cliFilterCat;
@@ -2369,84 +4718,6 @@
     $("btn-clear-cli-filter").classList.toggle("hidden", !q);
     $("btn-reset-cli-filter").classList.toggle("hidden", !activeFilter);
 
-    // Build rows according to Grouped View vs Flat View
-    const itemsByRel = new Map();
-    for (const it of state.cliItems) itemsByRel.set(it.rel_key, it);
-
-    const displayUnits = [];
-    if (state.cliGroupView) {
-      const groupedRels = new Set();
-      for (const g of state.cliGroups) {
-        const members = (g.rel_keys || []).map((rk) => itemsByRel.get(rk)).filter(Boolean);
-        members.forEach((m) => groupedRels.add(m.rel_key));
-        const totalConflicts = members.reduce((acc, m) => acc + Number(m.conflict_count || 0), 0);
-        const anyConflict = members.some((m) => Number(m.conflict_count || 0) > 0);
-        const anyEnabled = members.some((m) => Boolean(m.enabled));
-        const allEnabled = members.length > 0 && members.every((m) => Boolean(m.enabled));
-        const groupWids = Array.from(new Set(members.map((m) => String(m.wid || "").trim()).filter(Boolean)));
-        displayUnits.push({
-          kind: "group",
-          checkKey: `g:${g.key}`,
-          group: g,
-          members,
-          wids: groupWids,
-          primaryWid: groupWids[0] || "",
-          category: "campaign",
-          title: g.title,
-          maps: g.maps || [],
-          size: g.total_size || 0,
-          enabled: allEnabled,
-          partial: anyEnabled && !allEnabled,
-          anyEnabled,
-          conflictCount: totalConflicts,
-          anyConflict,
-          haystack: `${g.title} ${g.mission_name || ""} ${(g.maps || []).join(" ")} ${members.map((m) => `${m.title} ${m.wid} ${m.filename} ${m.author}`).join(" ")}`.toLowerCase(),
-        });
-      }
-      for (const it of state.cliItems) {
-        if (groupedRels.has(it.rel_key)) continue;
-        const w = String(it.wid || "").trim();
-        displayUnits.push({
-          kind: "vpk",
-          checkKey: `v:${it.rel_key}`,
-          item: it,
-          wids: w ? [w] : [],
-          primaryWid: w,
-          category: it.category || "mod",
-          title: it.title,
-          maps: it.maps || [],
-          size: it.size || 0,
-          enabled: Boolean(it.enabled),
-          partial: false,
-          anyEnabled: Boolean(it.enabled),
-          conflictCount: Number(it.conflict_count || 0),
-          anyConflict: Number(it.conflict_count || 0) > 0,
-          haystack: `${it.title} ${it.addon_title || ""} ${it.wid || ""} ${it.filename || ""} ${it.author || ""} ${(it.maps || []).join(" ")}`.toLowerCase(),
-        });
-      }
-    } else {
-      for (const it of state.cliItems) {
-        const w = String(it.wid || "").trim();
-        displayUnits.push({
-          kind: "vpk",
-          checkKey: `v:${it.rel_key}`,
-          item: it,
-          wids: w ? [w] : [],
-          primaryWid: w,
-          category: it.category || "mod",
-          title: it.title,
-          maps: it.maps || [],
-          size: it.size || 0,
-          enabled: Boolean(it.enabled),
-          partial: false,
-          anyEnabled: Boolean(it.enabled),
-          conflictCount: Number(it.conflict_count || 0),
-          anyConflict: Number(it.conflict_count || 0) > 0,
-          haystack: `${it.title} ${it.group_title || ""} ${it.addon_title || ""} ${it.wid || ""} ${it.filename || ""} ${it.author || ""} ${(it.maps || []).join(" ")}`.toLowerCase(),
-        });
-      }
-    }
-
     const filtered = displayUnits.filter((u) => {
       if (catFlt === "all_mods") {
         if (u.category === "campaign") return false;
@@ -2454,7 +4725,8 @@
         return false;
       }
       if (stFlt === "enabled" && !u.anyEnabled) return false;
-      if (stFlt === "disabled" && u.enabled) return false;
+      if (stFlt === "disabled" && (u.enabled || u.isCloudOnly)) return false;
+      if (stFlt === "pending" && !u.isCloudOnly && !u.needsUpdate) return false;
       if (stFlt === "checked" && !state.cliCheckedKeys.has(u.checkKey)) return false;
       if (stFlt === "conflict" && !u.anyConflict) return false;
       if (q && !u.haystack.includes(q)) return false;
@@ -2465,7 +4737,7 @@
     if (state.cliSortCol) {
       const dir = state.cliSortDesc ? -1 : 1;
       const catRank = { campaign: 0, weapon: 1, survivor: 2, sound: 3, ui: 4, mod: 5 };
-      const stRank = (u) => (u.enabled ? 0 : (u.partial ? 1 : 2));
+      const stRank = (u) => (u.isCloudOnly ? 3 : (u.needsUpdate ? 0 : (u.enabled ? 1 : (u.partial ? 2 : 4))));
       if (state.cliSortCol === "idx") {
         if (state.cliSortDesc) filtered.reverse();
       } else if (state.cliSortCol === "state") {
@@ -2484,6 +4756,36 @@
       } else if (state.cliSortCol === "size") {
         filtered.sort((a, b) => ((Number(a.size) || 0) - (Number(b.size) || 0)) * dir);
       }
+    } else if (cloudOnlyCount > 0 || pendingCount > 0) {
+      // Gently surface undownloaded & updatable items at the top when no custom sort is active
+      const pendRank = (u) => (u.isCloudOnly ? 0 : (u.needsUpdate ? 1 : 2));
+      filtered.sort((a, b) => pendRank(a) - pendRank(b));
+    }
+
+    // Pin active & queued download tasks to the very top of My Library in real time
+    const showCliDl = isDownloadVisibleInMode("client");
+    if (showCliDl && (state.downloadingWids.size > 0 || state.activeDownloadWid)) {
+      const unitDlRank = (u) => {
+        if (u.wids && u.wids.some((w) => w === state.activeDownloadWid && state.downloadingWids.has(w))) return 0;
+        if (u.wids && u.wids.some((w) => state.downloadingWids.has(w))) return 1;
+        return 2;
+      };
+      const unitQueuePos = (u) => {
+        let best = Number.MAX_SAFE_INTEGER;
+        for (const w of (u.wids || [])) {
+          if (state.downloadQueueOrder.has(w)) {
+            best = Math.min(best, state.downloadQueueOrder.get(w));
+          }
+        }
+        return best;
+      };
+      filtered.sort((a, b) => {
+        const ra = unitDlRank(a);
+        const rb = unitDlRank(b);
+        if (ra !== rb) return ra - rb;
+        if (ra === 1) return unitQueuePos(a) - unitQueuePos(b);
+        return 0;
+      });
     }
 
     ["idx", "state", "wid", "cat", "title", "size"].forEach((col) => {
@@ -2501,11 +4803,50 @@
       matchHint.classList.add("hidden");
     }
 
+    // Build full lookup for all valid display & expanded member units (for strict 1:1 checkbox inspector)
+    const allUnitByKey = new Map();
+    for (const u of displayUnits) {
+      allUnitByKey.set(u.checkKey, u);
+      if (u.kind === "group" && u.members && u.members.length > 1 && state.cliExpandedGroups.has(u.group.key)) {
+        for (const m of u.members) {
+          const mw = String(m.wid || "").trim();
+          allUnitByKey.set(`v:${m.rel_key}`, {
+            kind: "vpk",
+            checkKey: `v:${m.rel_key}`,
+            item: m,
+            wids: mw ? [mw] : [],
+            primaryWid: mw,
+            category: m.category || "campaign",
+            title: m.title,
+            maps: m.maps || [],
+            size: m.size || 0,
+            enabled: Boolean(m.enabled),
+            partial: false,
+            anyEnabled: Boolean(m.enabled),
+            conflictCount: Number(m.conflict_count || 0),
+            anyConflict: Number(m.conflict_count || 0) > 0,
+            isCloudOnly: false,
+            needsUpdate: false,
+            pendingWids: [],
+            isSubscribed: Boolean(mw && state.subscribedWids.has(mw)),
+            isManual: Boolean(mw && state.manualWids.has(mw)),
+            previewUri: m.preview_uri || u.previewUri || "",
+          });
+        }
+      }
+    }
+
+    // Strict 1:1 mapping: only highlight single-detail row when exactly 1 item is checked
+    state.cliSelectedKey = state.cliCheckedKeys.size === 1
+      ? Array.from(state.cliCheckedKeys)[0]
+      : "";
+
     if (!filtered.length) {
       empty.classList.remove("hidden");
       $("cli-empty-title").textContent = tr(activeFilter && displayUnits.length ? "cli_flt_empty_title" : "cli_empty_title");
       $("cli-empty-desc").textContent = tr(activeFilter && displayUnits.length ? "cli_flt_empty_desc" : "cli_empty_desc");
       updateClientSelectionUI();
+      renderClientInspectorPanel(displayUnits, allUnitByKey, pendingCount);
       return;
     }
     empty.classList.add("hidden");
@@ -2513,11 +4854,23 @@
     const frag = document.createDocumentFragment();
     filtered.forEach((u, rowIndex) => {
       const isChecked = state.cliCheckedKeys.has(u.checkKey);
+      const isSelected = state.cliSelectedKey === u.checkKey;
+      const isActiveDl = showCliDl && Boolean(u.wids && u.wids.some((w) => w === state.activeDownloadWid && state.downloadingWids.has(w)));
+      const isQueuedDl = showCliDl && !isActiveDl && Boolean(u.wids && u.wids.some((w) => state.downloadingWids.has(w)));
+
       const trEl = document.createElement("tr");
-      trEl.className = `${isChecked ? "checked " : ""}${u.anyEnabled ? "" : "cli-row-off"}`.trim();
+      trEl.className = `${isChecked ? "checked " : ""}${isSelected ? "cli-insp-selected " : ""}${u.anyEnabled || u.isCloudOnly ? "" : "cli-row-off"}`.trim();
+      trEl.dataset.cliKey = u.checkKey;
+      if (u.wids && u.wids.length) {
+        trEl.dataset.cliWids = u.wids.join(",");
+      }
 
       const doToggleUnit = async () => {
         if (!api()) return;
+        if (u.isCloudOnly) {
+          startClientDownloadWids(u.pendingWids);
+          return;
+        }
         if (u.kind === "group") {
           const targetOn = !u.enabled;
           const res = await api().toggle_client_group(u.group.key, targetOn);
@@ -2531,11 +4884,15 @@
 
       trEl.addEventListener("click", (ev) => {
         if (ev.target.closest("button")) return;
-        toggleClientRowCheck(u.checkKey, ev.shiftKey);
+        if (ev.target.closest(".cli-chk-cell") || ev.ctrlKey || ev.metaKey || ev.shiftKey) {
+          toggleClientRowCheck(u.checkKey, ev.shiftKey);
+          return;
+        }
+        selectSingleClientKey(u.checkKey);
       });
 
       trEl.addEventListener("dblclick", (ev) => {
-        if (ev.target.closest("button")) return;
+        if (ev.target.closest("button") || ev.target.closest(".cli-chk-cell")) return;
         doToggleUnit();
       });
 
@@ -2546,10 +4903,10 @@
 
       // Col 2: Select Checkbox
       const tdChk = document.createElement("td");
-      tdChk.className = "col-center";
+      tdChk.className = "col-center cli-chk-cell";
       tdChk.appendChild(makeChkBoxEl(isChecked));
 
-      // Col 3: Workshop ID (clean single ID like Server table; full list in tooltip & expanded rows)
+      // Col 3: Workshop ID (or clear Local VPK badge for non-workshop addons\ files)
       const tdWid = document.createElement("td");
       tdWid.className = "col-center col-wid-cell mono";
       if (u.primaryWid) {
@@ -2557,8 +4914,14 @@
         tdWid.title = u.wids && u.wids.length > 1 ? u.wids.join(", ") : u.primaryWid;
         attachCellCopy(tdWid, u.primaryWid, tr("copy_wid_tip"), true);
       } else {
-        tdWid.textContent = "—";
-        tdWid.style.color = "var(--text-muted)";
+        const fRef = u.kind === "vpk"
+          ? (u.item && (u.item.filename || u.item.rel_key) || "")
+          : ((u.members && u.members[0] && (u.members[0].filename || u.members[0].rel_key)) || "");
+        const locTag = document.createElement("span");
+        locTag.className = "badge-local-vpk";
+        locTag.textContent = tr("cli_local_vpk_tag");
+        locTag.title = tr("cli_local_vpk_tip", { file: fRef || u.title });
+        tdWid.appendChild(locTag);
       }
 
       // Col 4: Category badge
@@ -2569,13 +4932,7 @@
       catBadge.textContent = translateCategory(u.category);
       tdCat.appendChild(catBadge);
 
-      // Col 8 (appended at end): Pure Status Badge (已启用 / 部分启用 / 已禁用)
-      const tdStatus = document.createElement("td");
-      tdStatus.className = "col-center";
-      const stMode = u.enabled ? "on" : (u.partial ? "partial" : "off");
-      tdStatus.appendChild(makeClientStatusBadge(stMode));
-
-      // Col 5: Title + Multi-part Group Expander + Hover "Solo" Button
+      // Col 5: Title + Multi-part Group Expander + Right-aligned Copy, Update & Conflict Pill
       const tdTitle = document.createElement("td");
       const wrap = document.createElement("div");
       wrap.className = "cli-title-wrap";
@@ -2606,80 +4963,26 @@
         wrap.appendChild(tag);
       }
 
-      const rowActions = document.createElement("span");
-      rowActions.className = "cli-row-actions";
-
-      if (u.category === "campaign") {
-        const soloBtn = document.createElement("button");
-        soloBtn.type = "button";
-        soloBtn.className = "cli-solo-btn";
-        soloBtn.textContent = tr("cli_solo_btn");
-        soloBtn.title = tr("cli_solo_tip");
-        soloBtn.addEventListener("click", async (ev) => {
-          ev.stopPropagation();
-          if (!api()) return;
-          const relKeys = u.kind === "vpk" ? [u.item.rel_key] : [];
-          const grpKeys = u.kind === "group" ? [u.group.key] : [];
-          const res = await api().enable_only_client_campaigns(relKeys, grpKeys, state.cliKeepMods);
-          applyClientScanPayload(res);
-          if (res && res.ok) {
-            showToast(tr("cli_applied_toast", { on: res.applied_enabled, off: res.applied_disabled }), "ok");
-          }
-        });
-        rowActions.appendChild(soloBtn);
-      }
-
-      const primaryWid = u.kind === "vpk"
-        ? (u.item.wid || "")
-        : ((u.members.find((m) => m.wid) || {}).wid || "");
-      if (primaryWid) {
-        const detBtn = document.createElement("button");
-        detBtn.type = "button";
-        detBtn.className = "cli-detail-btn";
-        detBtn.textContent = tr("cli_detail_btn");
-        detBtn.title = tr("cli_detail_tip");
-        detBtn.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          openWorkshopDetail(primaryWid);
-        });
-        rowActions.appendChild(detBtn);
-      }
-
+      const rightCluster = document.createElement("span");
+      rightCluster.className = "cli-title-right";
       if (u.title) {
         tdTitle.dataset.copyText = u.title;
-        rowActions.appendChild(makeCellCopyBtn(u.title, tr("copy_title_tip"), false));
+        const tCopy = makeCellCopyBtn(u.title, tr("copy_title_tip"), false);
+        tCopy.classList.add("cli-title-copy-btn");
+        rightCluster.appendChild(tCopy);
       }
-
-      if (rowActions.childNodes.length > 0) {
-        wrap.appendChild(rowActions);
+      if (u.needsUpdate && !isActiveDl && !isQueuedDl && u.pendingWids && u.pendingWids.length) {
+        const uTag = document.createElement("button");
+        uTag.type = "button";
+        uTag.className = "inline-upd-tag";
+        uTag.textContent = tr("cli_upd_tag");
+        uTag.title = tr("cli_insp_update_btn");
+        uTag.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          startClientDownloadWids(u.pendingWids);
+        });
+        rightCluster.appendChild(uTag);
       }
-      tdTitle.appendChild(wrap);
-
-      // Col 6: Maps / Filename + Conflict Pill
-      const tdMaps = document.createElement("td");
-      const mWrap = document.createElement("div");
-      mWrap.className = "cli-maps-cell";
-      const mText = document.createElement("span");
-      mText.className = "cli-maps-text mono";
-      let mapsCopyVal = "";
-      let mapsCopyTip = "";
-      if (u.maps.length > 0) {
-        appendMapTokens(mText, u.maps, 6);
-        mapsCopyVal = u.maps.join(", ");
-        mapsCopyTip = tr("copy_maps_tip");
-      } else if (u.kind === "vpk") {
-        const info = u.item.rel_key || u.item.filename;
-        mText.textContent = info;
-        mText.title = info;
-        mapsCopyVal = info;
-        mapsCopyTip = tr("copy_file_tip");
-      } else {
-        mText.textContent = u.group.mission_name || "";
-        mapsCopyVal = u.group.mission_name || "";
-        mapsCopyTip = tr("copy_maps_tip");
-      }
-      mWrap.appendChild(mText);
-
       if (u.anyConflict) {
         const cTag = document.createElement("button");
         cTag.type = "button";
@@ -2695,50 +4998,97 @@
           ev.stopPropagation();
           openConflictModal(firstConflictKey);
         });
-        mWrap.appendChild(cTag);
+        rightCluster.appendChild(cTag);
       }
-      tdMaps.appendChild(mWrap);
-      if (mapsCopyVal) {
-        attachCellCopy(tdMaps, mapsCopyVal, mapsCopyTip, true);
+      if (rightCluster.childNodes.length > 0) {
+        wrap.appendChild(rightCluster);
       }
+      tdTitle.appendChild(wrap);
 
-      // Col 7: Size
+      // Col 6: Size
       const tdSize = document.createElement("td");
       tdSize.className = "col-right col-size-cell mono";
       tdSize.textContent = formatSize(u.size);
 
-      trEl.append(tdIdx, tdChk, tdWid, tdCat, tdTitle, tdMaps, tdSize, tdStatus);
+      // Col 7: Status Badge (Downloading / Queued / Cloud Not-Downloaded / Enabled / Partial / Disabled)
+      const tdStatus = document.createElement("td");
+      tdStatus.className = "col-center";
+      if (isActiveDl) {
+        const dlBadge = document.createElement("span");
+        dlBadge.className = "badge-status downloading";
+        dlBadge.textContent = state.activeDownloadState === "connecting"
+          ? tr("st_connecting")
+          : state.activeDownloadPct > 0
+            ? `${Math.round(state.activeDownloadPct)}%`
+            : tr("st_downloading");
+        tdStatus.appendChild(dlBadge);
+      } else if (isQueuedDl) {
+        const qBadge = document.createElement("span");
+        qBadge.className = "badge-status queued";
+        qBadge.textContent = tr("st_queued");
+        tdStatus.appendChild(qBadge);
+      } else if (u.isCloudOnly) {
+        const cBadge = makeClientStatusBadge("cloud");
+        cBadge.classList.add("cli-toggle-badge");
+        cBadge.title = tr("cli_insp_dl_btn");
+        cBadge.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          state.cliSelectedKey = u.checkKey;
+          startClientDownloadWids(u.pendingWids);
+        });
+        tdStatus.appendChild(cBadge);
+      } else {
+        const stMode = u.enabled ? "on" : (u.partial ? "partial" : "off");
+        const stBadge = makeClientStatusBadge(stMode);
+        stBadge.classList.add("cli-toggle-badge");
+        stBadge.title = tr("cli_status_toggle_tip");
+        stBadge.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          state.cliSelectedKey = u.checkKey;
+          doToggleUnit();
+        });
+        tdStatus.appendChild(stBadge);
+      }
+
+      trEl.append(tdIdx, tdChk, tdWid, tdCat, tdTitle, tdSize, tdStatus);
       frag.appendChild(trEl);
 
-      // Render expanded member VPK rows inside multi-part campaign
+      // Render expanded member VPK rows inside multi-part campaign (7 columns)
       if (u.kind === "group" && u.members.length > 1 && state.cliExpandedGroups.has(u.group.key)) {
         for (const m of u.members) {
           const childKey = `v:${m.rel_key}`;
           const childChecked = state.cliCheckedKeys.has(childKey);
+          const childSelected = state.cliSelectedKey === childKey;
           const ctr = document.createElement("tr");
-          ctr.className = `child-vpk-row${childChecked ? " checked" : ""}${m.enabled ? "" : " cli-row-off"}`;
+          ctr.className = `child-vpk-row${childChecked ? " checked" : ""}${childSelected ? " cli-insp-selected" : ""}${m.enabled ? "" : " cli-row-off"}`;
+          ctr.dataset.cliKey = childKey;
+
+          const doToggleChild = async () => {
+            if (!api()) return;
+            const res = await api().set_client_addon_states({ [m.rel_key]: !m.enabled });
+            applyClientScanPayload(res);
+          };
 
           ctr.addEventListener("click", (ev) => {
             if (ev.target.closest("button")) return;
-            if (state.cliCheckedKeys.has(childKey)) state.cliCheckedKeys.delete(childKey);
-            else state.cliCheckedKeys.add(childKey);
-            renderClientTable();
+            if (ev.target.closest(".cli-chk-cell") || ev.ctrlKey || ev.metaKey) {
+              if (state.cliCheckedKeys.has(childKey)) state.cliCheckedKeys.delete(childKey);
+              else state.cliCheckedKeys.add(childKey);
+              renderClientTable();
+              return;
+            }
+            selectSingleClientKey(childKey);
           });
 
-          ctr.addEventListener("dblclick", async (ev) => {
-            if (ev.target.closest("button") || !api()) return;
-            const res = await api().set_client_addon_states({ [m.rel_key]: !m.enabled });
-            applyClientScanPayload(res);
+          ctr.addEventListener("dblclick", (ev) => {
+            if (ev.target.closest("button") || ev.target.closest(".cli-chk-cell")) return;
+            doToggleChild();
           });
 
           const cIdx = document.createElement("td");
           const cChk = document.createElement("td");
-          cChk.className = "col-center";
+          cChk.className = "col-center cli-chk-cell";
           cChk.appendChild(makeChkBoxEl(childChecked));
-
-          const cStatus = document.createElement("td");
-          cStatus.className = "col-center";
-          cStatus.appendChild(makeClientStatusBadge(m.enabled ? "on" : "off"));
 
           const cWid = document.createElement("td");
           cWid.className = "col-center col-wid-cell mono";
@@ -2747,8 +5097,11 @@
             cWid.title = String(m.wid);
             attachCellCopy(cWid, String(m.wid), tr("copy_wid_tip"), true);
           } else {
-            cWid.textContent = "—";
-            cWid.style.color = "var(--text-muted)";
+            const locTag = document.createElement("span");
+            locTag.className = "badge-local-vpk";
+            locTag.textContent = tr("cli_local_vpk_tag");
+            locTag.title = tr("cli_local_vpk_tip", { file: m.filename || m.rel_key || "" });
+            cWid.appendChild(locTag);
           }
 
           const cCat = document.createElement("td");
@@ -2762,47 +5115,14 @@
           const cWrap = document.createElement("div");
           cWrap.className = "cli-title-wrap";
           cWrap.innerHTML = `<div class="child-indent"><span style="color:var(--text-muted);">↳</span><span class="cli-title-text" title="${escapeHtml(m.title)}">${escapeHtml(m.title)}</span></div>`;
-          const cAct = document.createElement("span");
-          cAct.className = "cli-row-actions";
-          if (m.wid) {
-            const cDet = document.createElement("button");
-            cDet.type = "button";
-            cDet.className = "cli-detail-btn";
-            cDet.textContent = tr("cli_detail_btn");
-            cDet.title = tr("cli_detail_tip");
-            cDet.addEventListener("click", (ev) => {
-              ev.stopPropagation();
-              openWorkshopDetail(m.wid);
-            });
-            cAct.appendChild(cDet);
-          }
+          const cRight = document.createElement("span");
+          cRight.className = "cli-title-right";
           if (m.title) {
             cTitle.dataset.copyText = m.title;
-            cAct.appendChild(makeCellCopyBtn(m.title, tr("copy_title_tip"), false));
+            const cCopy = makeCellCopyBtn(m.title, tr("copy_title_tip"), false);
+            cCopy.classList.add("cli-title-copy-btn");
+            cRight.appendChild(cCopy);
           }
-          if (cAct.childNodes.length > 0) {
-            cWrap.appendChild(cAct);
-          }
-          cTitle.appendChild(cWrap);
-
-          const cMaps = document.createElement("td");
-          const cmWrap = document.createElement("div");
-          cmWrap.className = "cli-maps-cell";
-          const cmText = document.createElement("span");
-          cmText.className = "cli-maps-text mono";
-          let cmCopyVal = "";
-          let cmCopyTip = "";
-          if (m.maps.length) {
-            appendMapTokens(cmText, m.maps, 8);
-            cmCopyVal = m.maps.join(", ");
-            cmCopyTip = tr("copy_maps_tip");
-          } else {
-            cmText.textContent = m.rel_key;
-            cmText.title = m.rel_key;
-            cmCopyVal = m.rel_key;
-            cmCopyTip = tr("copy_file_tip");
-          }
-          cmWrap.appendChild(cmText);
           if (m.conflict_count > 0) {
             const ct = document.createElement("button");
             ct.type = "button";
@@ -2812,24 +5132,37 @@
               ev.stopPropagation();
               openConflictModal(m.rel_key);
             });
-            cmWrap.appendChild(ct);
+            cRight.appendChild(ct);
           }
-          cMaps.appendChild(cmWrap);
-          if (cmCopyVal) {
-            attachCellCopy(cMaps, cmCopyVal, cmCopyTip, true);
+          if (cRight.childNodes.length > 0) {
+            cWrap.appendChild(cRight);
           }
+          cTitle.appendChild(cWrap);
 
           const cSize = document.createElement("td");
           cSize.className = "col-right col-size-cell mono";
           cSize.textContent = formatSize(m.size);
 
-          ctr.append(cIdx, cChk, cWid, cCat, cTitle, cMaps, cSize, cStatus);
+          const cStatus = document.createElement("td");
+          cStatus.className = "col-center";
+          const cstBadge = makeClientStatusBadge(m.enabled ? "on" : "off");
+          cstBadge.classList.add("cli-toggle-badge");
+          cstBadge.title = tr("cli_status_toggle_tip");
+          cstBadge.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            state.cliSelectedKey = childKey;
+            doToggleChild();
+          });
+          cStatus.appendChild(cstBadge);
+
+          ctr.append(cIdx, cChk, cWid, cCat, cTitle, cSize, cStatus);
           frag.appendChild(ctr);
         }
       }
     });
     tbody.appendChild(frag);
     updateClientSelectionUI();
+    renderClientInspectorPanel(displayUnits, allUnitByKey, pendingCount);
   }
 
   // =========================================================================
@@ -2857,7 +5190,7 @@
     const ths = Array.from(table.querySelectorAll("thead th"));
     if (cols.length !== ths.length || cols.length < 2) return;
 
-    const storageKey = `l4d2_col_widths_${tableId}`;
+    const storageKey = `l4d2_col_widths_v2_${tableId}`;
     const flexIdx = cols.findIndex((c) => c.getAttribute("data-flex") === "1");
 
     // Restore saved widths safely (never lock the flexible column so it stays responsive)
@@ -3111,7 +5444,7 @@
 
   function clampDownloadThreads(val) {
     const n = Math.round(Number(val));
-    if (!Number.isFinite(n)) return 8;
+    if (!Number.isFinite(n)) return 16;
     return Math.max(1, Math.min(16, n));
   }
 
@@ -3132,6 +5465,7 @@
     if (pill) {
       pill.title = tr("dl_mode_tip");
     }
+    updateHeaderAccountPill();
   }
 
   async function persistDownloadPrefsNow() {
@@ -3263,6 +5597,13 @@
     const eng = p.engine === "steamcmd" ? "SteamCMD" : `HTTP·${Math.max(1, Number(p.threads) || 1)}T`;
     rec.tagEl.textContent = p.resumed && p.engine !== "steamcmd" ? `${eng}·${tr("dl_prog_resumed")}` : eng;
 
+    const sumParts = [];
+    if (p.idx && p.total_items) sumParts.push(`(${p.idx}/${p.total_items})`);
+    sumParts.push(titleStr);
+    sumParts.push(isIndeterminate ? "..." : `${pct.toFixed(0)}%`);
+    if (Number(p.speed_bps) > 0 && st === "downloading") sumParts.push(formatSpeedShort(p.speed_bps));
+    updateTerminalSummary(sumParts.join(" · "));
+
     const nearBottom = out.scrollHeight - out.scrollTop - out.clientHeight < 64;
     if (nearBottom) {
       out.scrollTop = out.scrollHeight;
@@ -3273,11 +5614,13 @@
     const out = $("terminal-output");
     const frag = document.createDocumentFragment();
     const list = Array.isArray(lines) ? lines : [String(lines)];
+    let lastNonEmpty = "";
     for (const raw of list) {
       const parts = String(raw).split(/\r?\n/);
       for (let i = 0; i < parts.length; i++) {
         const text = parts[i];
         if (i === parts.length - 1 && text === "") continue;
+        if (text.trim()) lastNonEmpty = text.trim();
         const span = document.createElement("span");
         span.className = `log-line ${classifyLogLine(text)}`;
         span.textContent = text;
@@ -3289,6 +5632,7 @@
       out.removeChild(out.firstChild);
     }
     out.scrollTop = out.scrollHeight;
+    if (lastNonEmpty) updateTerminalSummary(lastNonEmpty);
   }
 
   function mapTargetToLocalSource(target, fallback = "") {
@@ -3335,12 +5679,21 @@
     const totalBytes = Number(p.total) || 0;
     const pct = st === "done" ? 100 : Math.max(0, Math.min(100, Number(p.pct) || 0));
 
+    const dlMode = p.task_mode || state.activeTaskMode || state.appMode;
+    const dlReuse = typeof p.server_reuse_client === "boolean" ? p.server_reuse_client : state.serverReuseClient;
+    const affectsServer = dlMode === "server" || dlReuse;
+    const affectsClient = dlMode === "client" || dlReuse;
+
     if (st === "done") {
-      const it = state.items.find((x) => String(x.wid) === wid);
+      const srvIt = affectsServer ? state.items.find((x) => String(x.wid) === wid) : null;
+      const cliIt = affectsClient ? state.clientSubItems.find((x) => String(x.wid) === wid) : null;
       const hadActive = state.activeDownloadWid === wid;
       const wasDownloading = state.downloadingWids.has(wid);
-      const wasChecked = state.checkedWids.has(wid);
-      const wasPending = it && (it.status !== "ok" || Boolean(it.missing_preview));
+      const wasChecked = (affectsServer && state.checkedWids.has(wid)) || (affectsClient && state.cliCheckedKeys.has(`c:${wid}`));
+      const wasPending = Boolean(
+        (srvIt && (srvIt.status !== "ok" || Boolean(srvIt.missing_preview))) ||
+        (cliIt && (cliIt.status !== "ok" || Boolean(cliIt.missing_preview)))
+      );
 
       if (hadActive) {
         state.activeDownloadWid = "";
@@ -3348,10 +5701,12 @@
         state.activeDownloadPct = 0;
       }
       state.downloadingWids.delete(wid);
-      state.checkedWids.delete(wid);
+      if (affectsServer) state.checkedWids.delete(wid);
+      if (affectsClient) state.cliCheckedKeys.delete(`c:${wid}`);
 
       let changed = hadActive || wasDownloading || wasChecked;
-      if (it) {
+      const applyDone = (it) => {
+        if (!it) return;
         if (it.status !== "ok") {
           it.status = "ok";
           changed = true;
@@ -3369,28 +5724,40 @@
           it.local_source = newSrc;
           changed = true;
         }
-      }
+      };
+      applyDone(srvIt);
+      applyDone(cliIt);
 
       if (wasPending || wasDownloading) {
         state.dlBatchCompletedCount++;
-        state.cliDirty = true;
-        if (state.view === "client") {
-          if (state.cliRefreshTimer) clearTimeout(state.cliRefreshTimer);
-          state.cliRefreshTimer = setTimeout(() => {
-            state.cliRefreshTimer = null;
-            if (state.cliDirty && !state.cliScanning) {
-              refreshClientAddons();
-            }
-          }, 1800);
+        if (affectsClient) {
+          state.cliDirty = true;
+          if (state.view === "client") {
+            if (state.cliRefreshTimer) clearTimeout(state.cliRefreshTimer);
+            state.cliRefreshTimer = setTimeout(() => {
+              state.cliRefreshTimer = null;
+              if (state.cliDirty && !state.cliScanning) {
+                refreshClientAddons();
+              }
+            }, 1800);
+          }
         }
       }
 
       if (changed) {
         const scrollEl = $("table-scroll");
         const prevScroll = scrollEl ? scrollEl.scrollTop : 0;
-        applyCurrentSubSort();
-        renderTable();
-        if (scrollEl) scrollEl.scrollTop = prevScroll;
+        const cliScrollEl = $("cli-table-scroll");
+        const prevCliScroll = cliScrollEl ? cliScrollEl.scrollTop : 0;
+        if (affectsServer) {
+          applyCurrentSubSort();
+          renderTable();
+          if (scrollEl) scrollEl.scrollTop = prevScroll;
+        }
+        if (affectsClient && (state.appMode === "client" || state.cliLoadedOnce)) {
+          renderClientTable();
+          if (cliScrollEl) cliScrollEl.scrollTop = prevCliScroll;
+        }
       }
       return;
     }
@@ -3407,8 +5774,12 @@
       if (hadActive || wasDownloading) {
         const scrollEl = $("table-scroll");
         const prevScroll = scrollEl ? scrollEl.scrollTop : 0;
+        const cliScrollEl = $("cli-table-scroll");
+        const prevCliScroll = cliScrollEl ? cliScrollEl.scrollTop : 0;
         renderTable();
+        if (state.appMode === "client" || state.cliLoadedOnce) renderClientTable();
         if (scrollEl) scrollEl.scrollTop = prevScroll;
+        if (cliScrollEl) cliScrollEl.scrollTop = prevCliScroll;
       }
       return;
     }
@@ -3428,13 +5799,24 @@
     if (prevActive !== wid) {
       const scrollEl = $("table-scroll");
       const prevScroll = scrollEl ? scrollEl.scrollTop : 0;
+      const cliScrollEl = $("cli-table-scroll");
+      const prevCliScroll = cliScrollEl ? cliScrollEl.scrollTop : 0;
       renderTable();
+      if (state.appMode === "client" || state.cliLoadedOnce) renderClientTable();
       if (scrollEl) scrollEl.scrollTop = prevScroll;
+      if (cliScrollEl) cliScrollEl.scrollTop = prevCliScroll;
     } else if (prevActiveSt !== st || st === "downloading") {
       const badgeEl = document.querySelector(`#sub-tbody tr[data-wid="${wid}"] .badge-status`);
       if (badgeEl && badgeEl.textContent !== badgeText) {
         badgeEl.textContent = badgeText;
       }
+      document.querySelectorAll("#cli-tbody tr[data-cli-wids]").forEach((row) => {
+        const list = (row.dataset.cliWids || "").split(",");
+        if (list.includes(wid)) {
+          const b = row.querySelector(".badge-status.downloading");
+          if (b && b.textContent !== badgeText) b.textContent = badgeText;
+        }
+      });
     }
   }
 
@@ -3458,12 +5840,20 @@
       case "task_state":
         state.running = Boolean(payload.running);
         if (state.running) {
-          // New task run: start a fresh per-map progress bar map (keep prior finished bars in scrollback)
+          state.activeTaskMode = payload.task_mode || state.appMode;
+          // New task run: start a fresh per-map progress bar map & auto-expand shared console
           state.logProgressEls = new Map();
           state.activeDownloadWid = "";
           state.activeDownloadState = "";
           state.activeDownloadPct = 0;
           state.dlBatchCompletedCount = 0;
+          if (state.logCollapsed) {
+            state.logCollapsed = false;
+            updateLogCollapseUI();
+          }
+          updateTerminalSummary(tr("terminal_summary_running"));
+        } else {
+          state.activeTaskMode = "";
         }
         if (typeof payload.cold_mode === "boolean") {
           state.coldMode = payload.cold_mode;
@@ -3476,27 +5866,66 @@
           state.activeDownloadState = "";
           state.activeDownloadPct = 0;
           renderTable();
+          if (state.appMode === "client" || state.cliLoadedOnce) renderClientTable();
         }
         updateRunningUI();
         break;
-      case "subscriptions":
-        state.items = Array.isArray(payload.items) ? payload.items : [];
-        state.checkedWids = new Set(
-          getSubScopeItems()
-            .filter((it) => it.status === "missing" || it.status === "update")
-            .map((it) => String(it.wid))
-        );
+      case "subscriptions": {
+        const scanMode = payload.scan_mode || state.appMode;
+        const scanReuse = typeof payload.server_reuse_client === "boolean"
+          ? payload.server_reuse_client
+          : state.serverReuseClient;
+        const incoming = Array.isArray(payload.items) ? payload.items : [];
+        if (Array.isArray(payload.subscribed_wids)) {
+          state.subscribedWids = new Set(payload.subscribed_wids.map(String));
+        }
+        const updateServer = scanMode === "server" || scanReuse;
+        const updateClient = scanMode === "client" || scanReuse;
+
         state.downloadingWids.clear();
         state.downloadQueueOrder.clear();
         state.activeDownloadWid = "";
         state.activeDownloadState = "";
         state.activeDownloadPct = 0;
-        renderTable();
+
+        if (updateServer) {
+          state.items = incoming.map((x) => ({ ...x }));
+          state.serverItemsReuse = scanReuse;
+          state.checkedWids = new Set(
+            getSubScopeItems()
+              .filter((it) => it.status === "missing" || it.status === "update")
+              .map((it) => String(it.wid))
+          );
+          renderTable();
+        }
+        if (updateClient) {
+          state.clientSubItems = incoming
+            .filter((x) => /^\d+$/.test(String(x.wid || "")))
+            .map((x) => ({ ...x }));
+          if (state.appMode === "client" || state.cliLoadedOnce) {
+            const { displayUnits } = buildClientDisplayUnits();
+            state.cliCheckedKeys = new Set(
+              displayUnits
+                .filter((u) => u.isCloudOnly || u.needsUpdate || (u.pendingWids && u.pendingWids.length > 0))
+                .map((u) => u.checkKey)
+            );
+            renderClientTable();
+          }
+        }
         if (state.wsItems.length) renderWorkshopGrid();
+        if (state.wsDetail && $("modal-ws-detail").classList.contains("open")) {
+          updateDetailSubButton(state.wsDetail);
+        }
         break;
+      }
       case "task_done": {
         const completedInBatch = state.dlBatchCompletedCount;
+        const doneMode = payload.task_mode || state.activeTaskMode || state.appMode;
+        const doneReuse = typeof payload.server_reuse_client === "boolean"
+          ? payload.server_reuse_client
+          : state.serverReuseClient;
         state.running = false;
+        state.activeTaskMode = "";
         state.downloadingWids.clear();
         state.downloadQueueOrder.clear();
         state.activeDownloadWid = "";
@@ -3508,6 +5937,7 @@
         }
         updateRunningUI();
         renderTable();
+        if (state.appMode === "client" || state.cliLoadedOnce) renderClientTable();
         if (payload.was_stopped) {
           for (const rec of state.logProgressEls.values()) {
             if (rec.state === "downloading" || rec.state === "connecting") {
@@ -3516,7 +5946,7 @@
               rec.metaEl.textContent = tr("dl_prog_stopped");
             }
           }
-          if (payload.kind === "download" && state.cliLoadedOnce && (completedInBatch > 0 || state.cliDirty)) {
+          if (payload.kind === "download" && (doneMode === "client" || doneReuse) && state.cliLoadedOnce && (completedInBatch > 0 || state.cliDirty)) {
             refreshClientAddons();
           }
           appendLogs([tr("stopped")]);
@@ -3524,10 +5954,12 @@
         } else if (payload.rc === 0) {
           appendLogs([tr("done_ok")]);
           if (payload.kind === "download") {
-            const accId = $("sel-account").value || "";
-            api().check_subscriptions(accId, true);
-            if (state.cliLoadedOnce) refreshClientAddons();
-          } else if (payload.kind === "check_subs" && state.cliLoadedOnce) {
+            if (doneMode === state.appMode || doneReuse) {
+              const accId = $("sel-account").value || "";
+              api().check_subscriptions(accId, true);
+            }
+            if ((doneMode === "client" || doneReuse) && state.cliLoadedOnce) refreshClientAddons();
+          } else if (payload.kind === "check_subs" && (doneMode === "client" || doneReuse) && state.cliLoadedOnce) {
             // Refresh client addons to pick up newly cached Steam Workshop titles/tags
             refreshClientAddons();
           }
@@ -3541,6 +5973,16 @@
           appendLogs([tr("done_err", { rc: payload.rc })]);
           const ok = await showConfirm(tr("need_admin_symlink"), "need_admin_title");
           if (ok) api().relaunch_as_admin();
+        } else if (payload.rc === 3) {
+          for (const rec of state.logProgressEls.values()) {
+            if (rec.state === "downloading" || rec.state === "connecting") {
+              rec.state = "error";
+              rec.row.className = "log-progress-row is-error";
+            }
+          }
+          appendLogs([tr("done_err", { rc: payload.rc })]);
+          const ok = await showConfirm(tr("cross_drive_msg"), "cross_drive_title");
+          if (ok) openModal("modal-settings");
         } else {
           for (const rec of state.logProgressEls.values()) {
             if (rec.state === "downloading" || rec.state === "connecting") {
@@ -3665,23 +6107,31 @@
           });
           if (payload.unsubscribe) {
             const delSet = new Set((payload.deleted_wids || []).map(String));
-            state.items = state.items.filter((it) => {
-              const wid = String(it.wid);
-              if (delSet.has(wid)) return false;
-              if (okSet.has(wid) && it.local_source === "仅账号订阅") return false;
-              return true;
+            const pruneUnsub = (arr) => {
+              const kept = arr.filter((it) => {
+                const wid = String(it.wid);
+                if (delSet.has(wid)) return false;
+                if (okSet.has(wid) && it.local_source === "仅账号订阅") return false;
+                return true;
+              });
+              kept.forEach((it) => {
+                if (okSet.has(String(it.wid))) it.subscribed = false;
+              });
+              return kept;
+            };
+            state.items = pruneUnsub(state.items);
+            state.clientSubItems = pruneUnsub(state.clientSubItems);
+            okList.forEach((w) => {
+              state.checkedWids.delete(String(w));
+              state.cliCheckedKeys.delete(`c:${String(w)}`);
             });
-            state.items.forEach((it) => {
-              if (okSet.has(String(it.wid))) {
-                it.subscribed = false;
-              }
-            });
-            okList.forEach((w) => state.checkedWids.delete(String(w)));
             renderTable();
+            if (state.appMode === "client" || state.cliLoadedOnce) renderClientTable();
           }
           if (payload.unsubscribe && Number(payload.deleted_files || 0) > 0) {
+            state.cliDirty = true;
             showToast(tr("ws_unsub_clean_ok", { n: okList.length, size: formatSize(payload.freed_bytes || 0) }), "ok");
-            if (state.cliLoadedOnce) refreshClientAddons();
+            if (state.cliLoadedOnce || state.view === "client") refreshClientAddons();
           } else {
             showToast(tr(payload.unsubscribe ? "ws_unsub_ok" : "ws_sub_ok", { n: okList.length }), "ok");
           }
@@ -3710,10 +6160,15 @@
       $("inp-srv").value.trim(),
       $("inp-client").value.trim(),
       $("inp-lib").value.trim(),
-      $("inp-steamcmd").value.trim()
+      $("inp-steamcmd").value.trim(),
+      state.serverReuseClient
     );
     if (!res) return;
     syncPathInputs(res.cfg);
+    if (typeof res.server_reuse_client === "boolean") {
+      state.serverReuseClient = res.server_reuse_client;
+      updateServerDeployModeUI();
+    }
     state.coldMode = Boolean(res.cold_mode);
     updateModeUI();
     if (Array.isArray(res.accounts)) {
@@ -3736,13 +6191,16 @@
   // =========================================================================
 
   function bindEvents() {
-    // Top Header App Mode Switcher (Server <-> Client)
+    // Top Header App Mode Switcher (Server <-> Client) & Settings Modal Trigger
     $("mode-btn-server").addEventListener("click", () => switchAppMode("server", true));
     $("mode-btn-client").addEventListener("click", () => switchAppMode("client", true));
+    $("btn-open-settings").addEventListener("click", () => openModal("modal-settings"));
+    if ($("btn-srv-engine-hint")) {
+      $("btn-srv-engine-hint").addEventListener("click", () => openModal("modal-settings"));
+    }
 
-    // View Switcher Tabs
-    $("tab-client").addEventListener("click", () => switchView("client"));
-    $("tab-manager").addEventListener("click", () => switchView("manager"));
+    // Unified 2-Tab View Switcher (Home [My Library / Server Manager] <-> Workshop Browser)
+    $("tab-home").addEventListener("click", () => switchView("home"));
     $("tab-workshop").addEventListener("click", () => switchView("workshop"));
 
     // Subscription Scan Scope Switcher (All Items vs Campaigns Only - instant filter!)
@@ -3761,28 +6219,48 @@
       renderTable();
     });
 
-    // Client View: Path Sync, Rescan, Open Folder, Launch L4D2
-    $("inp-client-view").addEventListener("input", () => {
-      $("inp-client").value = $("inp-client-view").value;
-      $("inp-client-view").title = $("inp-client-view").value;
-      scheduleSavePaths();
-    });
-    $("inp-client-view").addEventListener("blur", async () => {
-      $("inp-client").value = $("inp-client-view").value;
-      await persistPathsNow();
-      refreshClientAddons();
-    });
-    $("inp-client-view").addEventListener("keydown", async (ev) => {
-      if (ev.key === "Enter") {
-        $("inp-client").value = $("inp-client-view").value;
-        await persistPathsNow();
-        refreshClientAddons();
-      }
-    });
+    // Client View: Rescan, Sync Subscriptions, Download/Update, Stop, Open Folder, Launch L4D2
     $("btn-client-rescan").addEventListener("click", async () => {
       await persistPathsNow();
       refreshClientAddons(true);
     });
+    $("btn-cli-sync-subs").addEventListener("click", async () => {
+      await persistPathsNow();
+      if (!$("inp-client").value.trim() && !$("inp-lib").value.trim()) {
+        showToast(tr("need_client_or_lib"), "warn");
+        openModal("modal-settings");
+        return;
+      }
+      const res = await api().check_subscriptions($("sel-account").value || "", true);
+      if (res && !res.ok && res.error_key) showToast(tr(res.error_key), "warn");
+    });
+    $("btn-cli-download").addEventListener("click", async () => {
+      const { displayUnits } = buildClientDisplayUnits();
+      const byKey = new Map(displayUnits.map((u) => [u.checkKey, u]));
+      let targetWids = [];
+      if (state.cliCheckedKeys.size > 0) {
+        const checkedUnits = Array.from(state.cliCheckedKeys).map((k) => byKey.get(k)).filter(Boolean);
+        for (const u of checkedUnits) {
+          if (u.pendingWids && u.pendingWids.length) targetWids.push(...u.pendingWids);
+        }
+        targetWids = Array.from(new Set(targetWids));
+        if (!targetWids.length) {
+          showToast(tr("already_up_to_date", { n: checkedUnits.length }), "ok");
+          return;
+        }
+      } else {
+        for (const u of displayUnits) {
+          if (u.pendingWids && u.pendingWids.length) targetWids.push(...u.pendingWids);
+        }
+        targetWids = Array.from(new Set(targetWids));
+        if (!targetWids.length) {
+          showToast(tr("cli_dl_none_pending"), "warn");
+          return;
+        }
+      }
+      await startClientDownloadWids(targetWids);
+    });
+    $("btn-cli-stop").addEventListener("click", () => api() && api().stop_task());
     $("btn-client-open-dir").addEventListener("click", async () => {
       if (!api()) return;
       const res = await api().open_client_addons_dir();
@@ -3925,18 +6403,17 @@
     $("btn-cli-grouped").addEventListener("click", () => {
       if (state.cliGroupView) return;
       state.cliGroupView = true;
+      state.cliCheckedKeys.clear();
       persistClientPrefsNow();
       renderClientTable();
     });
     $("btn-cli-flat").addEventListener("click", () => {
       if (!state.cliGroupView) return;
       state.cliGroupView = false;
+      state.cliCheckedKeys.clear();
       persistClientPrefsNow();
       renderClientTable();
     });
-
-    $("btn-cli-enable-sel").addEventListener("click", () => applyClientSelectionEnabled(true));
-    $("btn-cli-disable-sel").addEventListener("click", () => applyClientSelectionEnabled(false));
 
     $("cli-th-chk").addEventListener("click", () => {
       if (Date.now() - lastColResizeTime < 180) return;
@@ -3951,39 +6428,54 @@
       renderClientTable();
     });
 
-    // Client View: Clickable Stat Filter Chips (toggle filter + sync dropdowns)
-    const setCliCatFilter = (cat) => {
+    // Client View: Clickable Stat Filter Chips (clear previous checkmarks & select all matching items)
+    const applyCliChipFilter = (cat, st, isTotalChip = false) => {
+      const wasUnfiltered = !state.cliFilterQuery.trim() && state.cliFilterCat === "all" && state.cliFilterState === "all";
+      const prevVis = state.cliVisibleCheckKeys || [];
+      const wasAllChecked = prevVis.length > 0 && prevVis.every((k) => state.cliCheckedKeys.has(k));
+
+      state.cliFilterQuery = "";
       state.cliFilterCat = cat;
-      $("sel-cli-cat").value = cat;
-      renderClientTable();
-    };
-    const setCliStateFilter = (st) => {
       state.cliFilterState = st;
+      $("inp-cli-filter").value = "";
+      $("sel-cli-cat").value = cat;
       $("sel-cli-state").value = st;
+      state.cliCheckedKeys.clear();
       renderClientTable();
+
+      const nowVis = state.cliVisibleCheckKeys || [];
+      if (isTotalChip) {
+        if (!(wasUnfiltered && wasAllChecked)) {
+          state.cliCheckedKeys = new Set(nowVis);
+          renderClientTable();
+        }
+      } else if (cat !== "all" || st !== "all") {
+        state.cliCheckedKeys = new Set(nowVis);
+        renderClientTable();
+      }
     };
 
     $("cli-chip-total").addEventListener("click", () => {
-      state.cliFilterQuery = "";
-      state.cliFilterCat = "all";
-      state.cliFilterState = "all";
-      $("inp-cli-filter").value = "";
-      $("sel-cli-cat").value = "all";
-      $("sel-cli-state").value = "all";
-      renderClientTable();
+      applyCliChipFilter("all", "all", true);
     });
     $("cli-chip-groups").addEventListener("click", () => {
-      setCliCatFilter(state.cliFilterCat === "campaign" ? "all" : "campaign");
+      const turningOff = state.cliFilterCat === "campaign" && state.cliFilterState === "all" && !state.cliFilterQuery.trim();
+      applyCliChipFilter(turningOff ? "all" : "campaign", "all");
     });
     $("cli-chip-mods").addEventListener("click", () => {
-      setCliCatFilter(state.cliFilterCat === "all_mods" ? "all" : "all_mods");
+      const turningOff = state.cliFilterCat === "all_mods" && state.cliFilterState === "all" && !state.cliFilterQuery.trim();
+      applyCliChipFilter(turningOff ? "all" : "all_mods", "all");
     });
     $("cli-chip-enabled").addEventListener("click", () => {
-      setCliStateFilter(state.cliFilterState === "enabled" ? "all" : "enabled");
+      const turningOff = state.cliFilterState === "enabled" && state.cliFilterCat === "all" && !state.cliFilterQuery.trim();
+      applyCliChipFilter("all", turningOff ? "all" : "enabled");
     });
-    $("cli-stat-sel-pill").addEventListener("click", () => {
-      setCliStateFilter(state.cliFilterState === "checked" ? "all" : "checked");
-    });
+    if ($("cli-chip-pending")) {
+      $("cli-chip-pending").addEventListener("click", () => {
+        const turningOff = state.cliFilterState === "pending" && state.cliFilterCat === "all" && !state.cliFilterQuery.trim();
+        applyCliChipFilter("all", turningOff ? "all" : "pending");
+      });
+    }
 
     // Client View: Column Header Sorting
     document.querySelectorAll("thead th[data-cli-sort]").forEach((th) => {
@@ -4124,6 +6616,7 @@
     $("sel-account").addEventListener("change", async () => {
       state.activeAccountId = $("sel-account").value;
       updateWorkshopAuthPill();
+      updateHeaderAccountPill();
       if (api()) {
         const res = await api().select_account(state.activeAccountId);
         if (res && Array.isArray(res.subscribed_wids)) {
@@ -4193,11 +6686,75 @@
       }
     });
 
+    // Server Deployment Mode Cards (Dedicated Server vs Co-located Client Reuse) & Client Auto-Detect
+    const btnDeployDed = $("btn-deploy-dedicated");
+    const btnDeployReuse = $("btn-deploy-reuse");
+    if (btnDeployDed) {
+      btnDeployDed.addEventListener("click", async () => {
+        if (!state.serverReuseClient) return;
+        state.serverReuseClient = false;
+        if (state.items.length > 0 && state.serverItemsReuse !== false) {
+          state.items = [];
+          state.checkedWids.clear();
+          state.serverItemsReuse = null;
+          renderTable();
+        }
+        updateServerDeployModeUI();
+        await persistPathsNow();
+      });
+    }
+    if (btnDeployReuse) {
+      btnDeployReuse.addEventListener("click", async () => {
+        if (state.serverReuseClient) return;
+        state.serverReuseClient = true;
+        if (state.items.length > 0 && state.serverItemsReuse !== true) {
+          state.items = [];
+          state.checkedWids.clear();
+          state.serverItemsReuse = null;
+          renderTable();
+        }
+        updateServerDeployModeUI();
+        if (!$("inp-client").value.trim() && api() && api().detect_client_dir) {
+          const det = await api().detect_client_dir();
+          if (det && det.ok && det.path) {
+            $("inp-client").value = det.path;
+            $("inp-client").title = det.path;
+            showToast(tr("detect_client_ok", { path: det.path }), "ok");
+          }
+        }
+        await persistPathsNow();
+      });
+    }
+    const btnDetectCli = $("btn-detect-client");
+    if (btnDetectCli) {
+      btnDetectCli.addEventListener("click", async () => {
+        if (!api() || !api().detect_client_dir) return;
+        const det = await api().detect_client_dir();
+        if (det && det.ok && det.path) {
+          $("inp-client").value = det.path;
+          $("inp-client").title = det.path;
+          await persistPathsNow();
+          if (state.view === "client" || state.cliLoadedOnce) refreshClientAddons();
+          showToast(tr("detect_client_ok", { path: det.path }), "ok");
+        } else {
+          showToast(tr("detect_client_fail"), "warn");
+        }
+      });
+    }
+
     // Primary task buttons
     $("btn-check").addEventListener("click", async () => {
       await persistPathsNow();
-      if (!$("inp-lib").value.trim() && !$("inp-client").value.trim()) {
+      const dedicated = state.appMode === "server" && !state.serverReuseClient;
+      if (dedicated) {
+        if (!$("inp-lib").value.trim()) {
+          showToast(tr("need_lib"), "warn");
+          openModal("modal-settings");
+          return;
+        }
+      } else if (!$("inp-lib").value.trim() && !$("inp-client").value.trim()) {
         showToast(tr("need_client_or_lib"), "warn");
+        openModal("modal-settings");
         return;
       }
       // Always fetch full metadata once so All <-> Campaigns-only toggle is 0ms instant
@@ -4208,8 +6765,16 @@
     $("btn-download").addEventListener("click", async () => {
       await persistPathsNow();
       await persistDownloadPrefsNow();
-      if (!$("inp-lib").value.trim() && !$("inp-client").value.trim()) {
+      const dedicated = state.appMode === "server" && !state.serverReuseClient;
+      if (dedicated) {
+        if (!$("inp-lib").value.trim()) {
+          showToast(tr("need_lib"), "warn");
+          openModal("modal-settings");
+          return;
+        }
+      } else if (!$("inp-lib").value.trim() && !$("inp-client").value.trim()) {
         showToast(tr("need_client_or_lib"), "warn");
+        openModal("modal-settings");
         return;
       }
       const checkedItems = getSubScopeItems().filter((it) => state.checkedWids.has(String(it.wid)));
@@ -4260,30 +6825,28 @@
 
     $("btn-stop").addEventListener("click", () => api() && api().stop_task());
 
-    $("btn-enable").addEventListener("click", async () => {
+    // 3-in-1 Server On-Demand Cold Loader Toggle Switch
+    $("btn-toggle-cold").addEventListener("click", async () => {
       await persistPathsNow();
       if (!$("inp-srv").value.trim() || !$("inp-lib").value.trim()) {
         showToast(tr("need_paths"), "warn");
+        openModal("modal-settings");
         return;
       }
-      const ok = await showConfirm(tr("confirm_enable"));
-      if (ok) api().enable_cold_mode();
-    });
-
-    $("btn-disable").addEventListener("click", async () => {
-      await persistPathsNow();
-      if (!$("inp-srv").value.trim() || !$("inp-lib").value.trim()) {
-        showToast(tr("need_paths"), "warn");
-        return;
+      if (state.coldMode) {
+        const ok = await showConfirm(tr("confirm_disable"));
+        if (ok) api().disable_cold_mode();
+      } else {
+        const ok = await showConfirm(tr("confirm_enable"));
+        if (ok) api().enable_cold_mode();
       }
-      const ok = await showConfirm(tr("confirm_disable"));
-      if (ok) api().disable_cold_mode();
     });
 
     $("btn-report").addEventListener("click", async () => {
       await persistPathsNow();
       if (!$("inp-lib").value.trim()) {
         showToast(tr("need_lib"), "warn");
+        openModal("modal-settings");
         return;
       }
       const res = await api().get_sync_report();
@@ -4296,27 +6859,6 @@
     });
 
     $("btn-report-open-ext").addEventListener("click", () => api() && api().open_sync_report_external());
-
-    // Quick Search from Manager Tab -> Opens Workshop Browser Tab directly
-    const jumpToWorkshopSearch = (srcInputId = "inp-search") => {
-      const el = $(srcInputId);
-      const q = el ? el.value.trim() : "";
-      $("ws-search-input").value = q;
-      switchView("workshop");
-      fetchWorkshopBrowse(1);
-    };
-    $("btn-search").addEventListener("click", () => jumpToWorkshopSearch("inp-search"));
-    $("inp-search").addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter") jumpToWorkshopSearch("inp-search");
-    });
-    if ($("btn-search-cli")) {
-      $("btn-search-cli").addEventListener("click", () => jumpToWorkshopSearch("inp-search-cli"));
-    }
-    if ($("inp-search-cli")) {
-      $("inp-search-cli").addEventListener("keydown", (ev) => {
-        if (ev.key === "Enter") jumpToWorkshopSearch("inp-search-cli");
-      });
-    }
 
     // Workshop Browser Controls
     $("ws-btn-go").addEventListener("click", () => fetchWorkshopBrowse(1));
@@ -4433,8 +6975,11 @@
         await api().delete_manual_items([wid]);
         state.manualWids.delete(wid);
         state.items = state.items.filter((it) => !(String(it.wid) === wid && it.local_source === "手动添加"));
+        state.clientSubItems = state.clientSubItems.filter((it) => !(String(it.wid) === wid && it.local_source === "手动添加"));
         state.checkedWids.delete(wid);
+        state.cliCheckedKeys.delete(`c:${wid}`);
         renderTable();
+        if (state.appMode === "client" || state.cliLoadedOnce) renderClientTable();
         renderWorkshopGrid();
         updateDetailAddButton(state.wsDetail);
         showToast(tr("del_manual_ok", { n: 1 }), "ok");
@@ -4453,7 +6998,7 @@
         return;
       }
       const d = state.wsDetail;
-      const existing = state.items.find((it) => String(it.wid) === String(d.wid));
+      const existing = getActiveSubItems().find((it) => String(it.wid) === String(d.wid));
       if (existing && existing.status === "ok" && !existing.missing_preview) {
         showToast(tr("already_up_to_date", { n: 1 }), "ok");
         return;
@@ -4465,30 +7010,42 @@
       state.downloadingWids = new Set([String(d.wid)]);
       state.downloadQueueOrder = new Map([[String(d.wid), 0]]);
       renderTable();
-      const scrollEl = $("table-scroll");
+      if (state.appMode === "client" || state.cliLoadedOnce) renderClientTable();
+      const scrollEl = $(state.appMode === "client" ? "cli-table-scroll" : "table-scroll");
       if (scrollEl) scrollEl.scrollTop = 0;
       const res = await api().download_selected([String(d.wid)], accId);
       if (res && res.ok) {
         showToast(tr("ws_dl_started", { title: d.title || d.wid }), "ok");
         closeModal("modal-ws-detail");
-        switchView("manager");
+        switchView("home");
       } else {
         state.downloadingWids.clear();
         state.downloadQueueOrder.clear();
         renderTable();
+        if (state.appMode === "client" || state.cliLoadedOnce) renderClientTable();
         if (res && res.error_key) showToast(tr(res.error_key), "warn");
       }
     });
 
     $("ws-btn-sub-req").addEventListener("click", () => {
       if (!state.wsDetail || !state.wsDetail.required_items) return;
-      const wids = state.wsDetail.required_items.map((x) => String(x.wid));
+      const allWids = [String(state.wsDetail.wid), ...state.wsDetail.required_items.map((x) => String(x.wid))];
+      const wids = Array.from(new Set(allWids.filter((w) => /^\d+$/.test(w))));
       requestWorkshopSubscribe(wids, false);
     });
 
     $("ws-btn-add-req").addEventListener("click", async () => {
       if (!state.wsDetail || !state.wsDetail.required_items) return;
-      await addWorkshopItemsToList(state.wsDetail.required_items);
+      const seen = new Set();
+      const allItems = [];
+      for (const it of [state.wsDetail, ...state.wsDetail.required_items]) {
+        const w = String(it && it.wid || "");
+        if (!w || seen.has(w)) continue;
+        seen.add(w);
+        allItems.push(it);
+      }
+      await addWorkshopItemsToList(allItems);
+      updateDetailAddButton(state.wsDetail);
     });
 
     // Subscribe auth modal buttons
@@ -4512,14 +7069,36 @@
       if (ev.target === $("modal-lightbox")) closeLightbox();
     });
 
-    // Subscription Table row click, header sort & bulk selection
+    // Subscription Table row click (Option 2: strict 1:1 checkbox <-> right inspector)
     $("sub-tbody").addEventListener("click", (ev) => {
       if (ev.target.closest("button")) return;
       const row = ev.target.closest("tr[data-wid]");
       if (!row) return;
       const wid = row.dataset.wid;
-      if (state.checkedWids.has(wid)) state.checkedWids.delete(wid);
-      else state.checkedWids.add(wid);
+      const visWids = Array.from($("sub-tbody").querySelectorAll("tr[data-wid]")).map((r) => r.dataset.wid);
+      const idx = visWids.indexOf(wid);
+      if (ev.target.closest(".cli-chk-cell") || ev.ctrlKey || ev.metaKey || ev.shiftKey) {
+        if (ev.shiftKey && state.subLastCheckIdx >= 0 && idx >= 0) {
+          const targetChecked = !state.checkedWids.has(wid);
+          const lo = Math.min(state.subLastCheckIdx, idx);
+          const hi = Math.max(state.subLastCheckIdx, idx);
+          for (let i = lo; i <= hi; i++) {
+            if (targetChecked) state.checkedWids.add(visWids[i]);
+            else state.checkedWids.delete(visWids[i]);
+          }
+        } else {
+          if (state.checkedWids.has(wid)) state.checkedWids.delete(wid);
+          else state.checkedWids.add(wid);
+        }
+        if (idx >= 0) state.subLastCheckIdx = idx;
+        renderTable();
+        return;
+      }
+      if (state.checkedWids.size === 1 && state.checkedWids.has(wid)) {
+        return;
+      }
+      state.checkedWids = new Set([wid]);
+      if (idx >= 0) state.subLastCheckIdx = idx;
       renderTable();
     });
 
@@ -4544,31 +7123,46 @@
       });
     });
 
-    // Subscription Table Clickable Stat Filter Chips
-    const setSubStatusFilter = (st) => {
-      state.subFilterStatus = st;
-      $("sel-filter-status").value = st;
-      renderTable();
-    };
-    $("sub-chip-total").addEventListener("click", () => {
+    // Subscription Table Clickable Stat Filter Chips (clear previous checkmarks & select all matching items)
+    const applySubChipFilter = (st, isTotalChip = false) => {
+      const wasUnfiltered = !state.subFilterQuery.trim() && state.subFilterStatus === "all" && state.subFilterCategory === "all" && state.subFilterSource === "all";
+      const prevVis = getFilteredSubItems().map((it) => String(it.wid));
+      const wasAllChecked = prevVis.length > 0 && prevVis.every((w) => state.checkedWids.has(w));
+
       state.subFilterQuery = "";
-      state.subFilterStatus = "all";
+      state.subFilterStatus = st;
       state.subFilterCategory = "all";
       state.subFilterSource = "all";
       $("inp-sub-filter").value = "";
-      $("sel-filter-status").value = "all";
+      $("sel-filter-status").value = st;
       $("sel-filter-category").value = "all";
       $("sel-filter-source").value = "all";
+
+      state.checkedWids.clear();
+      const nowVis = getFilteredSubItems().map((it) => String(it.wid));
+      if (isTotalChip) {
+        if (!(wasUnfiltered && wasAllChecked)) {
+          state.checkedWids = new Set(nowVis);
+        }
+      } else if (st !== "all") {
+        state.checkedWids = new Set(nowVis);
+      }
       renderTable();
+    };
+    $("sub-chip-total").addEventListener("click", () => {
+      applySubChipFilter("all", true);
+    });
+    $("sub-chip-ok").addEventListener("click", () => {
+      const turningOff = state.subFilterStatus === "ok" && !state.subFilterQuery.trim() && state.subFilterCategory === "all" && state.subFilterSource === "all";
+      applySubChipFilter(turningOff ? "all" : "ok");
     });
     $("sub-chip-missing").addEventListener("click", () => {
-      setSubStatusFilter(state.subFilterStatus === "missing" ? "all" : "missing");
+      const turningOff = state.subFilterStatus === "missing" && !state.subFilterQuery.trim() && state.subFilterCategory === "all" && state.subFilterSource === "all";
+      applySubChipFilter(turningOff ? "all" : "missing");
     });
     $("sub-chip-update").addEventListener("click", () => {
-      setSubStatusFilter(state.subFilterStatus === "update" ? "all" : "update");
-    });
-    $("sub-chip-checked").addEventListener("click", () => {
-      setSubStatusFilter(state.subFilterStatus === "checked" ? "all" : "checked");
+      const turningOff = state.subFilterStatus === "update" && !state.subFilterQuery.trim() && state.subFilterCategory === "all" && state.subFilterSource === "all";
+      applySubChipFilter(turningOff ? "all" : "update");
     });
 
     // Subscription Table Inline Filter Bar
@@ -4605,66 +7199,24 @@
       renderTable();
     });
 
-    $("btn-sel-all").addEventListener("click", () => {
+    $("sub-th-chk").addEventListener("click", () => {
+      if (Date.now() - lastColResizeTime < 180) return;
       const visible = getFilteredSubItems();
-      visible.forEach((it) => state.checkedWids.add(String(it.wid)));
-      renderTable();
-    });
-
-    $("btn-sel-none").addEventListener("click", () => {
-      if (hasActiveSubFilter()) {
-        getFilteredSubItems().forEach((it) => state.checkedWids.delete(String(it.wid)));
+      if (!visible.length) return;
+      const allSelected = visible.every((it) => state.checkedWids.has(String(it.wid)));
+      if (allSelected) {
+        visible.forEach((it) => state.checkedWids.delete(String(it.wid)));
       } else {
-        state.checkedWids.clear();
+        visible.forEach((it) => state.checkedWids.add(String(it.wid)));
       }
       renderTable();
-    });
-
-    $("btn-unsub-selected").addEventListener("click", async () => {
-      const targets = getSubScopeItems()
-        .map((it) => String(it.wid))
-        .filter((wid) => state.checkedWids.has(wid));
-      if (!targets.length) {
-        showToast(tr("no_unsub_sel"), "warn");
-        return;
-      }
-      const ok = await showConfirm(tr("confirm_unsub_sel", { n: targets.length }));
-      if (!ok) return;
-      requestWorkshopSubscribe(targets, true);
-    });
-
-    $("btn-del-manual").addEventListener("click", async () => {
-      const targets = getSubScopeItems()
-        .filter(
-          (it) =>
-            state.checkedWids.has(String(it.wid)) &&
-            (Boolean(it.manual) || String(it.local_source || "").includes("手动"))
-        )
-        .map((it) => String(it.wid));
-      if (!targets.length) {
-        showToast(tr("no_manual_sel"), "warn");
-        return;
-      }
-      const res = await api().delete_manual_items(targets);
-      const tset = new Set(targets);
-      targets.forEach((w) => state.manualWids.delete(w));
-      state.items = state.items.filter((it) => !(tset.has(String(it.wid)) && it.local_source === "手动添加"));
-      state.items.forEach((it) => {
-        if (tset.has(String(it.wid))) it.manual = false;
-      });
-      targets.forEach((w) => state.checkedWids.delete(w));
-      renderTable();
-      if (state.wsItems.length) renderWorkshopGrid();
-      const removed = res ? res.removed : targets.length;
-      const msg = tr("del_manual_ok", { n: removed });
-      appendLogs([`[完成] ${msg}`]);
-      showToast(msg, "ok");
     });
 
     // Terminal controls
     $("btn-clear-log").addEventListener("click", () => {
       $("terminal-output").innerHTML = "";
       state.logProgressEls = new Map();
+      updateTerminalSummary("");
     });
     $("btn-copy-log").addEventListener("click", () => copyText($("terminal-output").innerText || ""));
     $("btn-toggle-log").addEventListener("click", () => {
@@ -4696,7 +7248,7 @@
         } else if ($("modal-confirm").classList.contains("open")) {
           resolveConfirm(false);
         } else {
-          const openIds = ["modal-qr", "modal-sub-auth", "modal-ws-detail", "modal-report", "modal-conflicts", "modal-preset"].filter(
+          const openIds = ["modal-qr", "modal-sub-auth", "modal-ws-detail", "modal-report", "modal-conflicts", "modal-preset", "modal-settings"].filter(
             (id) => $(id) && $(id).classList.contains("open")
           );
           if (openIds.length) {
@@ -4737,6 +7289,7 @@
     if (!data) return;
     state.appMode = data.app_mode === "client" ? "client" : "server";
     state.coldMode = Boolean(data.cold_mode);
+    state.serverReuseClient = Boolean(data.server_reuse_client);
     state.running = Boolean(data.running);
     state.accounts = Array.isArray(data.accounts) ? data.accounts : [];
     state.activeAccountId = String(data.active_account_id || "");
@@ -4753,7 +7306,7 @@
     state.cliA2sInterval = clampA2sInterval(ccfg.poll_interval_sec !== undefined ? ccfg.poll_interval_sec : 1);
     state.cliA2sReconnect = ccfg.auto_reconnect !== undefined ? Boolean(ccfg.auto_reconnect) : true;
     state.dlMode = data.download_mode === "steamcmd" ? "steamcmd" : "http";
-    state.dlThreads = clampDownloadThreads(data.download_threads !== undefined ? data.download_threads : 8);
+    state.dlThreads = clampDownloadThreads(data.download_threads !== undefined ? data.download_threads : 16);
     state.cliGroupView = true;
     state.subScope = state.appMode === "client" ? "all" : (ccfg.sub_scope === "all" ? "all" : "maps");
     state.cliPresets = Array.isArray(data.presets) ? data.presets : [];

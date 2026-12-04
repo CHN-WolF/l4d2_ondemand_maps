@@ -147,7 +147,10 @@ def main() -> int:
         log("ERROR: library_root is not configured in config.json.")
         return 1
 
-    l4d2_dir = Path(l4d2_str) if l4d2_str else Path("")
+    l4d2_dir = Path(l4d2_str) if l4d2_str else None
+    if not args.junction and l4d2_dir is None:
+        log("ERROR: left4dead2_dir or --junction is required.")
+        return 1
     ipc_dir = Path(args.ipc_dir) if args.ipc_dir else (l4d2_dir / "addons" / "sourcemod" / "data" / "ondemand_maps")
     junction_path = Path(args.junction) if args.junction else (l4d2_dir / "addons" / "workshop")
     library_root = Path(args.library) if args.library else Path(lib_str)

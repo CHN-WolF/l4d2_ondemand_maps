@@ -316,8 +316,26 @@ class _BackendController:
             self.ui_cfg["log_collapsed"] = False
 
         cfg_dirty = False
-        # Auto-detect client left4dead2 directory if not yet configured
-        if not str(self.cfg.get("client_left4dead2_dir") or "").strip():
+        # Smart first-run initialization for server_reuse_client:
+        # - Dedicated server without installed client -> False (pure server mode)
+        # - Co-located PC with Steam L4D2 client detected -> True (zero duplicate downloads)
+        has_explicit_reuse = "server_reuse_client" in self.cfg
+        existing_client = str(self.cfg.get("client_left4dead2_dir") or "").strip()
+        if not has_explicit_reuse:
+            if existing_client:
+                self.cfg["server_reuse_client"] = True
+                cfg_dirty = True
+            else:
+                detected = client_mgr.detect_client_l4d2_dir()
+                if detected:
+                    cp = Path(detected)
+                    self.cfg["client_left4dead2_dir"] = str(cp)
+                    self.cfg["client_root"] = str(cp.parent) if cp.name.lower() == "left4dead2" else str(cp)
+                    self.cfg["server_reuse_client"] = True
+                else:
+                    self.cfg["server_reuse_client"] = False
+                cfg_dirty = True
+        elif not existing_client and (self.app_mode == "client" or bool(self.cfg.get("server_reuse_client"))):
             detected = client_mgr.detect_client_l4d2_dir()
             if detected:
                 cp = Path(detected)
@@ -346,6 +364,9 @@ class _BackendController:
         self.runtime_sub_removed: dict[str, set[str]] = {}
         if self.app_mode != "client" and str(self.cfg.get("left4dead2_dir") or "").strip():
             self.sync_server_helper(Path(str(self.cfg["left4dead2_dir"])))
+
+    def is_server_reuse_client(self) -> bool:
+        return bool(self.cfg.get("server_reuse_client", False))
 
     def write_cfg(self) -> None:
         CONFIG_PATH.write_text(json.dumps(self.cfg, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -419,12 +440,12 @@ class _BackendController:
             active_id = merged[0]["account_id"]
         return merged, active_id
 
-    def get_subscribed_wids(self, account_id: str) -> list[str]:
+    def get_subscribed_wids(self, account_id: str, *, use_cloud: bool = False) -> list[str]:
         aid = str(account_id or "").strip()
         wids: set[str] = set()
         try:
             steam_path = sync_mod.find_steam_path(self.cfg)
-            chosen, sub_ids = sync_mod.read_steam_subscriptions(steam_path, account_id=aid)
+            chosen, sub_ids = sync_mod.read_steam_subscriptions(steam_path, account_id=aid, prefer_cloud=use_cloud)
             if chosen and (not aid or str(chosen.get("account_id")) == aid):
                 wids.update(str(x) for x in sub_ids)
         except Exception:
@@ -433,34 +454,121 @@ class _BackendController:
         wids.difference_update(self.runtime_sub_removed.get(aid, set()))
         return sorted(wids)
 
-    def cleanup_unsubscribed_files(self, wids: list[str]) -> dict:
-        """
-        Delete locally downloaded VPK/preview files and library symlinks for unsubscribed items,
-        strictly skipping any item present in manual workshop_sources.txt (including collections).
-        """
-        raw_manual = steam_auth.get_manual_workshop_ids()
-        manual_set = set(raw_manual)
-        if raw_manual:
-            try:
-                expanded, _ = sync_mod.expand_collections(raw_manual)
-                manual_set.update(str(x) for x in expanded)
-            except Exception:
-                pass
+    def _prune_addonlist_entries(self, client_l4d2: Path | None, deleted_wids: list[str]) -> int:
+        """Remove deleted workshop VPK entries from client left4dead2/addonlist.txt while preserving other lines."""
+        if client_l4d2 is None or not deleted_wids:
+            return 0
+        addonlist_path = client_l4d2 / "addonlist.txt"
+        if not addonlist_path.is_file():
+            return 0
+        targets: set[str] = set()
+        for w in deleted_wids:
+            targets.add(f"{w}.vpk")
+            targets.add(f"workshop\\{w}.vpk")
+        try:
+            text = sync_mod.decode_text_bytes(addonlist_path.read_bytes())
+            old_lines = text.splitlines()
+            new_lines: list[str] = []
+            removed = 0
+            for line in old_lines:
+                m = sync_mod.re.match(r'^\s*"([^"]+\.vpk)"\s+"([01])"', line, sync_mod.re.IGNORECASE)
+                if m and m.group(1).replace("/", "\\").lower() in targets:
+                    removed += 1
+                    continue
+                new_lines.append(line)
+            if removed > 0:
+                bak_path = client_l4d2 / "addonlist.txt.bak"
+                if not bak_path.is_file():
+                    try:
+                        shutil.copy2(addonlist_path, bak_path)
+                    except OSError:
+                        pass
+                tmp_path = client_l4d2 / "addonlist.txt.tmp"
+                with open(tmp_path, "w", encoding="utf-8", newline="\r\n") as f:
+                    f.write("\n".join(new_lines) + "\n")
+                os.replace(tmp_path, addonlist_path)
+            return removed
+        except Exception as exc:
+            self.push_log(f"[警告] 清理 addonlist.txt 残留条目失败：{exc}")
+            return 0
 
-        client_l4d2 = sync_mod.resolve_client_l4d2_dir(self.cfg)
-        client_ws_dir = (client_l4d2 / "addons" / "workshop") if str(client_l4d2) else Path("")
-        lib_str = str(self.cfg.get("library_root") or "").strip()
-        lib_root = Path(lib_str) if lib_str else Path("")
-        ws_cache_dir = (lib_root / "_workshop_cache") if lib_str else Path("")
-        meta_cache_path = (lib_root / "_meta_cache.json") if lib_str else Path("")
+    def _cleanup_local_files(
+        self,
+        wids: list[str],
+        *,
+        skip_manual: bool = False,
+        remove_manual_entries: bool = False,
+        action_label: str = "删除",
+    ) -> dict:
+        """
+        Delete locally downloaded VPK/preview/resume files, library symlinks, metadata caches,
+        and addonlist.txt entries for the given Workshop IDs.
+        - skip_manual=True (used after Steam unsubscribe): preserves files listed in workshop_sources.txt.
+        - remove_manual_entries=True (used by local Delete): also removes IDs from workshop_sources.txt
+          and deletes files across client addons/, addons/workshop/, and _workshop_cache/.
+        """
+        clean_wids: list[str] = []
+        local_vpk_targets: list[tuple[str, str]] = []  # (raw_id "local:foo.vpk", safe_filename "foo.vpk")
+        seen_w: set[str] = set()
+        for wid in wids or []:
+            w = str(wid).strip()
+            if not w or w in seen_w:
+                continue
+            if w.isdigit():
+                seen_w.add(w)
+                clean_wids.append(w)
+            elif w.startswith("local:"):
+                fname = w[6:].strip()
+                if fname and "/" not in fname and "\\" not in fname and ".." not in fname and fname.lower().endswith(".vpk"):
+                    seen_w.add(w)
+                    local_vpk_targets.append((w, fname))
+
+        removed_manual = 0
+        if remove_manual_entries and clean_wids:
+            removed_manual = steam_auth.remove_manual_workshop_ids(clean_wids)
+
+        manual_set: set[str] = set()
+        if skip_manual:
+            raw_manual = steam_auth.get_manual_workshop_ids()
+            manual_set = set(raw_manual)
+            if raw_manual:
+                try:
+                    expanded, _ = sync_mod.expand_collections(raw_manual)
+                    manual_set.update(str(x) for x in expanded)
+                except Exception:
+                    pass
+
+        touch_client = (self.app_mode == "client") or self.is_server_reuse_client()
+        touch_server = (self.app_mode == "server") or self.is_server_reuse_client()
+        client_l4d2 = sync_mod.resolve_client_l4d2_dir(self.cfg) if touch_client else None
+        client_addons_dir = (client_l4d2 / "addons") if client_l4d2 is not None else None
+        client_ws_dir = (client_addons_dir / "workshop") if client_addons_dir is not None else None
+        lib_str = str(self.cfg.get("library_root") or "").strip() if touch_server else ""
+        lib_root = Path(lib_str) if lib_str else None
+        ws_cache_dir = (lib_root / "_workshop_cache") if lib_root is not None else None
+        manual_cache_dir = (lib_root / "_manual_cache") if lib_root is not None else None
+        srv_cache_dir = (lib_root / "_srv_cache") if lib_root is not None else None
+        meta_cache_path = (lib_root / "_meta_cache.json") if lib_root is not None else None
+
+        srv_str = str(self.cfg.get("left4dead2_dir") or "").strip() if touch_server else ""
+        srv_l4d2 = Path(srv_str) if srv_str else None
+        srv_distinct = srv_l4d2 is not None and not sync_mod._paths_same_dir(srv_l4d2, client_l4d2)
+        srv_addons_dir = (srv_l4d2 / "addons") if srv_distinct else None
+        srv_ws_raw = (srv_addons_dir / "workshop") if srv_addons_dir is not None else None
+        srv_ws_dir = (
+            srv_ws_raw
+            if (srv_ws_raw is not None and srv_ws_raw.is_dir() and not sync_mod.is_reparse_point(srv_ws_raw))
+            else None
+        )
 
         deleted_wids: list[str] = []
+        failed_wids: list[str] = []
         kept_manual_wids: list[str] = []
         total_files = 0
         total_bytes = 0
         meta_dirty = False
         meta_cache: dict = {}
-        if lib_str and meta_cache_path.is_file():
+        if meta_cache_path is not None and meta_cache_path.is_file():
             try:
                 meta_cache = json.loads(meta_cache_path.read_text(encoding="utf-8"))
                 if not isinstance(meta_cache, dict):
@@ -468,10 +576,10 @@ class _BackendController:
             except Exception:
                 meta_cache = {}
 
-        def unlink_file(p: Path) -> tuple[bool, int]:
+        def unlink_file(p: Path) -> tuple[bool, int, bool]:
             try:
                 if not p.exists() and not p.is_symlink():
-                    return False, 0
+                    return False, 0, False
                 sz = 0
                 if not p.is_symlink():
                     try:
@@ -479,41 +587,56 @@ class _BackendController:
                     except OSError:
                         sz = 0
                 p.unlink()
-                return True, sz
+                return True, sz, False
             except OSError as exc:
                 self.push_log(f"[警告] 删除文件失败 ({p}): {exc}")
-                return False, 0
+                return False, 0, True
 
-        for wid in wids:
-            w = str(wid).strip()
-            if not w.isdigit():
-                continue
-            if w in manual_set:
+        file_exts = (".vpk", ".jpg", ".png", ".vpk.part", ".vpk.part.meta")
+
+        for w in clean_wids:
+            if skip_manual and w in manual_set:
                 kept_manual_wids.append(w)
                 self.push_log(f"[保留] 工坊 {w} 属于手动添加列表，已保留本地文件不删除。")
                 continue
 
             wid_files = 0
             wid_bytes = 0
+            wid_failed = False
 
-            # 1. Client addons/workshop/<wid>.vpk & preview image
-            if str(client_l4d2) and client_ws_dir.is_dir():
-                for ext in (".vpk", ".jpg", ".png"):
-                    ok, sz = unlink_file(client_ws_dir / f"{w}{ext}")
+            # 1. Client addons/workshop/<wid>.*
+            if client_ws_dir is not None and client_ws_dir.is_dir():
+                for ext in file_exts:
+                    ok, sz, err = unlink_file(client_ws_dir / f"{w}{ext}")
                     if ok:
                         wid_files += 1
                         wid_bytes += sz
+                    elif err:
+                        wid_failed = True
 
-            # 2. Offline cache _workshop_cache/<wid>.vpk & preview image
-            if lib_str and ws_cache_dir.is_dir():
-                for ext in (".vpk", ".jpg", ".png"):
-                    ok, sz = unlink_file(ws_cache_dir / f"{w}{ext}")
+            # 2. Client addons/<wid>.* (manual / unsubscribed items stored in addons root)
+            if client_addons_dir is not None and client_addons_dir.is_dir():
+                for ext in file_exts:
+                    ok, sz, err = unlink_file(client_addons_dir / f"{w}{ext}")
                     if ok:
                         wid_files += 1
                         wid_bytes += sz
+                    elif err:
+                        wid_failed = True
 
-            # 3. Symlinks / hardlinks inside library_root/<campaign_key>/
-            if lib_str and lib_root.is_dir():
+            # 3. Offline cache _workshop_cache/<wid>.*, _manual_cache/<wid>.*, and server addons/workshop (when distinct)
+            for extra_dir in (ws_cache_dir, manual_cache_dir, srv_cache_dir, srv_addons_dir, srv_ws_dir):
+                if extra_dir is not None and extra_dir.is_dir():
+                    for ext in file_exts:
+                        ok, sz, err = unlink_file(extra_dir / f"{w}{ext}")
+                        if ok:
+                            wid_files += 1
+                            wid_bytes += sz
+                        elif err:
+                            wid_failed = True
+
+            # 4. Symlinks / hardlinks inside library_root/<campaign_key>/
+            if lib_root is not None and lib_root.is_dir():
                 target_names = {f"{w}.vpk", f"ws_{w}.vpk"}
                 for camp_dir in list(lib_root.iterdir()):
                     if not camp_dir.is_dir() or camp_dir.name.startswith(("_", ".")):
@@ -529,10 +652,12 @@ class _BackendController:
                             except OSError:
                                 pass
                         if match:
-                            ok, _ = unlink_file(entry)
+                            ok, _, err = unlink_file(entry)
                             if ok:
                                 wid_files += 1
                                 removed_in_camp = True
+                            elif err:
+                                wid_failed = True
                     if removed_in_camp:
                         try:
                             if not any(camp_dir.iterdir()):
@@ -540,16 +665,72 @@ class _BackendController:
                         except OSError:
                             pass
 
-            if w in meta_cache:
-                meta_cache.pop(w, None)
-                meta_dirty = True
+            if wid_failed:
+                failed_wids.append(w)
+            else:
+                if w in meta_cache:
+                    meta_cache.pop(w, None)
+                    meta_dirty = True
+                deleted_wids.append(w)
 
-            deleted_wids.append(w)
             total_files += wid_files
             total_bytes += wid_bytes
             if wid_files > 0:
                 mb = wid_bytes / 1048576.0
-                self.push_log(f"[完成] 已自动删除取消订阅的本地地图 {w}（清理 {wid_files} 个文件/链接，释放 {mb:.1f} MB）")
+                self.push_log(f"[完成] 已{action_label}本地地图 {w}（清理 {wid_files} 个文件/链接，释放 {mb:.1f} MB）")
+
+        # Also clean up non-numeric local manual VPKs ("local:<filename>.vpk")
+        for raw_id, fname in local_vpk_targets:
+            wid_files = 0
+            wid_bytes = 0
+            wid_failed = False
+            stem = Path(fname).stem
+            sidecar_names = (fname, f"{stem}.jpg", f"{stem}.png")
+            for extra_dir in (ws_cache_dir, manual_cache_dir, srv_cache_dir, srv_addons_dir, srv_ws_dir):
+                if extra_dir is not None and extra_dir.is_dir():
+                    for sname in sidecar_names:
+                        ok, sz, err = unlink_file(extra_dir / sname)
+                        if ok:
+                            wid_files += 1
+                            wid_bytes += sz
+                        elif err:
+                            wid_failed = True
+            if lib_root is not None and lib_root.is_dir():
+                fn_low = fname.lower()
+                for camp_dir in list(lib_root.iterdir()):
+                    if not camp_dir.is_dir() or camp_dir.name.startswith(("_", ".")):
+                        continue
+                    removed_in_camp = False
+                    for entry in list(camp_dir.iterdir()):
+                        match = entry.name.lower() == fn_low
+                        if not match and entry.is_symlink():
+                            try:
+                                if Path(os.readlink(entry)).name.lower() == fn_low:
+                                    match = True
+                            except OSError:
+                                pass
+                        if match:
+                            ok, _, err = unlink_file(entry)
+                            if ok:
+                                wid_files += 1
+                                removed_in_camp = True
+                            elif err:
+                                wid_failed = True
+                    if removed_in_camp:
+                        try:
+                            if not any(camp_dir.iterdir()):
+                                camp_dir.rmdir()
+                        except OSError:
+                            pass
+            if wid_failed:
+                failed_wids.append(raw_id)
+            else:
+                deleted_wids.append(raw_id)
+            total_files += wid_files
+            total_bytes += wid_bytes
+            if wid_files > 0:
+                mb = wid_bytes / 1048576.0
+                self.push_log(f"[完成] 已{action_label}本地手动 VPK {fname}（清理 {wid_files} 个文件/链接，释放 {mb:.1f} MB）")
 
         if meta_dirty and lib_str:
             try:
@@ -557,7 +738,7 @@ class _BackendController:
             except Exception:
                 pass
 
-        # Also prune deleted wids from client_meta_cache.json
+        # Prune deleted wids from client_meta_cache.json
         if deleted_wids and client_mgr.CLIENT_META_CACHE_PATH.is_file():
             try:
                 cm = json.loads(client_mgr.CLIENT_META_CACHE_PATH.read_text(encoding="utf-8"))
@@ -575,9 +756,117 @@ class _BackendController:
             except Exception:
                 pass
 
+        # Prune deleted wids from client addonlist.txt
+        if deleted_wids and client_l4d2 is not None:
+            self._prune_addonlist_entries(client_l4d2, deleted_wids)
+
         return {
+            "ok": len(failed_wids) == 0,
             "deleted_wids": deleted_wids,
+            "failed_wids": failed_wids,
             "kept_manual_wids": kept_manual_wids,
+            "removed_manual": removed_manual,
+            "deleted_files": total_files,
+            "freed_bytes": total_bytes,
+        }
+
+    def cleanup_unsubscribed_files(self, wids: list[str]) -> dict:
+        """
+        Delete locally downloaded VPK/preview files and library symlinks for unsubscribed items,
+        strictly skipping any item present in manual workshop_sources.txt (including collections).
+        """
+        return self._cleanup_local_files(
+            wids,
+            skip_manual=True,
+            remove_manual_entries=False,
+            action_label="自动删除取消订阅的",
+        )
+
+    def delete_local_items(self, wids: list[str]) -> dict:
+        """
+        Remove manual workshop_sources.txt entries (if any) and delete all local files
+        (addons/, addons/workshop/, _workshop_cache/, symlinks, caches, addonlist.txt)
+        without altering Steam cloud subscriptions.
+        """
+        return self._cleanup_local_files(
+            wids,
+            skip_manual=False,
+            remove_manual_entries=True,
+            action_label="删除",
+        )
+
+    def delete_client_vpk_files(self, rel_keys: list[str]) -> dict:
+        """
+        Safely delete standalone local VPK files inside client left4dead2/addons/ by rel_key,
+        pruning matching entries from addonlist.txt.
+        """
+        client_l4d2 = sync_mod.resolve_client_l4d2_dir(self.cfg)
+        if client_l4d2 is None or not (client_l4d2 / "addons").is_dir():
+            return {"ok": False, "deleted_files": 0, "freed_bytes": 0, "failed_keys": list(rel_keys or [])}
+        addons_root = (client_l4d2 / "addons").resolve()
+        deleted_keys: list[str] = []
+        failed_keys: list[str] = []
+        total_files = 0
+        total_bytes = 0
+        for raw_rk in (rel_keys or []):
+            rk = str(raw_rk or "").strip().replace("/", "\\")
+            if not rk or ".." in rk.split("\\"):
+                continue
+            try:
+                target = (addons_root / rk).resolve()
+                target.relative_to(addons_root)
+            except Exception:
+                failed_keys.append(rk)
+                continue
+            if not target.exists() and not target.is_symlink():
+                deleted_keys.append(rk)
+                continue
+            try:
+                sz = target.stat().st_size if not target.is_symlink() else 0
+                target.unlink()
+                total_files += 1
+                total_bytes += sz
+                # Also remove matching sibling preview image if inside workshop/
+                if target.parent.name.lower() == "workshop":
+                    for ext in (".jpg", ".png"):
+                        sib = target.with_suffix(ext)
+                        if sib.is_file():
+                            try:
+                                total_bytes += sib.stat().st_size
+                                sib.unlink()
+                                total_files += 1
+                            except OSError:
+                                pass
+                deleted_keys.append(rk)
+                self.push_log(f"[完成] 已删除客户端本地文件：{rk}（释放 {sz / 1048576.0:.1f} MB）")
+            except OSError as exc:
+                self.push_log(f"[警告] 删除本地文件失败 ({rk}): {exc}")
+                failed_keys.append(rk)
+
+        if deleted_keys:
+            prune_lower = {k.lower() for k in deleted_keys}
+            try:
+                addonlist_path = client_l4d2 / "addonlist.txt"
+                if addonlist_path.is_file():
+                    raw_text = addonlist_path.read_text(encoding="utf-8", errors="replace")
+                    lines = raw_text.splitlines(keepends=True)
+                    new_lines = []
+                    changed = False
+                    for line in lines:
+                        m = re.match(r'^\s*"([^"]+)"\s+"[01]"\s*$', line.strip())
+                        if m and m.group(1).replace("/", "\\").lower() in prune_lower:
+                            changed = True
+                            continue
+                        new_lines.append(line)
+                    if changed:
+                        addonlist_path.write_text("".join(new_lines), encoding="utf-8")
+            except Exception as exc:
+                self.push_log(f"[警告] 更新 addonlist.txt 失败：{exc}")
+
+        return {
+            "ok": len(failed_keys) == 0,
+            "deleted_keys": deleted_keys,
+            "failed_keys": failed_keys,
             "deleted_files": total_files,
             "freed_bytes": total_bytes,
         }
@@ -643,12 +932,15 @@ class _BackendController:
             self.push_log(f"[警告] 自动安装 addons 到服务端目录失败：{exc}")
             return 0
 
-    def save_paths(self, srv: str, client: str, lib: str, steamcmd: str) -> dict:
+    def save_paths(self, srv: str, client: str, lib: str, steamcmd: str, server_reuse_client=None) -> dict:
         srv_str = (srv or "").strip()
         client_str = (client or "").strip()
         lib_str = (lib or "").strip()
         steamcmd_str = (steamcmd or "").strip()
         addons_copied = 0
+
+        if server_reuse_client is not None:
+            self.cfg["server_reuse_client"] = bool(server_reuse_client)
 
         if self.app_mode != "client":
             if srv_str:
@@ -662,15 +954,18 @@ class _BackendController:
                 self.cfg.pop("left4dead2_dir", None)
                 self.cfg.pop("server_root", None)
 
-        if client_str:
-            cp = Path(client_str)
-            if (cp / "left4dead2" / "addons").is_dir() or (cp / "left4dead2" / "gameinfo.txt").is_file():
-                cp = cp / "left4dead2"
-            self.cfg["client_left4dead2_dir"] = str(cp)
-            self.cfg["client_root"] = str(cp.parent) if cp.name.lower() == "left4dead2" else str(cp)
-        else:
-            self.cfg.pop("client_left4dead2_dir", None)
-            self.cfg.pop("client_root", None)
+        # In dedicated server mode (server_reuse_client=False), preserve any stored client path
+        # so switching back to Client Mode or re-enabling client reuse keeps it intact.
+        if self.app_mode == "client" or self.is_server_reuse_client():
+            if client_str:
+                cp = Path(client_str)
+                if (cp / "left4dead2" / "addons").is_dir() or (cp / "left4dead2" / "gameinfo.txt").is_file():
+                    cp = cp / "left4dead2"
+                self.cfg["client_left4dead2_dir"] = str(cp)
+                self.cfg["client_root"] = str(cp.parent) if cp.name.lower() == "left4dead2" else str(cp)
+            else:
+                self.cfg.pop("client_left4dead2_dir", None)
+                self.cfg.pop("client_root", None)
 
         if self.app_mode != "client":
             if lib_str:
@@ -694,6 +989,7 @@ class _BackendController:
         return {
             "ok": True,
             "cfg": dict(self.cfg),
+            "server_reuse_client": self.is_server_reuse_client(),
             "cold_mode": self.is_cold_mode(),
             "accounts": accounts,
             "active_account_id": active_id,
@@ -708,8 +1004,20 @@ class _BackendController:
             self.pending_kind = kind
 
         py_exe = _resolve_console_python(self.cfg)
-        cmd = [py_exe, "-u", str(SYNC_SCRIPT), *extra_args]
-        self.push_event("task_state", {"running": True, "cold_mode": self.is_cold_mode()})
+        task_mode = self.app_mode
+        task_reuse = self.is_server_reuse_client()
+        final_args = list(extra_args)
+        if task_mode == "server" and not task_reuse and "--no-client-reuse" not in final_args:
+            final_args.append("--no-client-reuse")
+        elif task_mode == "client" and "--client-only" not in final_args:
+            final_args.append("--client-only")
+        cmd = [py_exe, "-u", str(SYNC_SCRIPT), *final_args]
+        self.push_event("task_state", {
+            "running": True,
+            "cold_mode": self.is_cold_mode(),
+            "task_mode": task_mode,
+            "server_reuse_client": task_reuse,
+        })
         self.push_log(f"> {' '.join(cmd)}")
 
         def worker() -> None:
@@ -748,6 +1056,8 @@ class _BackendController:
                         try:
                             prog_data = json.loads(stripped[len(prog_prefix):])
                             if isinstance(prog_data, dict):
+                                prog_data["task_mode"] = task_mode
+                                prog_data["server_reuse_client"] = task_reuse
                                 self.push_event("download_progress", prog_data)
                         except Exception:
                             pass
@@ -777,7 +1087,12 @@ class _BackendController:
                     if jp and jp.is_file():
                         try:
                             data = json.loads(jp.read_text(encoding="utf-8"))
-                            self.push_event("subscriptions", {"items": data.get("items", [])})
+                            self.push_event("subscriptions", {
+                                "items": data.get("items", []),
+                                "subscribed_wids": data.get("subscribed_wids"),
+                                "scan_mode": task_mode,
+                                "server_reuse_client": task_reuse,
+                            })
                         except Exception as exc:
                             self.push_log(f"[WARN] Failed to parse subscriptions JSON: {exc}")
 
@@ -786,6 +1101,8 @@ class _BackendController:
                     "was_stopped": was_stopped,
                     "kind": finished_kind,
                     "cold_mode": self.is_cold_mode(),
+                    "task_mode": task_mode,
+                    "server_reuse_client": task_reuse,
                 })
 
         threading.Thread(target=worker, daemon=True).start()
@@ -823,10 +1140,11 @@ class OnDemandApi:
         return {
             "app_mode": _CTRL.app_mode,
             "cfg": dict(_CTRL.cfg),
+            "server_reuse_client": _CTRL.is_server_reuse_client(),
             "ui_cfg": dict(_CTRL.ui_cfg),
             "client_cfg": dict(_CTRL.client_cfg),
             "download_mode": sync_mod.normalize_download_mode(_CTRL.cfg.get("download_mode", "http")),
-            "download_threads": sync_mod.clamp_download_threads(_CTRL.cfg.get("download_threads", 8)),
+            "download_threads": sync_mod.clamp_download_threads(_CTRL.cfg.get("download_threads", 16)),
             "presets": client_mgr.load_presets(),
             "accounts": accounts,
             "active_account_id": active_id,
@@ -878,8 +1196,14 @@ class OnDemandApi:
         _CTRL.write_cfg()
         return {"ok": True, "download_mode": mode, "download_threads": threads}
 
-    def save_paths(self, srv: str, client: str, lib: str, steamcmd: str) -> dict:
-        return _CTRL.save_paths(srv, client, lib, steamcmd)
+    def save_paths(self, srv: str, client: str, lib: str, steamcmd: str, server_reuse_client=None) -> dict:
+        return _CTRL.save_paths(srv, client, lib, steamcmd, server_reuse_client=server_reuse_client)
+
+    def detect_client_dir(self) -> dict:
+        detected = client_mgr.detect_client_l4d2_dir()
+        if detected:
+            return {"ok": True, "path": str(detected)}
+        return {"ok": False, "path": ""}
 
     def browse_path(self, kind: str) -> dict:
         win = _CTRL.window
@@ -1001,7 +1325,7 @@ class OnDemandApi:
                             "display_name": acc.get("persona_name") or acc.get("account_name") or acc.get("account_id"),
                             "accounts": accounts,
                             "active_account_id": active_id,
-                            "subscribed_wids": _CTRL.get_subscribed_wids(active_id),
+                            "subscribed_wids": _CTRL.get_subscribed_wids(active_id, use_cloud=True),
                         })
                         return
                     if res["status"] == "refresh_qr":
@@ -1022,8 +1346,12 @@ class OnDemandApi:
 
     def check_subscriptions(self, account_id: str, include_all_types: bool = False) -> dict:
         lib_str = str(_CTRL.cfg.get("library_root") or "").strip()
-        client_dir = sync_mod.resolve_client_l4d2_dir(_CTRL.cfg)
-        if not lib_str and not str(client_dir):
+        use_client = (_CTRL.app_mode == "client") or _CTRL.is_server_reuse_client()
+        client_dir = sync_mod.resolve_client_l4d2_dir(_CTRL.cfg) if use_client else None
+        if _CTRL.app_mode == "server" and not _CTRL.is_server_reuse_client():
+            if not lib_str:
+                return {"ok": False, "error_key": "need_lib"}
+        elif not lib_str and client_dir is None:
             return {"ok": False, "error_key": "need_client_or_lib"}
         tmp = Path(tempfile.gettempdir()) / "l4d2_ondemand_subs.json"
         _CTRL.pending_json_path = tmp
@@ -1036,15 +1364,19 @@ class OnDemandApi:
 
     def download_selected(self, wids: list[str], account_id: str = "") -> dict:
         lib_str = str(_CTRL.cfg.get("library_root") or "").strip()
-        client_dir = sync_mod.resolve_client_l4d2_dir(_CTRL.cfg)
-        if not lib_str and not str(client_dir):
+        use_client = (_CTRL.app_mode == "client") or _CTRL.is_server_reuse_client()
+        client_dir = sync_mod.resolve_client_l4d2_dir(_CTRL.cfg) if use_client else None
+        if _CTRL.app_mode == "server" and not _CTRL.is_server_reuse_client():
+            if not lib_str:
+                return {"ok": False, "error_key": "need_lib"}
+        elif not lib_str and client_dir is None:
             return {"ok": False, "error_key": "need_client_or_lib"}
         clean = [str(w).strip() for w in (wids or []) if str(w).strip().isdigit()]
         if not clean:
             return {"ok": False, "error_key": "no_selection"}
         aid = str(account_id or _CTRL.cfg.get("active_account_id") or "").strip()
         dl_mode = sync_mod.normalize_download_mode(_CTRL.cfg.get("download_mode", "http"))
-        dl_threads = sync_mod.clamp_download_threads(_CTRL.cfg.get("download_threads", 8))
+        dl_threads = sync_mod.clamp_download_threads(_CTRL.cfg.get("download_threads", 16))
         args = [
             "--download-ids", ",".join(clean),
             "--download-mode", dl_mode,
@@ -1065,7 +1397,8 @@ class OnDemandApi:
     # =========================================================================
 
     def _client_scan_kwargs(self) -> tuple[str, str, str]:
-        cdir = str(sync_mod.resolve_client_l4d2_dir(_CTRL.cfg) or "").strip()
+        cdir_p = sync_mod.resolve_client_l4d2_dir(_CTRL.cfg)
+        cdir = str(cdir_p).strip() if cdir_p is not None else ""
         lib_str = str(_CTRL.cfg.get("library_root") or "").strip()
         srv_str = str(_CTRL.cfg.get("left4dead2_dir") or "").strip()
         return cdir, lib_str, srv_str
@@ -1311,8 +1644,8 @@ class OnDemandApi:
 
     def open_client_addons_dir(self) -> dict:
         cdir, _, _ = self._client_scan_kwargs()
-        addons = Path(cdir) / "addons" if cdir else Path("")
-        if cdir and addons.is_dir():
+        addons = (Path(cdir) / "addons") if cdir else None
+        if addons is not None and addons.is_dir():
             os.startfile(str(addons))
             return {"ok": True}
         return {"ok": False, "error_key": "client_bad_dir"}
@@ -1441,7 +1774,7 @@ class OnDemandApi:
                     cleanup = _CTRL.cleanup_unsubscribed_files(succeeded)
                     res.update(cleanup)
             res["account_id"] = aid
-            res["subscribed_wids"] = _CTRL.get_subscribed_wids(aid)
+            res["subscribed_wids"] = _CTRL.get_subscribed_wids(aid, use_cloud=True)
             _CTRL.push_event("ws_subscribe_done", res)
 
         threading.Thread(target=worker, daemon=True).start()
@@ -1456,6 +1789,12 @@ class OnDemandApi:
     def delete_manual_items(self, wids: list[str]) -> dict:
         removed = steam_auth.remove_manual_workshop_ids([str(w) for w in (wids or [])])
         return {"ok": True, "removed": removed}
+
+    def delete_local_items(self, wids: list[str]) -> dict:
+        return _CTRL.delete_local_items(wids or [])
+
+    def delete_client_vpk_files(self, rel_keys: list[str]) -> dict:
+        return _CTRL.delete_client_vpk_files(rel_keys or [])
 
     def get_sync_report(self) -> dict:
         lib_str = str(_CTRL.cfg.get("library_root") or "").strip()

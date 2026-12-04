@@ -640,6 +640,132 @@ def subscribe_workshop_items(account_id: str, wids: list[str], unsubscribe: bool
     }
 
 
+def fetch_cloud_subscriptions(account_id: str, timeout: int = 15) -> tuple[bool, list[str], str]:
+    """
+    Fetch the live Steam Cloud L4D2 (AppID 550) Workshop subscriptions list for a QR-logged-in
+    account via steamcommunity.com/profiles/<steamid64>/myworkshopfiles (parallel paginated fetch).
+    Works even before Steam Desktop syncs 550_subscriptions.vdf AND on Dedicated Servers without Steam!
+    Returns: (ok, ordered_unique_wids, error_msg)
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    aid = str(account_id or "").strip()
+    session = get_saved_session(aid)
+    if session is None:
+        all_sessions = load_saved_sessions()
+        if not aid and all_sessions:
+            session = all_sessions[0]
+        else:
+            return False, [], "no_saved_session"
+
+    steamid64 = str(session.get("steamid64") or "").strip()
+    if not steamid64 and str(session.get("account_id") or "").isdigit():
+        steamid64 = str(76561197960265728 + int(session["account_id"]))
+    if not steamid64:
+        return False, [], "missing_steamid64"
+
+    sid = str(session.get("community_sessionid") or "")
+    sls = str(session.get("community_login_secure") or "")
+    if not sid or not sls:
+        sid, sls = _exchange_community_cookie(session)
+        if sid and sls:
+            session["community_sessionid"] = sid
+            session["community_login_secure"] = sls
+            save_session_account(session)
+    if not sid or not sls:
+        return False, [], "no_community_cookie"
+
+    def _fetch_page(page_num: int, cur_sid: str, cur_sls: str) -> tuple[bool, bool, str, str]:
+        url = (
+            f"https://steamcommunity.com/profiles/{steamid64}/myworkshopfiles/"
+            f"?browsesort=mysubscriptions&browsefilter=mysubscriptions&appid=550&numperpage=30&p={page_num}"
+        )
+        req = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": _CHROME_UA,
+                "Accept-Language": "en-US,en;q=0.9",
+                "Cookie": f"sessionid={cur_sid}; steamLoginSecure={cur_sls}",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                html = _read_resp_bytes(resp).decode("utf-8", errors="replace")
+            # Detect unauthenticated fallback (Steam redirects or shows login prompt instead of subscriptions)
+            if 'id="loginForm"' in html or "g_steamID = false" in html:
+                return False, True, "", "session_expired"
+            return True, False, html, ""
+        except urllib.error.HTTPError as exc:
+            return False, (exc.code in (401, 403)), "", f"HTTP {exc.code}"
+        except Exception as exc:
+            return False, False, "", str(exc)
+
+    def _parse_page_ids(html: str) -> tuple[list[str], int]:
+        ids = re.findall(r'id="Subscription(\d+)"', html)
+        max_p = 1
+        for m in re.findall(r'[?&]p=(\d+)', html):
+            try:
+                v = int(m)
+                if v > max_p:
+                    max_p = v
+            except ValueError:
+                pass
+        # Also parse explicit total entry count ("of 224 entries" / "共 224 项")
+        m_tot = re.search(r'\bof\s+([\d,]+)\s+entries\b|共\s*([\d,]+)\s*项', html)
+        if m_tot:
+            raw_n = (m_tot.group(1) or m_tot.group(2) or "").replace(",", "")
+            if raw_n.isdigit():
+                tot_pages = (int(raw_n) + 29) // 30
+                if tot_pages > max_p:
+                    max_p = tot_pages
+        return ids, min(max_p, 100)  # safety cap at 3000 items
+
+    ok1, auth_err1, html1, err1 = _fetch_page(1, sid, sls)
+    if not ok1 and auth_err1:
+        new_sid, new_sls = _exchange_community_cookie(session)
+        if new_sid and new_sls:
+            sid, sls = new_sid, new_sls
+            session["community_sessionid"] = sid
+            session["community_login_secure"] = sls
+            save_session_account(session)
+            ok1, auth_err1, html1, err1 = _fetch_page(1, sid, sls)
+    if not ok1:
+        return False, [], err1 or "fetch_failed"
+
+    p1_ids, max_page = _parse_page_ids(html1)
+    # Sanity check: ensure this is actually a workshop subscriptions page (has Subscription blocks or explicit empty notice)
+    if not p1_ids and "mysubscriptions" not in html1.lower():
+        return False, [], "unexpected_html"
+
+    page_results: dict[int, list[str]] = {1: p1_ids}
+    if max_page > 1:
+        cur_start = 2
+        cur_end = max_page
+        while cur_start <= cur_end:
+            batch_pages = list(range(cur_start, cur_end + 1))
+            next_max = cur_end
+            with ThreadPoolExecutor(max_workers=min(6, len(batch_pages))) as pool:
+                futs = {p: pool.submit(_fetch_page, p, sid, sls) for p in batch_pages}
+                for p, fut in futs.items():
+                    ok_p, _, html_p, _ = fut.result()
+                    if ok_p:
+                        ids_p, mp = _parse_page_ids(html_p)
+                        page_results[p] = ids_p
+                        if mp > next_max:
+                            next_max = mp
+            cur_start = cur_end + 1
+            cur_end = min(next_max, 100)
+
+    ordered: list[str] = []
+    seen: set[str] = set()
+    for p in sorted(page_results.keys()):
+        for wid in page_results[p]:
+            if wid.isdigit() and wid not in seen:
+                seen.add(wid)
+                ordered.append(wid)
+    return True, ordered, ""
+
+
 # =========================================================================
 # Steam Workshop Browser (SSR JSON), Detail Gallery & Manual List Helpers
 # =========================================================================

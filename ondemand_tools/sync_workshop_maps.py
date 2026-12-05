@@ -4,12 +4,12 @@ L4D2 On-Demand Map Library & Offline Steam Workshop Auto-Updater
 - Checks & downloads Steam Workshop map updates/new items WITHOUT launching L4D2
   (Steam Web API direct CDN + automatic SteamCMD anonymous fallback).
 - Reads maps from the user-selected client game directory (addons/ and addons/workshop/)
-  and offline _workshop_cache WITHOUT modifying the client's addons folder.
+  and offline _workshop_cache (writes downloaded client maps when client reuse is active).
 - Groups single-part & multi-part third-party campaigns accurately using 5 signals:
   mission name, BSP-in-mission match, Steam creator + normalized title, addoninfo,
   and optional custom_groups.json overrides.
-- Uses 0-byte Windows symlinks (软连接) inside C:\\L4D2_MapLibrary\\<campaign_key>\\
-  so the server can load any campaign across drives without increasing disk usage.
+- Uses 0-byte same-drive NTFS hardlinks inside <library_root>\\<campaign_key>\\
+  so the server can load any campaign without increasing disk usage.
 - Generates <server_left4dead2_dir>\\addons\\sourcemod\\configs\\ondemand_maps.cfg.
 - Supports 1-click reversible on-demand mode (--enable-cold-mode / --disable-cold-mode).
 """
@@ -32,6 +32,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 try:
     import winreg
 except ImportError:
@@ -39,6 +40,20 @@ except ImportError:
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+
+from common_io import (
+    L4D2_APPID,
+    MAX_VPK_TREE_BYTES,
+    STEAMID64_BASE,
+    VPK_MAGIC,
+    VPK_MAGIC_BYTES,
+    atomic_write_json,
+    atomic_write_text,
+    decode_text_bytes,
+    is_reparse_point,
+    safe_load_json,
+    validate_http_url,
+)
 
 OFFICIAL_MISSIONS = {
     "l4d2c1", "l4d2c2", "l4d2c3", "l4d2c4", "l4d2c5", "l4d2c6", "l4d2c7",
@@ -68,6 +83,7 @@ DEFAULT_DOWNLOAD_THREADS = 16
 MIN_DOWNLOAD_THREADS = 1
 MAX_DOWNLOAD_THREADS = 16
 PROGRESS_PREFIX = "@@PROGRESS@@"
+_STDOUT_LOCK = threading.Lock()
 
 
 def clamp_download_threads(val) -> int:
@@ -87,18 +103,13 @@ def is_gui_progress_mode() -> bool:
 
 
 def log(msg: str) -> None:
-    print(msg, flush=True)
+    with _STDOUT_LOCK:
+        print(msg, flush=True)
 
 
 def load_config() -> dict:
     cfg_path = Path(__file__).resolve().parent / "config.json"
-    if cfg_path.is_file():
-        try:
-            data = json.loads(cfg_path.read_text(encoding="utf-8"))
-            return data if isinstance(data, dict) else {}
-        except Exception:
-            return {}
-    return {}
+    return safe_load_json(cfg_path, {})
 
 
 def resolve_steamcmd_exe(cfg: dict) -> Path | None:
@@ -132,19 +143,6 @@ def resolve_client_l4d2_dir(cfg: dict) -> Path | None:
         if p.name.lower() == "workshop" and p.parent.name.lower() == "addons":
             return p.parent.parent
     return None
-
-
-def decode_text_bytes(raw: bytes) -> str:
-    if raw.startswith(b"\xff\xfe") or raw.startswith(b"\xfe\xff"):
-        return raw.decode("utf-16", errors="replace")
-    if raw.startswith(b"\xef\xbb\xbf"):
-        return raw[3:].decode("utf-8", errors="replace")
-    for enc in ("utf-8", "gb18030", "cp1252", "latin-1"):
-        try:
-            return raw.decode(enc)
-        except UnicodeDecodeError:
-            continue
-    return raw.decode("utf-8", errors="replace")
 
 
 # =========================================================================
@@ -196,14 +194,16 @@ def tokenize_kv(text: str) -> list[str]:
 
 
 def parse_kv(text: str) -> list[tuple[str, object]]:
-    """Parse Valve KeyValues into ordered list of (key, value_or_sublist)."""
+    """Parse Valve KeyValues into ordered list of (key, value_or_sublist) with bounded depth."""
     tokens = tokenize_kv(text)
     pos = 0
     n = len(tokens)
 
-    def parse_block() -> list[tuple[str, object]]:
+    def parse_block(depth: int = 0) -> list[tuple[str, object]]:
         nonlocal pos
         items: list[tuple[str, object]] = []
+        if depth > 64:
+            return items
         while pos < n:
             tok = tokens[pos]
             if tok == "}":
@@ -211,7 +211,7 @@ def parse_kv(text: str) -> list[tuple[str, object]]:
                 break
             if tok == "{":
                 pos += 1
-                parse_block()
+                parse_block(depth + 1)
                 continue
             key = tok
             pos += 1
@@ -219,7 +219,7 @@ def parse_kv(text: str) -> list[tuple[str, object]]:
                 break
             if tokens[pos] == "{":
                 pos += 1
-                sub = parse_block()
+                sub = parse_block(depth + 1)
                 items.append((key, sub))
             elif tokens[pos] == "}":
                 continue
@@ -229,7 +229,7 @@ def parse_kv(text: str) -> list[tuple[str, object]]:
                 items.append((key, val))
         return items
 
-    return parse_block()
+    return parse_block(0)
 
 
 def kv_get_first(items: list[tuple[str, object]], key_lower: str):
@@ -287,8 +287,8 @@ def parse_mission_text(text: str, mission_filename: str) -> MissionParsed | None
     title_val = kv_get_first(body, "displaytitle")
     modes_val = kv_get_first(body, "modes")
 
-    name = str(name_val).strip() if isinstance(name_val, str) else mission_filename
-    display_title = str(title_val).strip() if isinstance(title_val, str) else name
+    name = str(name_val).strip() if (isinstance(name_val, str) and name_val.strip()) else mission_filename
+    display_title = str(title_val).strip() if (isinstance(title_val, str) and title_val.strip()) else name
 
     if not isinstance(modes_val, list):
         return None
@@ -359,51 +359,74 @@ def inspect_vpk(path: Path, source_kind: str, workshop_id: str = "") -> VpkInfo:
 
     try:
         with path.open("rb") as f:
+            file_size = os.fstat(f.fileno()).st_size
+            info.size = file_size
             hdr = f.read(12)
             if len(hdr) < 12:
                 return info
             sig, ver, tree_size = struct.unpack("<III", hdr)
-            if sig != 0x55AA1234 or ver not in (1, 2):
+            if sig != VPK_MAGIC or ver not in (1, 2):
                 return info
             if ver == 2:
-                f.seek(16, 1)
+                if len(f.read(16)) < 16:
+                    return info
                 header_size = 28
             else:
                 header_size = 12
+            if tree_size > MAX_VPK_TREE_BYTES or header_size + tree_size > file_size:
+                return info
             data_base = header_size + tree_size
             tree = f.read(tree_size)
+            if len(tree) < tree_size:
+                return info
 
             pos = 0
             tlen = len(tree)
 
             def read_cstr() -> str:
                 nonlocal pos
-                end = tree.index(b"\x00", pos)
+                end = tree.find(b"\x00", pos)
+                if end == -1:
+                    pos = tlen
+                    return ""
                 s = tree[pos:end].decode("utf-8", errors="replace")
                 pos = end + 1
                 return s
 
             mission_entries: list[tuple[str, bytes, int, int, int]] = []
             addoninfo_entry = None
+            corrupt = False
 
-            while pos < tlen:
+            while pos < tlen and not corrupt:
                 ext = read_cstr()
                 if not ext:
                     break
                 ext_l = ext.lower()
-                while True:
+                while pos < tlen and not corrupt:
                     directory = read_cstr()
                     if not directory:
                         break
                     dir_l = directory.strip().lower()
-                    while True:
+                    while pos < tlen:
                         fname = read_cstr()
                         if not fname:
                             break
+                        if pos + 18 > tlen:
+                            corrupt = True
+                            break
                         crc, pb, arch, off, ln, term = struct.unpack_from("<IHHIIH", tree, pos)
                         pos += 18
-                        preload = tree[pos:pos + pb] if pb else b""
-                        pos += pb
+                        if pb > 0:
+                            if pos + pb > tlen:
+                                corrupt = True
+                                break
+                            preload = tree[pos:pos + pb]
+                            pos += pb
+                        else:
+                            preload = b""
+                        if term != 0xFFFF:
+                            corrupt = True
+                            break
 
                         if ext_l == "bsp" and dir_l == "maps":
                             info.bsps.add(fname.lower())
@@ -413,11 +436,26 @@ def inspect_vpk(path: Path, source_kind: str, workshop_id: str = "") -> VpkInfo:
                             addoninfo_entry = (preload, arch, off, ln)
 
             def extract_bytes(preload: bytes, arch: int, off: int, ln: int) -> bytes:
-                if ln == 0:
+                if ln <= 0:
                     return preload
+                max_ln = min(ln, 4 * 1024 * 1024)
                 if arch == 0x7FFF:
-                    f.seek(data_base + off)
-                    return preload + f.read(ln)
+                    abs_off = data_base + off
+                    if abs_off >= file_size:
+                        return preload
+                    read_ln = min(max_ln, file_size - abs_off)
+                    f.seek(abs_off)
+                    return preload + f.read(read_ln)
+                stem = path.stem
+                if stem.lower().endswith("_dir"):
+                    part_p = path.with_name(f"{stem[:-4]}_{arch:03d}{path.suffix}")
+                    if part_p.is_file():
+                        try:
+                            with part_p.open("rb") as pf:
+                                pf.seek(off)
+                                return preload + pf.read(max_ln)
+                        except OSError:
+                            pass
                 return preload
 
             for m_fname, preload, arch, off, ln in mission_entries:
@@ -440,7 +478,7 @@ def inspect_vpk(path: Path, source_kind: str, workshop_id: str = "") -> VpkInfo:
                                 info.addon_title = t.strip()
                             if isinstance(a, str):
                                 info.addon_author = a.strip()
-                            if isinstance(c, str) and c.strip() == "1":
+                            if isinstance(c, str) and c.strip().lower() in ("1", "true", "yes"):
                                 info.addon_is_campaign = True
                             break
     except Exception as exc:
@@ -482,14 +520,31 @@ def load_sm_phrases(phrases_path: Path) -> dict[str, str]:
 # =========================================================================
 
 def post_form_json(url: str, data: dict, timeout: int = 25) -> dict:
+    safe_url = validate_http_url(url)
     encoded = urllib.parse.urlencode(data).encode("utf-8")
-    req = urllib.request.Request(
-        url,
-        data=encoded,
-        headers={"User-Agent": "L4D2OnDemandSync/1.0"},
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8", errors="replace"))
+    last_exc: Exception | None = None
+    for attempt in range(3):
+        req = urllib.request.Request(
+            safe_url,
+            data=encoded,
+            headers={"User-Agent": "L4D2OnDemandSync/1.0"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8", errors="replace"))
+        except urllib.error.HTTPError as exc:
+            last_exc = exc
+            if exc.code in (429, 500, 502, 503, 504) and attempt < 2:
+                time.sleep(0.6 * (attempt + 1))
+                continue
+            raise
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last_exc = exc
+            if attempt < 2:
+                time.sleep(0.6 * (attempt + 1))
+                continue
+            raise
+    raise last_exc or RuntimeError("post_form_json failed")
 
 
 def parse_workshop_sources(sources_file: Path) -> list[str]:
@@ -576,14 +631,31 @@ def query_workshop_details(ids: list[str]) -> dict[str, dict]:
     return details
 
 
+def _is_valid_image_bytes(data: bytes) -> bool:
+    if len(data) < 64:
+        return False
+    if data.startswith(b"\xff\xd8\xff"):  # JPEG
+        return True
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):  # PNG
+        return True
+    if data.startswith(b"GIF87a") or data.startswith(b"GIF89a"):  # GIF
+        return True
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":  # WebP
+        return True
+    return False
+
+
 def download_preview_image(preview_url: str, vpk_dest: Path, force: bool = False) -> bool:
     """
     Download Steam Workshop preview thumbnail as <wid>.jpg next to <wid>.vpk
     so L4D2's in-game Add-ons menu renders the cover image for addons/workshop/<wid>.vpk.
-    Uses Steam CDN resize params to ensure genuine JPEG bytes, falling back to raw preview_url.
     """
     url = str(preview_url or "").strip()
     if not url:
+        return False
+    try:
+        url = validate_http_url(url)
+    except ValueError:
         return False
     img_path = vpk_dest.with_suffix(".jpg")
     if not force and img_path.is_file():
@@ -593,18 +665,24 @@ def download_preview_image(preview_url: str, vpk_dest: Path, force: bool = False
         except OSError:
             pass
 
+    parsed_u = urllib.parse.urlparse(url)
+    host_l = (parsed_u.hostname or "").lower()
     candidates: list[str] = []
-    if "?" not in url and any(h in url.lower() for h in ("steamusercontent.com", "steamuserimages", "akamaihd.net")):
+    if not parsed_u.query and any(
+        host_l == h or host_l.endswith("." + h)
+        for h in ("steamusercontent.com", "steamuserimages-a.akamaihd.net", "akamaihd.net")
+    ):
         candidates.append(f"{url}?imw=512&imh=512&ima=fit&impolicy=Letterbox&imcolor=%23000000&letterbox=false")
     candidates.append(url)
 
-    tmp_path = img_path.with_suffix(".jpg.part")
+    max_img_bytes = 10 * 1024 * 1024
+    tmp_path = img_path.with_name(f".{img_path.name}.{os.getpid()}.part")
     for cand in candidates:
         try:
-            req = urllib.request.Request(cand, headers={"User-Agent": "L4D2OnDemandSync/1.0"})
+            req = urllib.request.Request(validate_http_url(cand), headers={"User-Agent": "L4D2OnDemandSync/1.0"})
             with urllib.request.urlopen(req, timeout=20) as resp:
-                data = resp.read(10 * 1024 * 1024)
-            if not data or len(data) < 64:
+                data = resp.read(max_img_bytes + 1)
+            if len(data) > max_img_bytes or not _is_valid_image_bytes(data):
                 continue
             if not data.startswith(b"\xff\xd8\xff") and cand != candidates[-1]:
                 continue
@@ -709,7 +787,7 @@ class ProgressReporter:
         with self._lock:
             if total_bytes > 0 and total_bytes > self.total:
                 self.total = int(total_bytes)
-            new_done = max(0, int(done_bytes))
+            new_done = max(self.done, max(0, int(done_bytes)))
             if self.total > 0 and new_done > self.total:
                 new_done = self.total
             delta = new_done - self.done
@@ -732,6 +810,17 @@ class ProgressReporter:
             elif state == "done" and self.total > 0:
                 self.done = self.total
             self.state = state
+            self.note = note
+            self._emit_locked(force=True)
+
+    def update_gui_note(self, note: str, final_size: int | None = None) -> None:
+        """Emit an updated note (e.g. '含封面') in GUI mode without printing duplicate CLI completion lines."""
+        if not is_gui_progress_mode():
+            return
+        with self._lock:
+            if final_size is not None and final_size > 0:
+                self.done = int(final_size)
+                self.total = int(final_size)
             self.note = note
             self._emit_locked(force=True)
 
@@ -783,87 +872,138 @@ class ProgressReporter:
                 "state": self.state,
                 "note": self.note,
             }
-            print(PROGRESS_PREFIX + json.dumps(payload, ensure_ascii=False, separators=(",", ":")), flush=True)
+            with _STDOUT_LOCK:
+                print(PROGRESS_PREFIX + json.dumps(payload, ensure_ascii=False, separators=(",", ":")), flush=True)
             return
 
-        # Plain CLI terminal single-line Unicode horizontal progress bar
+        # Plain CLI terminal single-line progress bar (fallback to ASCII if stdout encoding lacks ━/░)
         bar_w = 24
         filled = int(round(bar_w * pct / 100.0)) if self.total > 0 or self.state == "done" else 0
-        bar = "━" * filled + "░" * (bar_w - filled)
+        enc = (getattr(sys.stdout, "encoding", None) or "").lower()
+        try:
+            "━░".encode(enc or "utf-8")
+            fill_ch, empty_ch = "━", "░"
+        except (LookupError, UnicodeEncodeError):
+            fill_ch, empty_ch = "#", "-"
+        bar = fill_ch * filled + empty_ch * (bar_w - filled)
         done_mb = self.done / 1048576.0
         total_mb = self.total / 1048576.0
         spd_mb = speed_bps / 1048576.0
-        eng = f"HTTP·{self.threads}T" if self.engine == "http" else "SteamCMD"
+        eng = f"HTTP-{self.threads}T" if self.engine == "http" else "SteamCMD"
         if self.resumed and self.engine == "http":
-            eng += "·续传"
+            eng += "-续传"
 
         if self.state == "done":
             extra = f" ({self.note})" if self.note else ""
             line = f"\r    [{bar}] 100.0% | {done_mb:.1f} MB | 用时 {elapsed:.1f}s | {eng} 已完成{extra}"
-            print(line + " " * 10, flush=True)
+            with _STDOUT_LOCK:
+                print(line + " " * 10, flush=True)
             self._cli_newline_done = True
         elif self.state == "error":
             extra = f" ({self.note})" if self.note else ""
             line = f"\r    [{bar}] {pct:5.1f}% | {done_mb:.1f}/{total_mb:.1f} MB | {eng} 失败{extra}"
-            print(line + " " * 10, flush=True)
+            with _STDOUT_LOCK:
+                print(line + " " * 10, flush=True)
             self._cli_newline_done = True
         elif self.total > 0:
             eta_s = f" 剩{eta_sec}s" if eta_sec >= 0 else ""
             line = f"\r    [{bar}] {pct:5.1f}% | {done_mb:.1f}/{total_mb:.1f} MB | {spd_mb:.2f} MB/s{eta_s} | {eng}"
-            print(line + " " * 6, end="", flush=True)
+            with _STDOUT_LOCK:
+                print(line + " " * 6, end="", flush=True)
             self._cli_newline_done = False
         else:
             note_s = f" {self.note}" if self.note else ""
             line = f"\r    [{bar}] {done_mb:.1f} MB | {spd_mb:.2f} MB/s | {eng}{note_s}"
-            print(line + " " * 6, end="", flush=True)
+            with _STDOUT_LOCK:
+                print(line + " " * 6, end="", flush=True)
             self._cli_newline_done = False
 
 
-def _probe_http_range(url: str, expected_size: int = 0) -> tuple[bool, int]:
-    """
-    Probe whether the remote CDN URL supports HTTP byte Range requests and
-    resolve the exact total file size in bytes.
-    """
-    req = urllib.request.Request(
-        url,
-        headers={
-            "Range": "bytes=0-0",
-            "User-Agent": "L4D2OnDemandSync/1.0",
-            "Connection": "close",
-        },
-    )
+def _parse_int_header(val: str | None) -> int:
+    s = str(val or "").split(",")[0].strip()
+    return int(s) if s.isdigit() else 0
+
+
+def _verify_vpk_magic_file(path: Path) -> bool:
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            status = getattr(resp, "status", resp.getcode())
-            cr = resp.headers.get("Content-Range", "") or ""
-            cl = int(resp.headers.get("Content-Length", "0") or 0)
-            ar = (resp.headers.get("Accept-Ranges", "") or "").lower()
-            if status == 206:
-                m = re.search(r"/(\d+)\s*$", cr)
-                total = int(m.group(1)) if m else int(expected_size or 0)
-                return (total > 0), total
-            total = cl or int(expected_size or 0)
-            return ("bytes" in ar and total > 0), total
-    except urllib.error.HTTPError as exc:
-        if exc.code in (400, 405, 416, 501):
-            return False, int(expected_size or 0)
-        raise
+        with path.open("rb") as f:
+            return f.read(4) == VPK_MAGIC_BYTES
+    except OSError:
+        return False
+
+
+def _atomic_replace_with_retry(src_path: Path, dest_path: Path, retries: int = 5) -> None:
+    for attempt in range(retries):
+        try:
+            os.replace(src_path, dest_path)
+            return
+        except PermissionError:
+            if attempt == retries - 1:
+                raise
+            time.sleep(0.15 * (attempt + 1))
+
+
+def _probe_http_range_ex(url: str, expected_size: int = 0) -> tuple[bool, int, str]:
+    """
+    Probe whether the remote CDN URL honors HTTP byte Range requests,
+    resolve exact total bytes, and capture ETag/Last-Modified validator.
+    """
+    safe_url = validate_http_url(url)
+    last_exc: Exception | None = None
+    for attempt in range(3):
+        req = urllib.request.Request(
+            safe_url,
+            headers={
+                "Range": "bytes=0-0",
+                "User-Agent": "L4D2OnDemandSync/1.0",
+                "Connection": "close",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                status = getattr(resp, "status", resp.getcode())
+                cr = resp.headers.get("Content-Range", "") or ""
+                cl = _parse_int_header(resp.headers.get("Content-Length"))
+                validator = (resp.headers.get("ETag") or resp.headers.get("Last-Modified") or "").strip()
+                if status == 206:
+                    m = re.match(r"^bytes\s+0-0/(\d+)\s*$", cr.strip(), re.I)
+                    total = int(m.group(1)) if m else int(expected_size or 0)
+                    return (bool(m) and total > 0), total, validator
+                # Server returned 200 OK to a Range probe -> does NOT support Range!
+                total = cl or int(expected_size or 0)
+                return False, total, validator
+        except urllib.error.HTTPError as exc:
+            if exc.code in (400, 405, 416, 501):
+                return False, int(expected_size or 0), ""
+            last_exc = exc
+            if exc.code in (429, 500, 502, 503, 504) and attempt < 2:
+                time.sleep(0.6 * (attempt + 1))
+                continue
+            raise
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            last_exc = exc
+            if attempt < 2:
+                time.sleep(0.6 * (attempt + 1))
+                continue
+            raise
+    raise last_exc or RuntimeError("HTTP range probe failed")
+
+
+def _probe_http_range(url: str, expected_size: int = 0) -> tuple[bool, int]:
+    supports_range, total, _ = _probe_http_range_ex(url, expected_size=expected_size)
+    return supports_range, total
 
 
 def _load_part_meta(meta_path: Path) -> dict:
-    if not meta_path.is_file():
-        return {}
-    try:
-        data = json.loads(meta_path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except Exception:
-        return {}
+    return safe_load_json(meta_path, {})
 
 
 def _save_part_meta(meta_path: Path, data: dict) -> None:
-    tmp = meta_path.with_suffix(".meta.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    os.replace(tmp, meta_path)
+    atomic_write_text(
+        meta_path,
+        json.dumps(data, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
 
 
 def _download_http_single_stream(
@@ -874,20 +1014,27 @@ def _download_http_single_stream(
     total: int,
     supports_range: bool,
     reporter: ProgressReporter,
+    validator: str = "",
 ) -> bool:
-    """Single-stream HTTP downloader with Range resume & retry for small files or 1-thread mode."""
+    """Single-stream HTTP downloader with Range resume, VPK magic check & retry."""
+    safe_url = validate_http_url(url)
     meta = _load_part_meta(meta_path)
     resume_pos = 0
+    already_complete = False
     if (
         supports_range
         and total > 0
         and part_path.is_file()
         and meta.get("single") is True
-        and meta.get("url") == url
+        and meta.get("url") == safe_url
         and int(meta.get("total", 0) or 0) == total
+        and (not validator or not meta.get("validator") or meta.get("validator") == validator)
     ):
         cur_sz = part_path.stat().st_size
-        if 0 < cur_sz < total:
+        if cur_sz == total and _verify_vpk_magic_file(part_path):
+            resume_pos = cur_sz
+            already_complete = True
+        elif 0 < cur_sz < total:
             resume_pos = cur_sz
 
     resumed = resume_pos > 0
@@ -903,24 +1050,37 @@ def _download_http_single_stream(
         emit_now=True,
     )
 
+    if already_complete:
+        try:
+            _atomic_replace_with_retry(part_path, dest_path)
+            meta_path.unlink(missing_ok=True)
+            reporter.finish(state="done", final_size=dest_path.stat().st_size)
+            return True
+        except OSError as exc:
+            reporter.finish(state="error", note=f"文件被占用: {exc}")
+            return False
+
     if supports_range and total > 0:
-        _save_part_meta(meta_path, {"url": url, "total": total, "single": True})
+        _save_part_meta(meta_path, {"url": safe_url, "total": total, "single": True, "validator": validator})
 
     downloaded = resume_pos
+    download_ok = False
     last_err: Exception | None = None
     for attempt in range(1, 4):
         try:
             headers = {"User-Agent": "L4D2OnDemandSync/1.0"}
             if supports_range and downloaded > 0:
                 headers["Range"] = f"bytes={downloaded}-"
-            req = urllib.request.Request(url, headers=headers)
+                if validator:
+                    headers["If-Range"] = validator
+            req = urllib.request.Request(safe_url, headers=headers)
             with urllib.request.urlopen(req, timeout=30) as resp:
                 status = getattr(resp, "status", resp.getcode())
                 if downloaded > 0 and status != 206:
                     downloaded = 0
                     reporter.configure(done=0, resumed=False, reset_speed=True, emit_now=True)
                 if total <= 0:
-                    cl = int(resp.headers.get("Content-Length", "0") or 0)
+                    cl = _parse_int_header(resp.headers.get("Content-Length"))
                     if cl > 0:
                         total = cl + downloaded
                         reporter.configure(total=total)
@@ -936,13 +1096,15 @@ def _download_http_single_stream(
                         reporter.add_bytes(len(buf), count_speed=True)
                     out.flush()
 
-            if total > 0 and downloaded < total:
-                raise IOError(f"Incomplete stream ({downloaded}/{total} bytes)")
+            if total > 0 and downloaded != total:
+                raise IOError(f"Size mismatch ({downloaded}/{total} bytes)")
+            if not _verify_vpk_magic_file(part_path):
+                part_path.unlink(missing_ok=True)
+                meta_path.unlink(missing_ok=True)
+                raise IOError("Downloaded file is not a valid VPK")
 
-            os.replace(part_path, dest_path)
-            meta_path.unlink(missing_ok=True)
-            reporter.finish(state="done", final_size=dest_path.stat().st_size)
-            return True
+            download_ok = True
+            break
         except Exception as exc:
             last_err = exc
             if not supports_range:
@@ -952,6 +1114,18 @@ def _download_http_single_stream(
                 reporter.configure(done=downloaded)
             if attempt < 3:
                 time.sleep(0.8 * attempt)
+
+    if download_ok:
+        try:
+            _atomic_replace_with_retry(part_path, dest_path)
+            meta_path.unlink(missing_ok=True)
+            reporter.finish(state="done", final_size=dest_path.stat().st_size)
+            return True
+        except OSError as exc:
+            reporter.finish(state="error", note=f"文件替换失败(已保留断点): {exc}")
+            if not is_gui_progress_mode():
+                log(f"    [ERR] File replace failed: {exc}")
+            return False
 
     keep_note = "已保留断点，重试可续传" if (supports_range and downloaded > 0) else str(last_err or "下载失败")
     if not (supports_range and downloaded > 0):
@@ -979,9 +1153,8 @@ def download_via_http(
     """
     High-speed multi-threaded HTTP Range downloader with crash-consistent
     chunk-bitmap resume (.vpk.part + .vpk.part.meta) and dynamic work stealing.
-    Automatically falls back to single-stream HTTP (with Range resume if supported)
-    for small files (<2 MB), threads==1, or servers without Range support.
     """
+    safe_url = validate_http_url(url)
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     part_path = dest_path.with_suffix(".vpk.part")
     meta_path = dest_path.with_suffix(".vpk.part.meta")
@@ -1000,7 +1173,7 @@ def download_via_http(
     rep.configure(engine="http", threads=threads, state="connecting", note="", reset_speed=True, emit_now=True)
 
     try:
-        supports_range, probed_total = _probe_http_range(url, expected_size)
+        supports_range, probed_total, validator = _probe_http_range_ex(safe_url, expected_size)
     except Exception as exc:
         rep.finish(state="error", note=f"连接失败: {exc}")
         if not is_gui_progress_mode():
@@ -1009,11 +1182,11 @@ def download_via_http(
 
     total = probed_total or int(expected_size or 0)
 
-    # Use single-stream path for small files, 1-thread mode, or servers lacking Range support
     if not supports_range or threads <= 1 or total < 2 * 1024 * 1024:
-        return _download_http_single_stream(url, dest_path, part_path, meta_path, total, supports_range, rep)
+        return _download_http_single_stream(
+            safe_url, dest_path, part_path, meta_path, total, supports_range, rep, validator=validator
+        )
 
-    # Adaptive chunk size for dynamic work-stealing (avoids tail stragglers on slow connections)
     if total >= 64 * 1024 * 1024:
         chunk_size = 4 * 1024 * 1024
     elif total >= 16 * 1024 * 1024:
@@ -1024,7 +1197,6 @@ def download_via_http(
     num_chunks = (total + chunk_size - 1) // chunk_size
     worker_cnt = min(threads, num_chunks)
 
-    # Check existing resume bitmap
     meta = _load_part_meta(meta_path)
     done_set: set[int] = set()
     resumed = False
@@ -1032,25 +1204,39 @@ def download_via_http(
         part_path.is_file()
         and part_path.stat().st_size == total
         and not meta.get("single")
-        and meta.get("url") == url
+        and meta.get("url") == safe_url
         and int(meta.get("total", 0) or 0) == total
         and int(meta.get("chunk_size", 0) or 0) == chunk_size
         and int(meta.get("num_chunks", 0) or 0) == num_chunks
+        and (not validator or not meta.get("validator") or meta.get("validator") == validator)
     ):
         for c in meta.get("done", []):
             if isinstance(c, int) and 0 <= c < num_chunks:
                 done_set.add(c)
         resumed = len(done_set) > 0
     else:
-        # Fresh pre-allocation (NTFS handles seek+1byte in <1ms)
-        with part_path.open("wb") as f:
-            if total > 0:
-                f.seek(total - 1)
-                f.write(b"\x00")
-        _save_part_meta(
-            meta_path,
-            {"url": url, "total": total, "chunk_size": chunk_size, "num_chunks": num_chunks, "done": []},
-        )
+        # Must invalidate stale meta BEFORE creating zero-filled .part file!
+        meta_path.unlink(missing_ok=True)
+        try:
+            with part_path.open("wb") as f:
+                if total > 0:
+                    f.seek(total - 1)
+                    f.write(b"\x00")
+            _save_part_meta(
+                meta_path,
+                {
+                    "url": safe_url,
+                    "total": total,
+                    "chunk_size": chunk_size,
+                    "num_chunks": num_chunks,
+                    "validator": validator,
+                    "done": [],
+                },
+            )
+        except OSError as exc:
+            part_path.unlink(missing_ok=True)
+            rep.finish(state="error", note=f"磁盘写入失败: {exc}")
+            return False
 
     def _chunk_len(cidx: int) -> int:
         start = cidx * chunk_size
@@ -1069,11 +1255,19 @@ def download_via_http(
         emit_now=True,
     )
 
-    if len(done_set) == num_chunks:
-        os.replace(part_path, dest_path)
-        meta_path.unlink(missing_ok=True)
-        rep.finish(state="done", final_size=dest_path.stat().st_size)
-        return True
+    if len(done_set) == num_chunks and part_path.is_file() and part_path.stat().st_size == total:
+        if _verify_vpk_magic_file(part_path):
+            try:
+                _atomic_replace_with_retry(part_path, dest_path)
+                meta_path.unlink(missing_ok=True)
+                rep.finish(state="done", final_size=dest_path.stat().st_size)
+                return True
+            except OSError as exc:
+                rep.finish(state="error", note=f"文件替换失败: {exc}")
+                return False
+        else:
+            done_set.clear()
+            meta_path.unlink(missing_ok=True)
 
     pending_q: queue.Queue[int] = queue.Queue()
     for cidx in range(num_chunks):
@@ -1085,112 +1279,139 @@ def download_via_http(
     abort_event = threading.Event()
     err_box: list[str] = []
 
-    with part_path.open("r+b") as out_f:
-        def _worker() -> None:
-            while not abort_event.is_set():
-                try:
-                    cidx = pending_q.get_nowait()
-                except queue.Empty:
-                    return
-
-                start = cidx * chunk_size
-                end = min(total - 1, start + chunk_size - 1)
-                expected_len = end - start + 1
-                chunk_ok = False
-                last_exc: Exception | None = None
-
-                for attempt in range(1, 5):
-                    if abort_event.is_set():
-                        break
-                    attempt_written = 0
+    try:
+        with part_path.open("r+b") as out_f:
+            def _worker() -> None:
+                while not abort_event.is_set():
                     try:
-                        req = urllib.request.Request(
-                            url,
-                            headers={
+                        cidx = pending_q.get_nowait()
+                    except queue.Empty:
+                        return
+
+                    start = cidx * chunk_size
+                    end = min(total - 1, start + chunk_size - 1)
+                    expected_len = end - start + 1
+                    chunk_ok = False
+                    last_exc: Exception | None = None
+
+                    for attempt in range(1, 5):
+                        if abort_event.is_set():
+                            break
+                        attempt_written = 0
+                        try:
+                            hdrs = {
                                 "Range": f"bytes={start}-{end}",
                                 "User-Agent": "L4D2OnDemandSync/1.0",
-                            },
-                        )
-                        with urllib.request.urlopen(req, timeout=25) as resp:
-                            status = getattr(resp, "status", resp.getcode())
-                            if status != 206:
-                                raise IOError(f"Expected HTTP 206 for range {start}-{end}, got {status}")
-                            pos = start
-                            while attempt_written < expected_len:
-                                if abort_event.is_set():
-                                    break
-                                to_read = min(65536, expected_len - attempt_written)
-                                buf = resp.read(to_read)
-                                if not buf:
-                                    break
-                                with write_lock:
-                                    out_f.seek(pos)
-                                    out_f.write(buf)
-                                pos += len(buf)
-                                attempt_written += len(buf)
-                                rep.add_bytes(len(buf), count_speed=True)
+                            }
+                            if validator:
+                                hdrs["If-Range"] = validator
+                            req = urllib.request.Request(safe_url, headers=hdrs)
+                            with urllib.request.urlopen(req, timeout=25) as resp:
+                                status = getattr(resp, "status", resp.getcode())
+                                if status != 206:
+                                    raise IOError(f"Expected HTTP 206 for range {start}-{end}, got {status}")
+                                cr_hdr = (resp.headers.get("Content-Range") or "").strip()
+                                if cr_hdr:
+                                    m_cr = re.match(r"^bytes\s+(\d+)-(\d+)/(\d+|\*)\s*$", cr_hdr, re.I)
+                                    if (
+                                        not m_cr
+                                        or int(m_cr.group(1)) != start
+                                        or int(m_cr.group(2)) != end
+                                        or (m_cr.group(3) != "*" and int(m_cr.group(3)) != total)
+                                    ):
+                                        raise IOError(f"Content-Range mismatch: {cr_hdr} != {start}-{end}/{total}")
+                                pos = start
+                                while attempt_written < expected_len:
+                                    if abort_event.is_set():
+                                        break
+                                    to_read = min(65536, expected_len - attempt_written)
+                                    buf = resp.read(to_read)
+                                    if not buf:
+                                        break
+                                    with write_lock:
+                                        out_f.seek(pos)
+                                        out_f.write(buf)
+                                    pos += len(buf)
+                                    attempt_written += len(buf)
+                                    rep.add_bytes(len(buf), count_speed=True)
 
-                        if abort_event.is_set():
-                            if attempt_written:
-                                rep.add_bytes(-attempt_written, count_speed=False)
+                            if abort_event.is_set():
+                                if attempt_written:
+                                    rep.add_bytes(-attempt_written, count_speed=False)
+                                break
+                            if attempt_written != expected_len:
+                                raise IOError(f"Chunk {cidx} truncated ({attempt_written}/{expected_len})")
+
+                            with write_lock:
+                                out_f.flush()
+                            with meta_lock:
+                                new_done = sorted(done_set | {cidx})
+                                _save_part_meta(
+                                    meta_path,
+                                    {
+                                        "url": safe_url,
+                                        "total": total,
+                                        "chunk_size": chunk_size,
+                                        "num_chunks": num_chunks,
+                                        "validator": validator,
+                                        "done": new_done,
+                                    },
+                                )
+                                done_set.add(cidx)
+                            chunk_ok = True
                             break
-                        if attempt_written != expected_len:
-                            raise IOError(f"Chunk {cidx} truncated ({attempt_written}/{expected_len})")
+                        except Exception as exc:
+                            last_exc = exc
+                            if attempt_written > 0:
+                                rep.add_bytes(-attempt_written, count_speed=False)
+                            if attempt < 4 and not abort_event.is_set():
+                                time.sleep(min(3.5, 0.6 * (2 ** (attempt - 1))))
 
-                        # Crash-consistent commit: flush data BEFORE recording chunk done in meta
-                        with write_lock:
-                            out_f.flush()
+                    if not chunk_ok and not abort_event.is_set():
                         with meta_lock:
-                            done_set.add(cidx)
-                            _save_part_meta(
-                                meta_path,
-                                {
-                                    "url": url,
-                                    "total": total,
-                                    "chunk_size": chunk_size,
-                                    "num_chunks": num_chunks,
-                                    "done": sorted(done_set),
-                                },
-                            )
-                        chunk_ok = True
-                        break
-                    except Exception as exc:
-                        last_exc = exc
-                        if attempt_written > 0:
-                            rep.add_bytes(-attempt_written, count_speed=False)
-                        if attempt < 4 and not abort_event.is_set():
-                            time.sleep(min(3.5, 0.6 * (2 ** (attempt - 1))))
+                            if not err_box:
+                                err_box.append(str(last_exc or f"chunk {cidx} failed"))
+                        abort_event.set()
 
-                if not chunk_ok and not abort_event.is_set():
-                    with meta_lock:
-                        if not err_box:
-                            err_box.append(str(last_exc or f"chunk {cidx} failed"))
+            with ThreadPoolExecutor(max_workers=worker_cnt) as pool:
+                futs = [pool.submit(_worker) for _ in range(worker_cnt)]
+                try:
+                    for fut in futs:
+                        fut.result()
+                finally:
                     abort_event.set()
 
-        with ThreadPoolExecutor(max_workers=worker_cnt) as pool:
-            futs = [pool.submit(_worker) for _ in range(worker_cnt)]
-            for fut in futs:
-                fut.result()
-
-        with write_lock:
-            out_f.flush()
+            with write_lock:
+                out_f.flush()
+    except OSError as exc:
+        rep.finish(state="error", note=f"磁盘读写异常: {exc}")
+        return False
 
     if len(done_set) == num_chunks and part_path.is_file() and part_path.stat().st_size == total:
-        os.replace(part_path, dest_path)
-        meta_path.unlink(missing_ok=True)
-        rep.finish(state="done", final_size=dest_path.stat().st_size)
-        return True
+        if not _verify_vpk_magic_file(part_path):
+            part_path.unlink(missing_ok=True)
+            meta_path.unlink(missing_ok=True)
+            rep.finish(state="error", note="VPK 魔数校验失败")
+            return False
+        try:
+            _atomic_replace_with_retry(part_path, dest_path)
+            meta_path.unlink(missing_ok=True)
+            rep.finish(state="done", final_size=dest_path.stat().st_size)
+            return True
+        except OSError as exc:
+            rep.finish(state="error", note=f"文件替换失败(已保留断点): {exc}")
+            return False
 
-    # Preserve .vpk.part & .vpk.part.meta so the next run resumes seamlessly!
     with meta_lock:
         try:
             _save_part_meta(
                 meta_path,
                 {
-                    "url": url,
+                    "url": safe_url,
                     "total": total,
                     "chunk_size": chunk_size,
                     "num_chunks": num_chunks,
+                    "validator": validator,
                     "done": sorted(done_set),
                 },
             )
@@ -1263,20 +1484,22 @@ def _measure_steamcmd_item_bytes(
             return 0
         total = 0
         try:
-            for p in d.rglob("*"):
+            entries = list(d.rglob("*"))
+        except OSError:
+            return 0
+        for p in entries:
+            try:
                 if p.is_file():
                     st = p.stat()
-                    if min_mtime > 0 and st.st_mtime < min_mtime:
-                        continue
                     total += st.st_size
-        except OSError:
-            pass
+            except OSError:
+                continue
         return total
 
     best = 0
     for root in roots:
         for sub in ("downloads", "content", "temp"):
-            best = max(best, _dir_bytes(root / sub / "550" / wid))
+            best = max(best, _dir_bytes(root / sub / L4D2_APPID / wid))
 
     for ud in ugc_dirs:
         best = max(best, _dir_bytes(ud))
@@ -1284,10 +1507,10 @@ def _measure_steamcmd_item_bytes(
 
 
 def _extract_steamcmd_vpk(stage_dir: Path, steamcmd_exe: Path | None, wid: str, dest_path: Path) -> bool:
-    """Locate downloaded raw VPK in SteamCMD content dir, validate magic, and move to dest_path."""
-    item_dir = stage_dir / "steamapps" / "workshop" / "content" / "550" / wid
+    """Locate downloaded raw VPK in SteamCMD content dir, validate magic, and atomically replace dest_path."""
+    item_dir = stage_dir / "steamapps" / "workshop" / "content" / L4D2_APPID / wid
     if not item_dir.is_dir():
-        alt_dir = (steamcmd_exe.parent / "steamapps" / "workshop" / "content" / "550" / wid) if steamcmd_exe is not None else None
+        alt_dir = (steamcmd_exe.parent / "steamapps" / "workshop" / "content" / L4D2_APPID / wid) if steamcmd_exe is not None else None
         if alt_dir is not None and alt_dir.is_dir():
             item_dir = alt_dir
         else:
@@ -1297,22 +1520,31 @@ def _extract_steamcmd_vpk(stage_dir: Path, steamcmd_exe: Path | None, wid: str, 
     if not candidates:
         return False
 
-    src = max(candidates, key=lambda p: p.stat().st_size)
     try:
-        with src.open("rb") as f:
-            magic = f.read(4)
+        src = max(candidates, key=lambda p: p.stat().st_size)
+        if not _verify_vpk_magic_file(src):
+            return False
+
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        # Atomic replacement: if same drive os.replace works directly; if cross-drive, copy to temp in dest dir first
+        try:
+            os.replace(src, dest_path)
+        except OSError:
+            fd, tmp_name = tempfile.mkstemp(dir=str(dest_path.parent), prefix=f".{dest_path.name}.", suffix=".tmp")
+            os.close(fd)
+            tmp_p = Path(tmp_name)
+            try:
+                shutil.copy2(str(src), str(tmp_p))
+                _atomic_replace_with_retry(tmp_p, dest_path)
+            finally:
+                tmp_p.unlink(missing_ok=True)
+
+        shutil.rmtree(item_dir, ignore_errors=True)
+        dest_path.with_suffix(".vpk.part").unlink(missing_ok=True)
+        dest_path.with_suffix(".vpk.part.meta").unlink(missing_ok=True)
+        return True
     except OSError:
         return False
-    if magic != struct.pack("<I", 0x55AA1234):
-        return False
-
-    dest_path.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(src), str(dest_path))
-    shutil.rmtree(item_dir, ignore_errors=True)
-    # Remove any obsolete HTTP resume artifacts for this completed VPK
-    dest_path.with_suffix(".vpk.part").unlink(missing_ok=True)
-    dest_path.with_suffix(".vpk.part.meta").unlink(missing_ok=True)
-    return True
 
 
 def download_batch_via_steamcmd(
@@ -1320,12 +1552,11 @@ def download_batch_via_steamcmd(
     items: list[dict],
     stage_dir: Path,
     reporters: dict[str, ProgressReporter] | None = None,
+    on_item_done=None,
 ) -> dict[str, bool]:
     """
-    Download one or more Workshop items in a SINGLE SteamCMD session (saving repeated login
-    overhead and utilizing Steam's China domestic CDN edges), with real-time per-map
-    disk-size progress monitoring and VPK extraction.
-    Each dict in `items`: {"wid", "title", "dest", "exp_size", "idx", "total_items", "target_label", "has_http_fallback"}.
+    Download one or more Workshop items in a SINGLE SteamCMD session via +runscript,
+    with thread-safe real-time per-map progress monitoring and atomic VPK extraction.
     """
     results: dict[str, bool] = {it["wid"]: False for it in items}
     if not items:
@@ -1335,6 +1566,16 @@ def download_batch_via_steamcmd(
         return results
 
     stage_dir.mkdir(parents=True, exist_ok=True)
+    # Clean any stale staging VPKs for this batch so failed updates never report false-success
+    for it in items:
+        w = str(it["wid"])
+        if not w.isdigit():
+            continue
+        for base_root in (stage_dir, steamcmd_exe.parent):
+            stale_dir = base_root / "steamapps" / "workshop" / "content" / L4D2_APPID / w
+            if stale_dir.is_dir():
+                shutil.rmtree(stale_dir, ignore_errors=True)
+
     reps: dict[str, ProgressReporter] = {}
     for it in items:
         wid = it["wid"]
@@ -1351,12 +1592,22 @@ def download_batch_via_steamcmd(
         reps[wid] = rep
 
     by_wid = {it["wid"]: it for it in items}
-    cmd = [str(steamcmd_exe), "+force_install_dir", str(stage_dir), "+login", "anonymous"]
+    script_lines = [
+        f'force_install_dir "{stage_dir}"',
+        "login anonymous",
+    ]
     for it in items:
-        cmd.extend(["+workshop_download_item", "550", it["wid"]])
-    cmd.append("+quit")
+        w = str(it["wid"]).strip()
+        if w.isdigit():
+            script_lines.append(f"workshop_download_item {L4D2_APPID} {w}")
+    script_lines.append("quit")
+    fd_sc, sc_path_str = tempfile.mkstemp(dir=str(stage_dir), prefix=".steamcmd_batch_", suffix=".txt")
+    os.close(fd_sc)
+    script_path = Path(sc_path_str)
+    atomic_write_text(script_path, "\n".join(script_lines) + "\n", encoding="utf-8", newline="\n")
+    cmd = [str(steamcmd_exe), "+runscript", str(script_path)]
 
-    active_wid_lock = threading.Lock()
+    state_lock = threading.Lock()
     active_wid_box = [items[0]["wid"]]
     stop_watch = threading.Event()
 
@@ -1371,20 +1622,18 @@ def download_batch_via_steamcmd(
         emit_now=True,
     )
 
-    # Track SteamCMD console_log.txt incrementally so we see live item transitions even
-    # while steamcmd.exe block-buffers piped stdout on Windows.
     launch_ts = time.time() - 1.0
     console_log_path = steamcmd_exe.parent / "logs" / "console_log.txt"
     console_log_pos = console_log_path.stat().st_size if console_log_path.is_file() else 0
+    console_log_buf = ""
     ugc_handles: dict[str, str] = {it["wid"]: str(it.get("ugc_handle") or "") for it in items}
 
     def _handle_sc_line(line: str) -> None:
-        nonlocal active_wid_box
         m_dl = re.search(r"Downloading item\s+(\d+)", line, re.I)
         if m_dl:
             w = m_dl.group(1)
             if w in by_wid:
-                with active_wid_lock:
+                with state_lock:
                     changed = (active_wid_box[0] != w)
                     active_wid_box[0] = w
                 if changed or reps[w].state == "connecting":
@@ -1402,45 +1651,64 @@ def download_batch_via_steamcmd(
         m_ok = re.search(r"Success\.\s+Downloaded item\s+(\d+)", line, re.I)
         if m_ok:
             w = m_ok.group(1)
-            if w in by_wid and not results[w]:
-                dest = Path(by_wid[w]["dest"])
-                if _extract_steamcmd_vpk(stage_dir, steamcmd_exe, w, dest):
-                    results[w] = True
-                    reps[w].finish(state="done", final_size=dest.stat().st_size)
+            extracted = False
+            with state_lock:
+                if w in by_wid and not results[w]:
+                    dest = Path(by_wid[w]["dest"])
+                    if _extract_steamcmd_vpk(stage_dir, steamcmd_exe, w, dest):
+                        results[w] = True
+                        extracted = True
+                        try:
+                            fsz = dest.stat().st_size
+                        except OSError:
+                            fsz = 0
+                        reps[w].finish(state="done", final_size=fsz)
+            if extracted and on_item_done is not None:
+                on_item_done(by_wid[w], reps[w])
             return
 
         m_err = re.search(r"ERROR!\s+Download item\s+(\d+)", line, re.I)
         if m_err:
             w = m_err.group(1)
-            if w in by_wid and not results[w]:
+            with state_lock:
+                already_ok = bool(results.get(w))
+            if w in by_wid and not already_ok:
                 if by_wid[w].get("has_http_fallback"):
                     reps[w].configure(state="connecting", note="SteamCMD 未成功，切换 HTTP 多线程", emit_now=True)
                 else:
                     reps[w].finish(state="error", note="SteamCMD 下载异常")
 
     def _watcher() -> None:
-        nonlocal console_log_pos
+        nonlocal console_log_pos, console_log_buf
         while not stop_watch.wait(0.3):
-            # 1. Read any newly appended lines in SteamCMD's own unbuffered console_log.txt
             if console_log_path.is_file():
                 try:
                     cur_sz = console_log_path.stat().st_size
+                    if cur_sz < console_log_pos:
+                        console_log_pos = 0
+                        console_log_buf = ""
                     if cur_sz > console_log_pos:
                         with console_log_path.open("rb") as lf:
                             lf.seek(console_log_pos)
                             chunk = lf.read(cur_sz - console_log_pos)
                         console_log_pos = cur_sz
-                        for ln in chunk.decode("utf-8", errors="replace").splitlines():
-                            s = ln.strip()
-                            if s:
-                                _handle_sc_line(s)
+                        text_chunk = console_log_buf + chunk.decode("utf-8", errors="replace")
+                        if "\n" in text_chunk:
+                            last_nl = text_chunk.rfind("\n")
+                            complete, console_log_buf = text_chunk[:last_nl], text_chunk[last_nl + 1 :]
+                            for ln in complete.splitlines():
+                                s = ln.strip()
+                                if s:
+                                    _handle_sc_line(s)
+                        else:
+                            console_log_buf = text_chunk
                 except OSError:
                     pass
 
-            # 2. Measure live disk bytes (including L4D2 userdata/anonymous/ugc/download/<handle>)
-            with active_wid_lock:
+            with state_lock:
                 cur_wid = active_wid_box[0]
-            if not cur_wid or results.get(cur_wid):
+                is_done = bool(results.get(cur_wid))
+            if not cur_wid or is_done:
                 continue
             if not ugc_handles.get(cur_wid):
                 found_h = _lookup_ugc_handle_from_log(steamcmd_exe, cur_wid)
@@ -1455,6 +1723,7 @@ def download_batch_via_steamcmd(
     watch_t = threading.Thread(target=_watcher, daemon=True)
     watch_t.start()
 
+    proc: subprocess.Popen | None = None
     try:
         proc = subprocess.Popen(
             cmd,
@@ -1466,11 +1735,11 @@ def download_batch_via_steamcmd(
             bufsize=1,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        assert proc.stdout is not None
-        for raw_line in proc.stdout:
-            line = raw_line.strip()
-            if line:
-                _handle_sc_line(line)
+        if proc.stdout is not None:
+            for raw_line in proc.stdout:
+                line = raw_line.strip()
+                if line:
+                    _handle_sc_line(line)
 
         proc.wait()
     except Exception as exc:
@@ -1478,18 +1747,44 @@ def download_batch_via_steamcmd(
     finally:
         stop_watch.set()
         watch_t.join(timeout=1.0)
+        if proc is not None:
+            if proc.stdout is not None:
+                try:
+                    proc.stdout.close()
+                except OSError:
+                    pass
+            if proc.poll() is None:
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=3)
+                except Exception:
+                    try:
+                        proc.kill()
+                        proc.wait(timeout=2)
+                    except Exception:
+                        pass
+        script_path.unlink(missing_ok=True)
 
     # Final sweep in case SteamCMD downloaded an item without flushing its Success line
     for it in items:
         w = it["wid"]
-        if results[w]:
-            continue
-        dest = Path(it["dest"])
-        if _extract_steamcmd_vpk(stage_dir, steamcmd_exe, w, dest):
-            results[w] = True
-            reps[w].finish(state="done", final_size=dest.stat().st_size)
-        elif not it.get("has_http_fallback"):
-            reps[w].finish(state="error", note="SteamCMD 未返回有效 VPK")
+        extracted = False
+        with state_lock:
+            if results[w]:
+                continue
+            dest = Path(it["dest"])
+            if _extract_steamcmd_vpk(stage_dir, steamcmd_exe, w, dest):
+                results[w] = True
+                extracted = True
+                try:
+                    fsz = dest.stat().st_size
+                except OSError:
+                    fsz = 0
+                reps[w].finish(state="done", final_size=fsz)
+            elif not it.get("has_http_fallback"):
+                reps[w].finish(state="error", note="SteamCMD 未返回有效 VPK")
+        if extracted and on_item_done is not None:
+            on_item_done(it, reps[w])
 
     return results
 
@@ -1576,6 +1871,7 @@ def execute_download_queue(
 
     if mode == "steamcmd":
         batch_in = []
+        queue_by_wid = {it["wid"]: it for it in queue_items}
         for it in queue_items:
             ugc_h = str(it.get("ugc_handle") or _extract_ugc_handle(it.get("detail"), it.get("file_url", "")))
             batch_in.append({
@@ -1589,13 +1885,19 @@ def execute_download_queue(
                 "ugc_handle": ugc_h,
                 "has_http_fallback": bool(it.get("file_url")),
             })
-        sc_res = download_batch_via_steamcmd(steamcmd_exe, batch_in, steamcmd_stage, reporters=reporters)
+
+        def _on_sc_item(b_it: dict, rep: ProgressReporter) -> None:
+            orig_it = queue_by_wid.get(b_it["wid"])
+            if orig_it is not None and on_item_success:
+                on_item_success(orig_it, rep)
+
+        sc_res = download_batch_via_steamcmd(
+            steamcmd_exe, batch_in, steamcmd_stage, reporters=reporters, on_item_done=_on_sc_item
+        )
         for it in queue_items:
             w = it["wid"]
             if sc_res.get(w):
                 results[w] = True
-                if on_item_success:
-                    on_item_success(it, reporters[w])
                 continue
             if it.get("file_url"):
                 if not is_gui_progress_mode():
@@ -1800,14 +2102,21 @@ def _read_loginusers_map(steam_path: Path | None) -> dict[str, dict]:
             for steamid64, ubody in users_body:
                 if not isinstance(ubody, list) or not str(steamid64).isdigit():
                     continue
-                acc_id = str(int(steamid64) - 76561197960265728)
+                sid64_int = int(steamid64)
+                if sid64_int < STEAMID64_BASE:
+                    continue
+                acc_id = str(sid64_int - STEAMID64_BASE)
+                try:
+                    ts_val = int(kv_get_first(ubody, "timestamp") or 0)
+                except (TypeError, ValueError):
+                    ts_val = 0
                 users_meta[acc_id] = {
                     "account_id": acc_id,
                     "steamid64": str(steamid64),
                     "account_name": str(kv_get_first(ubody, "accountname") or ""),
                     "persona_name": str(kv_get_first(ubody, "personaname") or ""),
                     "most_recent": str(kv_get_first(ubody, "mostrecent") or "0") == "1",
-                    "timestamp": int(kv_get_first(ubody, "timestamp") or 0),
+                    "timestamp": ts_val,
                 }
     except Exception:
         pass
@@ -1843,6 +2152,15 @@ def list_steam_accounts(steam_path: Path | None) -> list[dict]:
     return accounts
 
 
+def _import_steam_auth():
+    try:
+        import steam_auth as _sa
+        return _sa
+    except ImportError:
+        from . import steam_auth as _sa
+        return _sa
+
+
 def read_steam_subscriptions(
     steam_path: Path | None,
     account_id: str = "",
@@ -1864,14 +2182,13 @@ def read_steam_subscriptions(
             if fallback:
                 chosen = dict(fallback)
             else:
-                # Also check QR-logged-in saved sessions (supports Dedicated Servers without Steam Desktop!)
                 try:
-                    import steam_auth as _sa
+                    _sa = _import_steam_auth()
                     saved = _sa.get_saved_session(req_aid)
                     if saved:
                         chosen = {
                             "account_id": str(saved.get("account_id") or req_aid),
-                            "steamid64": str(saved.get("steamid64") or (76561197960265728 + int(req_aid) if req_aid.isdigit() else "")),
+                            "steamid64": str(saved.get("steamid64") or (STEAMID64_BASE + int(req_aid) if req_aid.isdigit() else "")),
                             "account_name": str(saved.get("account_name") or ""),
                             "persona_name": str(saved.get("persona_name") or saved.get("account_name") or f"Account {req_aid}"),
                         }
@@ -1881,7 +2198,7 @@ def read_steam_subscriptions(
                 if req_aid.isdigit():
                     chosen = {
                         "account_id": req_aid,
-                        "steamid64": str(76561197960265728 + int(req_aid)),
+                        "steamid64": str(STEAMID64_BASE + int(req_aid)),
                         "account_name": "",
                         "persona_name": f"Account {req_aid}",
                     }
@@ -1892,7 +2209,7 @@ def read_steam_subscriptions(
             chosen = dict(accounts[0])
         else:
             try:
-                import steam_auth as _sa
+                _sa = _import_steam_auth()
                 all_saved = _sa.load_saved_sessions()
                 if all_saved:
                     s0 = all_saved[0]
@@ -1908,13 +2225,10 @@ def read_steam_subscriptions(
             if chosen is None:
                 return None, []
 
-    # 1. Prefer live Steam Cloud subscriptions when a QR-authenticated session exists for this account!
-    #    This immediately reflects newly subscribed/unsubscribed items even before Steam Desktop syncs
-    #    550_subscriptions.vdf, AND enables full subscription syncing on Dedicated Servers with no Steam client.
     effective_aid = str(chosen.get("account_id") or req_aid).strip()
     if prefer_cloud and effective_aid:
         try:
-            import steam_auth as _sa
+            _sa = _import_steam_auth()
             if _sa.get_saved_session(effective_aid) is not None:
                 c_ok, c_ids, c_err = _sa.fetch_cloud_subscriptions(effective_aid)
                 if c_ok:
@@ -2097,11 +2411,20 @@ def has_cjk(text: str) -> bool:
     return bool(re.search(r"[\u4e00-\u9fff]", text or ""))
 
 
+_WIN_RESERVED_NAMES = {
+    "CON", "PRN", "AUX", "NUL",
+    "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+    "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+}
+
+
 def make_safe_key(raw: str, used: set[str]) -> str:
     base = re.sub(r"[^a-zA-Z0-9_-]+", "_", (raw or "").lower()).strip("_-")
     if not base or not base[0].isalnum():
         base = "camp_" + base
     base = base[:48].rstrip("_-") or "campaign"
+    if base.upper() in _WIN_RESERVED_NAMES:
+        base = f"camp_{base}"
     key = base
     idx = 2
     while key in used:
@@ -2368,16 +2691,6 @@ def same_drive(p1: Path, p2: Path) -> bool:
 def ensure_hardlink(src: Path, dst: Path) -> str:
     """Create 0-byte NTFS hardlink (real file size for srcds.exe, 0 extra disk space); returns 'linked' or 'unchanged'."""
     src_resolved = src.resolve()
-    if os.path.lexists(dst):
-        # Replace any legacy .symlink files with real NTFS hardlinks so srcds.exe won't crash!
-        if not dst.is_symlink():
-            try:
-                if os.path.samefile(src_resolved, dst):
-                    return "unchanged"
-            except OSError:
-                pass
-        dst.unlink()
-
     if not same_drive(src_resolved, dst):
         src_drv = os.path.splitdrive(str(src_resolved))[0] or "?"
         dst_drv = os.path.splitdrive(str(dst.resolve()))[0] or "?"
@@ -2388,10 +2701,36 @@ def ensure_hardlink(src: Path, dst: Path) -> str:
             "即可免管理员权限实现零空间占用且服务端稳定加载。"
         )
 
+    if not src_resolved.is_file():
+        raise FileNotFoundError(f"硬链接源文件不存在: {src_resolved}")
+
+    if os.path.lexists(dst) and not dst.is_symlink():
+        try:
+            if os.path.samefile(src_resolved, dst):
+                return "unchanged"
+        except OSError:
+            pass
+
+    # Link to a unique sibling first, then atomically swap it in: the existing dst survives any failure.
+    tmp_link = dst.with_name(f".{dst.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.lnk")
     try:
-        os.link(src_resolved, dst)
+        os.link(src_resolved, tmp_link)
     except PermissionError as exc:
         raise SymlinkPrivilegeError(f"创建硬链接权限不足 ({src_resolved} -> {dst}): {exc}") from exc
+    except OSError as exc:
+        if getattr(exc, "winerror", None) in (1, 17, 50):
+            raise CrossDriveLinkError(f"当前文件系统或挂载卷不支持硬链接 ({src_resolved} -> {dst}): {exc}") from exc
+        raise
+    try:
+        if dst.is_symlink():
+            dst.unlink()
+        os.replace(tmp_link, dst)
+    except OSError:
+        try:
+            tmp_link.unlink()
+        except OSError:
+            pass
+        raise
     return "linked"
 
 
@@ -2426,9 +2765,7 @@ def write_ondemand_cfg(cfg_path: Path, groups: list[CampaignGroup]) -> None:
     lines.append("")
 
     cfg_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = cfg_path.with_suffix(".cfg.tmp")
-    tmp.write_text("\n".join(lines), encoding="utf-8", newline="\n")
-    os.replace(tmp, cfg_path)
+    atomic_write_text(cfg_path, "\n".join(lines), encoding="utf-8", newline="\n")
 
 
 # =========================================================================
@@ -2447,15 +2784,7 @@ def is_process_running(image_name: str = "srcds.exe") -> bool:
         return False
 
 
-def is_reparse_point(path: Path) -> bool:
-    if not os.path.lexists(path):
-        return False
-    attrs = ctypes.windll.kernel32.GetFileAttributesW(str(path))
-    return attrs != 0xFFFFFFFF and bool(attrs & FILE_ATTRIBUTE_REPARSE_POINT)
-
-
 def repoint_junction(junction_path: Path, target_dir: Path) -> None:
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     if os.path.lexists(junction_path):
         if not is_reparse_point(junction_path):
             if junction_path.is_dir() and not any(junction_path.iterdir()):
@@ -2463,22 +2792,30 @@ def repoint_junction(junction_path: Path, target_dir: Path) -> None:
             else:
                 raise RuntimeError(f"{junction_path} 不是软链接/联接且非空，为防止误删已中止操作！")
         else:
-            rm = subprocess.run(["cmd", "/c", "rmdir", str(junction_path)], capture_output=True, text=True, encoding="mbcs", errors="replace", creationflags=flags)
-            if rm.returncode != 0 and os.path.lexists(junction_path):
-                raise RuntimeError(f"删除旧联接失败: {rm.stderr or rm.stdout}")
-    mk = subprocess.run(["cmd", "/c", "mklink", "/J", str(junction_path), str(target_dir)], capture_output=True, text=True, encoding="mbcs", errors="replace", creationflags=flags)
-    if mk.returncode != 0:
-        raise RuntimeError(f"创建新联接失败: {mk.stderr or mk.stdout}")
+            try:
+                os.rmdir(junction_path)
+            except OSError as exc:
+                if os.path.lexists(junction_path):
+                    raise RuntimeError(f"删除旧联接失败: {exc}") from exc
+    try:
+        if os.name == "nt":
+            import _winapi
+            if hasattr(_winapi, "CreateJunction"):
+                _winapi.CreateJunction(str(target_dir), str(junction_path))
+                return
+        os.symlink(str(target_dir), str(junction_path), target_is_directory=True)
+    except OSError as exc:
+        raise RuntimeError(f"创建新联接失败: {exc}") from exc
 
 
 def remove_junction_to_empty_dir(junction_path: Path) -> None:
     """Remove workshop junction (if it is a junction) and leave a clean empty directory."""
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    if os.path.lexists(junction_path):
-        if is_reparse_point(junction_path):
-            rm = subprocess.run(["cmd", "/c", "rmdir", str(junction_path)], capture_output=True, text=True, encoding="mbcs", errors="replace", creationflags=flags)
-            if rm.returncode != 0 and os.path.lexists(junction_path):
-                raise RuntimeError(f"删除旧联接失败: {rm.stderr or rm.stdout}")
+    if os.path.lexists(junction_path) and is_reparse_point(junction_path):
+        try:
+            os.rmdir(junction_path)
+        except OSError as exc:
+            if os.path.lexists(junction_path):
+                raise RuntimeError(f"删除旧联接失败: {exc}") from exc
     junction_path.mkdir(parents=True, exist_ok=True)
 
 
@@ -2490,61 +2827,86 @@ def is_manual_map_vpk(v: VpkInfo) -> bool:
     return False
 
 
+_ALLOWED_MIGRATION_SUBDIRS = {"_workshop_cache", "_manual_cache", "_workshop_backup"}
+
+
+def _is_safe_basename(name: str) -> bool:
+    return bool(name) and name not in (".", "..") and "/" not in name and "\\" not in name and ":" not in name
+
+
+def _safe_move_replace(src: Path, dst: Path) -> None:
+    """Safely move src -> dst without deleting an existing dst prior to move succeeding."""
+    if os.path.normcase(os.path.abspath(str(src))) == os.path.normcase(os.path.abspath(str(dst))):
+        return
+    try:
+        os.replace(src, dst)
+        return
+    except OSError:
+        pass
+    tmp_dst = dst.with_name(f".{dst.name}.{os.getpid()}.movetmp")
+    try:
+        shutil.move(str(src), str(tmp_dst))
+        _atomic_replace_with_retry(tmp_dst, dst)
+    finally:
+        if tmp_dst.exists():
+            try:
+                tmp_dst.unlink()
+            except OSError:
+                pass
+
+
 def migrate_manual_maps(addons_dir: Path, manual_cache_dir: Path, manifest_path: Path) -> int:
     manual_cache_dir.mkdir(parents=True, exist_ok=True)
-    migrated: list[str] = []
-    if manifest_path.is_file():
-        try:
-            migrated = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except Exception:
-            migrated = []
+    loaded = safe_load_json(manifest_path, [])
+    migrated: list[str] = [str(x) for x in loaded if isinstance(x, str) and _is_safe_basename(x)]
     migrated_set = set(migrated)
 
     moved = 0
-    for vpk in sorted(addons_dir.glob("*.vpk")):
-        info = inspect_vpk(vpk, "manual_addons")
-        if not is_manual_map_vpk(info):
-            continue
-        dst = manual_cache_dir / vpk.name
-        log(f"  移入冷库: {vpk.name} ({info.size / 1048576:.1f} MB) -> {manual_cache_dir}")
-        if dst.exists():
-            dst.unlink()
-        shutil.move(str(vpk), str(dst))
-        if vpk.name not in migrated_set:
-            migrated.append(vpk.name)
-            migrated_set.add(vpk.name)
-        moved += 1
-
-    manifest_path.write_text(json.dumps(migrated, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        for vpk in sorted(addons_dir.glob("*.vpk")):
+            info = inspect_vpk(vpk, "manual_addons")
+            if not is_manual_map_vpk(info):
+                continue
+            dst = manual_cache_dir / vpk.name
+            log(f"  移入冷库: {vpk.name} ({info.size / 1048576:.1f} MB) -> {manual_cache_dir}")
+            _safe_move_replace(vpk, dst)
+            if vpk.name not in migrated_set:
+                migrated.append(vpk.name)
+                migrated_set.add(vpk.name)
+            moved += 1
+    finally:
+        if moved > 0 or manifest_path.is_file():
+            atomic_write_json(manifest_path, migrated, indent=2)
     return moved
 
 
 def restore_manual_maps(addons_dir: Path, manual_cache_dir: Path, manifest_path: Path) -> int:
     if not manifest_path.is_file():
         return 0
-    try:
-        migrated = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except Exception:
-        return 0
+    loaded = safe_load_json(manifest_path, [])
+    migrated = [str(x) for x in loaded if isinstance(x, str) and _is_safe_basename(x)]
 
     restored = 0
-    remaining = []
-    for name in migrated:
-        src = manual_cache_dir / name
-        dst = addons_dir / name
-        if src.is_file():
-            log(f"  还原回 addons: {name}")
-            if dst.exists():
-                dst.unlink()
-            shutil.move(str(src), str(dst))
-            restored += 1
+    remaining: list[str] = []
+    try:
+        for idx_i, name in enumerate(migrated):
+            src = manual_cache_dir / name
+            dst = addons_dir / name
+            if src.is_file():
+                log(f"  还原回 addons: {name}")
+                try:
+                    _safe_move_replace(src, dst)
+                    restored += 1
+                except OSError:
+                    remaining.extend(migrated[idx_i:])
+                    raise
+            else:
+                remaining.append(name)
+    finally:
+        if not remaining:
+            manifest_path.unlink(missing_ok=True)
         else:
-            remaining.append(name)
-
-    if not remaining:
-        manifest_path.unlink(missing_ok=True)
-    else:
-        manifest_path.write_text(json.dumps(remaining, ensure_ascii=False, indent=2), encoding="utf-8")
+            atomic_write_json(manifest_path, remaining, indent=2)
     return restored
 
 
@@ -2561,39 +2923,38 @@ def migrate_workshop_dir_for_cold_mode(workshop_dir: Path, lib_root: Path, manif
     if not entries:
         return 0
 
-    records: list[dict] = []
-    if manifest_path.is_file():
-        try:
-            loaded = json.loads(manifest_path.read_text(encoding="utf-8"))
-            if isinstance(loaded, list):
-                records = [r for r in loaded if isinstance(r, dict)]
-        except Exception:
-            records = []
-    existing_keys = {(str(r.get("name", "")).lower(), str(r.get("target", ""))) for r in records}
+    loaded = safe_load_json(manifest_path, [])
+    records: list[dict] = [r for r in loaded if isinstance(r, dict)]
+    existing_pairs = {
+        (str(r.get("name", "")).lower(), str(r.get("dst_name", "")).lower(), str(r.get("target", "")))
+        for r in records
+    }
 
     moved = 0
-    for entry in entries:
-        if entry.is_file() and entry.suffix.lower() in (".vpk", ".jpg", ".png"):
-            target_subdir = "_workshop_cache" if entry.stem.isdigit() else "_manual_cache"
-        else:
-            target_subdir = "_workshop_backup"
-        target_dir = lib_root / target_subdir
-        target_dir.mkdir(parents=True, exist_ok=True)
-        dst = target_dir / entry.name
-        if dst.exists():
-            if entry.is_file() and dst.is_file():
-                dst.unlink()
+    try:
+        for entry in entries:
+            if entry.is_file() and entry.suffix.lower() in (".vpk", ".jpg", ".png"):
+                target_subdir = "_workshop_cache" if entry.stem.isdigit() else "_manual_cache"
             else:
-                dst = target_dir / f"{entry.stem}_{int(time.time())}{entry.suffix}"
-        log(f"  移入冷库: addons\\workshop\\{entry.name} -> {target_dir}")
-        shutil.move(str(entry), str(dst))
-        key = (entry.name.lower(), target_subdir)
-        if key not in existing_keys:
-            records.append({"name": entry.name, "dst_name": dst.name, "target": target_subdir})
-            existing_keys.add(key)
-        moved += 1
-
-    manifest_path.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
+                target_subdir = "_workshop_backup"
+            target_dir = lib_root / target_subdir
+            target_dir.mkdir(parents=True, exist_ok=True)
+            dst = target_dir / entry.name
+            log(f"  移入冷库: addons\\workshop\\{entry.name} -> {target_dir}")
+            if entry.is_file():
+                _safe_move_replace(entry, dst)
+            else:
+                if dst.exists():
+                    dst = target_dir / f"{entry.stem}_{int(time.time())}{entry.suffix}"
+                shutil.move(str(entry), str(dst))
+            key = (entry.name.lower(), dst.name.lower(), target_subdir)
+            if key not in existing_pairs:
+                records.append({"name": entry.name, "dst_name": dst.name, "target": target_subdir})
+                existing_pairs.add(key)
+            moved += 1
+    finally:
+        if moved > 0 or manifest_path.is_file():
+            atomic_write_json(manifest_path, records, indent=2)
     return moved
 
 
@@ -2601,43 +2962,43 @@ def restore_workshop_dir_from_cold_mode(workshop_dir: Path, lib_root: Path, mani
     """Restore files previously migrated out of server addons\\workshop\\ when disabling cold mode."""
     if not manifest_path.is_file():
         return 0
-    try:
-        records = json.loads(manifest_path.read_text(encoding="utf-8"))
-        if not isinstance(records, list):
-            return 0
-    except Exception:
+    loaded = safe_load_json(manifest_path, [])
+    records = [r for r in loaded if isinstance(r, dict)]
+    if not records:
         return 0
 
     workshop_dir.mkdir(parents=True, exist_ok=True)
     restored = 0
     remaining: list[dict] = []
-    for rec in records:
-        if not isinstance(rec, dict):
-            continue
-        name = str(rec.get("name") or "").strip()
-        dst_name = str(rec.get("dst_name") or name).strip()
-        target_subdir = str(rec.get("target") or "").strip()
-        if not name or not target_subdir:
-            continue
-        src = lib_root / target_subdir / dst_name
-        dst = workshop_dir / name
-        if src.exists():
-            log(f"  还原回 addons\\workshop: {name}")
-            if dst.exists() and dst.is_file():
-                dst.unlink()
-            elif dst.exists():
-                remaining.append(rec)
+    try:
+        for idx_i, rec in enumerate(records):
+            name = str(rec.get("name") or "").strip()
+            dst_name = str(rec.get("dst_name") or name).strip()
+            target_subdir = str(rec.get("target") or "").strip()
+            if (
+                not _is_safe_basename(name)
+                or not _is_safe_basename(dst_name)
+                or target_subdir not in _ALLOWED_MIGRATION_SUBDIRS
+            ):
                 continue
-            shutil.move(str(src), str(dst))
-            restored += 1
-        else:
+            src = lib_root / target_subdir / dst_name
+            dst = workshop_dir / name
+            if src.exists():
+                log(f"  还原回 addons\\workshop: {name}")
+                if src.is_file() and (not dst.exists() or dst.is_file()):
+                    _safe_move_replace(src, dst)
+                    restored += 1
+                elif not dst.exists():
+                    shutil.move(str(src), str(dst))
+                    restored += 1
+                else:
+                    remaining.append(rec)
             # Source already deleted/moved by user; don't keep stale manifest record forever
-            pass
-
-    if not remaining:
-        manifest_path.unlink(missing_ok=True)
-    else:
-        manifest_path.write_text(json.dumps(remaining, ensure_ascii=False, indent=2), encoding="utf-8")
+    finally:
+        if not remaining:
+            manifest_path.unlink(missing_ok=True)
+        else:
+            atomic_write_json(manifest_path, remaining, indent=2)
 
     backup_dir = lib_root / "_workshop_backup"
     if backup_dir.is_dir():
@@ -2647,6 +3008,63 @@ def restore_workshop_dir_from_cold_mode(workshop_dir: Path, lib_root: Path, mani
         except OSError:
             pass
     return restored
+
+
+def _resolve_effective_vpk(
+    wid: str,
+    *,
+    has_client: bool,
+    sub_set: set[str],
+    steam_p: Path | None,
+    addons_p: Path | None,
+    cached_p: Path | None,
+    mcache_p: Path | None,
+    srv_a_p: Path | None,
+    srv_w_p: Path | None,
+) -> tuple[Path | None, str, str]:
+    """
+    Single source-of-truth precedence for locating a local Workshop VPK.
+    When has_client=True, client locations (addons/ / addons/workshop/) take precedence over
+    stale _workshop_cache copies so updates written to client never trigger infinite re-downloads.
+    Returns (path_or_none, source_kind, cn_label).
+    """
+    candidates: list[tuple[Path | None, str, str]] = []
+    if has_client:
+        if wid in sub_set and steam_p is not None:
+            candidates.append((steam_p, "steam", "客户端工坊"))
+        if addons_p is not None and (wid not in sub_set or steam_p is None):
+            candidates.append((addons_p, "addons_ws", "客户端 addons"))
+        candidates.extend([
+            (steam_p, "steam", "客户端工坊"),
+            (addons_p, "addons_ws", "客户端 addons"),
+            (cached_p, "cache", "离线缓存"),
+            (mcache_p, "manual_cache", "手动冷库"),
+            (srv_a_p, "server_addons", "服务端 addons"),
+            (srv_w_p, "server_workshop", "服务端 workshop"),
+        ])
+    else:
+        candidates.extend([
+            (cached_p, "cache", "离线缓存"),
+            (mcache_p, "manual_cache", "手动冷库"),
+            (srv_a_p, "server_addons", "服务端 addons"),
+            (srv_w_p, "server_workshop", "服务端 workshop"),
+            (addons_p, "addons_ws", "客户端 addons"),
+            (steam_p, "steam", "客户端工坊"),
+        ])
+    for p, skind, label in candidates:
+        if p is not None and p.is_file():
+            return p, skind, label
+    return None, "", ""
+
+
+def _safe_fmt_date(ts_val) -> str:
+    try:
+        ts = int(ts_val or 0)
+        if ts <= 0:
+            return "-"
+        return datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
+    except (OSError, OverflowError, ValueError, TypeError):
+        return "-"
 
 
 # =========================================================================
@@ -2677,25 +3095,15 @@ def run_sync(cfg: dict, do_download: bool, check_only: bool) -> int:
     manual_cache_dir.mkdir(parents=True, exist_ok=True)
     empty_dir.mkdir(parents=True, exist_ok=True)
 
-    meta_cache: dict[str, dict] = {}
-    if meta_cache_path.is_file():
-        try:
-            meta_cache = json.loads(meta_cache_path.read_text(encoding="utf-8"))
-        except Exception:
-            meta_cache = {}
-
-    custom_groups: dict[str, str] = {}
-    if custom_groups_path.is_file():
-        try:
-            custom_groups = json.loads(custom_groups_path.read_text(encoding="utf-8"))
-        except Exception:
-            custom_groups = {}
+    meta_cache: dict[str, dict] = safe_load_json(meta_cache_path, {})
+    raw_cg = safe_load_json(custom_groups_path, {})
+    custom_groups: dict[str, str] = {str(k): str(v) for k, v in raw_cg.items() if isinstance(v, str)}
 
     log("======================================================================")
-    log("  L4D2 创意工坊离线更新 & 按需地图软连接图库同步工具")
-    log(f"  客户端目录 (只读): {client_l4d2_dir if has_client else '(未启用 · 独立服务器模式)'}")
+    log("  L4D2 创意工坊离线更新 & 按需地图硬链接图库同步工具")
+    log(f"  客户端目录       : {client_l4d2_dir if has_client else '(未启用 · 独立服务器模式)'}")
     log(f"  服务端目录       : {l4d2_dir}")
-    log(f"  按需地图库 (软链): {lib_root}")
+    log(f"  按需地图库 (硬链): {lib_root}")
     log("======================================================================")
 
     # 1. Discover Workshop IDs from Steam workshop + client addons/ + _workshop_cache + _manual_cache + server addons/ + workshop_sources.txt
@@ -2749,32 +3157,45 @@ def run_sync(cfg: dict, do_download: bool, check_only: bool) -> int:
             continue
         remote_updated = int(detail.get("time_updated", 0) or 0)
         remote_size = int(detail.get("file_size", 0) or 0)
-        cached_p = cached_vpks.get(wid) or manual_cache_num_vpks.get(wid)
+        cached_p = cached_vpks.get(wid)
+        mcache_p = manual_cache_num_vpks.get(wid)
         steam_p = steam_local_vpks.get(wid)
         addons_p = client_addons_ws_vpks.get(wid)
-        srv_p = srv_addons_num_vpks.get(wid) or srv_ws_num_vpks.get(wid)
-        local_client_p = addons_p if (addons_p is not None and (wid not in sub_set or steam_p is None)) else (steam_p or srv_p)
+        srv_a_p = srv_addons_num_vpks.get(wid)
+        srv_w_p = srv_ws_num_vpks.get(wid)
 
-        # Quick local VPK check only if needed to skip non-map weapon skins
+        eff_p, eff_kind, _ = _resolve_effective_vpk(
+            wid,
+            has_client=has_client,
+            sub_set=sub_set,
+            steam_p=steam_p,
+            addons_p=addons_p,
+            cached_p=cached_p,
+            mcache_p=mcache_p,
+            srv_a_p=srv_a_p,
+            srv_w_p=srv_w_p,
+        )
+
+        # Quick local VPK check only if needed to skip non-map weapon skins while keeping small untagged maps
         quick_local = None
-        if cached_p is None and local_client_p is not None and wid not in explicit_ids:
-            tags = {t.get("tag", "").lower() for t in detail.get("tags", [])}
-            if "campaigns" not in tags and (tags & WEAPON_ONLY_TAGS):
+        if not is_likely_map_workshop_item(detail, explicit_ids, None):
+            if eff_p is not None:
+                tags = {t.get("tag", "").lower() for t in detail.get("tags", [])}
+                if "campaigns" not in tags and (tags & WEAPON_ONLY_TAGS):
+                    continue
+                quick_local = inspect_vpk(eff_p, eff_kind or "local", workshop_id=wid)
+            if not is_likely_map_workshop_item(detail, explicit_ids, quick_local):
                 continue
 
-        if not is_likely_map_workshop_item(detail, explicit_ids, quick_local):
-            continue
-
-        if cached_p is not None and cached_p.is_file():
-            if _is_local_vpk_up_to_date(cached_p, wid, remote_updated, remote_size, meta_cache, is_cache_file=True):
+        if eff_p is not None and eff_p.is_file():
+            if _is_local_vpk_up_to_date(eff_p, wid, remote_updated, remote_size, meta_cache):
                 continue
-            pending_downloads.append((wid, "工坊已更新", detail))
-        elif local_client_p is not None and local_client_p.is_file():
-            if _is_local_vpk_up_to_date(local_client_p, wid, remote_updated, remote_size, meta_cache, is_cache_file=False):
-                continue
-            st = local_client_p.stat()
-            reason = "大小变化(已更新)" if (remote_size > 0 and st.st_size != remote_size) else "时间戳较新(已更新)"
-            pending_downloads.append((wid, reason, detail))
+            if eff_kind == "cache":
+                pending_downloads.append((wid, "工坊已更新", detail))
+            else:
+                st = eff_p.stat()
+                reason = "大小变化(已更新)" if (remote_size > 0 and st.st_size != remote_size) else "时间戳较新(已更新)"
+                pending_downloads.append((wid, reason, detail))
         else:
             pending_downloads.append((wid, "新订阅/清单新增", detail))
 
@@ -2782,7 +3203,7 @@ def run_sync(cfg: dict, do_download: bool, check_only: bool) -> int:
         log(f"[3/5] 检测到 {len(pending_downloads)} 个工坊三方图需要下载/更新：")
         for wid, reason, d in pending_downloads:
             sz_mb = int(d.get("file_size", 0) or 0) / 1048576
-            upd_str = datetime.fromtimestamp(int(d.get("time_updated", 0) or 0)).strftime("%Y-%m-%d")
+            upd_str = _safe_fmt_date(d.get("time_updated", 0))
             log(f"      - [{wid}] {d.get('title', '?')} ({sz_mb:.1f} MB, 更新于 {upd_str}) [{reason}]")
 
         if check_only:
@@ -2838,20 +3259,20 @@ def run_sync(cfg: dict, do_download: bool, check_only: bool) -> int:
                 if not has_client:
                     cached_vpks[wid] = dest
                     if download_preview_image(it["preview_url"], dest, force=True):
-                        rep.finish(state="done", note="含封面", final_size=dest.stat().st_size)
+                        rep.update_gui_note("含封面", final_size=dest.stat().st_size)
                 elif it["use_addons_root"]:
                     client_addons_ws_vpks[wid] = dest
                 else:
                     steam_local_vpks[wid] = dest
                     if download_preview_image(it["preview_url"], dest, force=True):
-                        rep.finish(state="done", note="含封面", final_size=dest.stat().st_size)
+                        rep.update_gui_note("含封面", final_size=dest.stat().st_size)
                 meta_cache[wid] = {
                     "time_updated": int(d.get("time_updated", 0) or 0),
                     "file_size": dest.stat().st_size,
                     "title": it["title"],
                     "downloaded_at": int(time.time()),
                 }
-                meta_cache_path.write_text(json.dumps(meta_cache, ensure_ascii=False, indent=2), encoding="utf-8")
+                atomic_write_json(meta_cache_path, meta_cache, indent=2)
                 ok_cnt += 1
 
             execute_download_queue(
@@ -2862,7 +3283,7 @@ def run_sync(cfg: dict, do_download: bool, check_only: bool) -> int:
                 steamcmd_stage=steamcmd_stage,
                 on_item_success=_on_sync_item_ok,
             )
-            meta_cache_path.write_text(json.dumps(meta_cache, ensure_ascii=False, indent=2), encoding="utf-8")
+            atomic_write_json(meta_cache_path, meta_cache, indent=2)
             log(f"      下载/更新完成: {ok_cnt} / {len(pending_downloads)} 成功。")
         else:
             log("      (--no-download 模式：跳过网络下载，直接使用本地现有 VPK 建库。)")
@@ -2876,41 +3297,23 @@ def run_sync(cfg: dict, do_download: bool, check_only: bool) -> int:
     active_vpks: list[VpkInfo] = []
     consumed_addons_names: set[str] = set()
 
-    # Workshop VPKs: prefer client addons / addons/workshop when reusing client; otherwise offline cache / manual cache / server addons
+    # Workshop VPKs: consistent precedence via _resolve_effective_vpk
     for wid in all_ws_ids:
-        chosen_path = None
-        source_kind = ""
-        addons_p = client_addons_ws_vpks.get(wid)
-        steam_p = steam_local_vpks.get(wid)
-        cached_p = cached_vpks.get(wid)
-        mcache_p = manual_cache_num_vpks.get(wid)
-        srv_a_p = srv_addons_num_vpks.get(wid)
-        srv_w_p = srv_ws_num_vpks.get(wid)
-
-        if wid in sub_set and steam_p is not None and steam_p.is_file():
-            chosen_path = steam_p
-            source_kind = "steam"
-        elif addons_p is not None and addons_p.is_file():
-            chosen_path = addons_p
-            source_kind = "addons_ws"
-            consumed_addons_names.add(addons_p.name.lower())
-        elif steam_p is not None and steam_p.is_file():
-            chosen_path = steam_p
-            source_kind = "steam"
-        elif cached_p is not None and cached_p.is_file():
-            chosen_path = cached_p
-            source_kind = "cache"
-        elif mcache_p is not None and mcache_p.is_file():
-            chosen_path = mcache_p
-            source_kind = "manual_cache"
-        elif srv_a_p is not None and srv_a_p.is_file():
-            chosen_path = srv_a_p
-            source_kind = "server_addons"
-        elif srv_w_p is not None and srv_w_p.is_file():
-            chosen_path = srv_w_p
-            source_kind = "server_workshop"
+        chosen_path, source_kind, _ = _resolve_effective_vpk(
+            wid,
+            has_client=has_client,
+            sub_set=sub_set,
+            steam_p=steam_local_vpks.get(wid),
+            addons_p=client_addons_ws_vpks.get(wid),
+            cached_p=cached_vpks.get(wid),
+            mcache_p=manual_cache_num_vpks.get(wid),
+            srv_a_p=srv_addons_num_vpks.get(wid),
+            srv_w_p=srv_ws_num_vpks.get(wid),
+        )
         if chosen_path is None:
             continue
+        if source_kind == "addons_ws":
+            consumed_addons_names.add(chosen_path.name.lower())
 
         info = inspect_vpk(chosen_path, source_kind, workshop_id=wid)
         d = ws_details.get(wid)
@@ -3022,7 +3425,12 @@ def run_sync(cfg: dict, do_download: bool, check_only: bool) -> int:
                         need_copy = True
                 if need_copy:
                     log(f"      [跨盘缓存] {v.path.name} -> {srv_cache_dir}")
-                    shutil.copy2(str(v.path), str(mirror_p))
+                    tmp_mirror = mirror_p.with_name(f".{mirror_p.name}.{os.getpid()}.tmp")
+                    try:
+                        shutil.copy2(str(v.path), str(tmp_mirror))
+                        _atomic_replace_with_retry(tmp_mirror, mirror_p)
+                    finally:
+                        tmp_mirror.unlink(missing_ok=True)
                 link_src = mirror_p
             st = ensure_hardlink(link_src, dst)
             link_stats[st] += 1
@@ -3045,9 +3453,10 @@ def run_sync(cfg: dict, do_download: bool, check_only: bool) -> int:
         except OSError:
             pass
 
-    # Clean up obsolete campaign directories (preserve reserved _* folders)
+    # Clean up obsolete campaign directories (preserve reserved _* folders; case-insensitive on Windows)
+    expected_dirs_lower = {k.lower() for k in expected_dirs}
     for child in lib_root.iterdir():
-        if child.is_dir() and not child.name.startswith(("_", ".")) and child.name not in expected_dirs:
+        if child.is_dir() and not child.name.startswith(("_", ".")) and child.name.lower() not in expected_dirs_lower:
             shutil.rmtree(child, ignore_errors=True)
 
     write_ondemand_cfg(sm_cfg_path, valid_groups)
@@ -3086,7 +3495,7 @@ def run_sync(cfg: dict, do_download: bool, check_only: bool) -> int:
 
     log("----------------------------------------------------------------------")
     log(f"同步完成！已入库 {len(valid_groups)} 张按需三方图（共 {sum(len(g.chapters) for g in valid_groups)} 个关卡）")
-    log(f"  - 零空间软连接 (Symlink): 新建 {link_stats['linked']} | 已有 {link_stats['unchanged']}（跨盘可用，不占额外硬盘空间）")
+    log(f"  - 零空间硬链接 (同盘): 新建 {link_stats['linked']} | 已有 {link_stats['unchanged']}（不占额外硬盘空间）")
     log(f"  - 跳过非战役/武器皮肤包: {len(skipped)} 个（详见 {report_path}）")
     log(f"  - 配置文件已更新: {sm_cfg_path}")
     log(f"  - 完整分组报告  : {report_path}")
@@ -3127,13 +3536,9 @@ def inspect_subscriptions(
 
     meta_cache: dict[str, dict] = {}
     for mp in (client_meta_path, meta_cache_path):
-        if mp.is_file():
-            try:
-                loaded = json.loads(mp.read_text(encoding="utf-8"))
-                if isinstance(loaded, dict):
-                    meta_cache.update(loaded)
-            except Exception:
-                pass
+        loaded = safe_load_json(mp, {})
+        if loaded:
+            meta_cache.update(loaded)
 
     steam_path = find_steam_path(cfg)
     accounts = list_steam_accounts(steam_path)
@@ -3184,14 +3589,8 @@ def inspect_subscriptions(
     cnt_update = 0
     cnt_ok = 0
     client_meta_dirty = False
-    client_meta_store: dict[str, dict] = {}
-    if client_meta_path.is_file():
-        try:
-            loaded_cm = json.loads(client_meta_path.read_text(encoding="utf-8"))
-            if isinstance(loaded_cm, dict):
-                client_meta_store = loaded_cm
-        except Exception:
-            client_meta_store = {}
+    client_meta_store: dict[str, dict] = safe_load_json(client_meta_path, {})
+    has_client_dir = client_l4d2_dir is not None
 
     for wid in all_ids:
         detail = ws_details.get(wid)
@@ -3287,58 +3686,28 @@ def inspect_subscriptions(
         local_source = ""
         missing_preview = False
         has_preview_url = bool(str(detail.get("preview_url") or "").strip())
-        chosen_local: Path | None = None
-        if cached_p is not None and cached_p.is_file():
-            chosen_local = cached_p
-            local_source = "离线缓存"
-            missing_preview = has_preview_url and not cached_p.with_suffix(".jpg").is_file()
-            if not _is_local_vpk_up_to_date(cached_p, wid, remote_updated, remote_size, meta_cache, is_cache_file=True):
+        chosen_local, eff_kind, eff_label = _resolve_effective_vpk(
+            wid,
+            has_client=has_client_dir,
+            sub_set=sub_set,
+            steam_p=steam_p,
+            addons_p=addons_p,
+            cached_p=cached_p,
+            mcache_p=mcache_p,
+            srv_a_p=srv_a_p,
+            srv_w_p=srv_w_p,
+        )
+        if chosen_local is not None:
+            local_source = eff_label
+            if eff_kind in ("cache", "server_workshop", "steam"):
+                missing_preview = has_preview_url and not chosen_local.with_suffix(".jpg").is_file()
+            if not _is_local_vpk_up_to_date(chosen_local, wid, remote_updated, remote_size, meta_cache):
                 status = "update"
-                reason = "工坊已更新"
-        elif mcache_p is not None and mcache_p.is_file():
-            chosen_local = mcache_p
-            local_source = "手动冷库"
-            if not _is_local_vpk_up_to_date(mcache_p, wid, remote_updated, remote_size, meta_cache, is_cache_file=False):
-                st = mcache_p.stat()
-                status = "update"
-                reason = "大小变化(已更新)" if (remote_size > 0 and st.st_size != remote_size) else "时间戳较新(已更新)"
-        elif srv_a_p is not None and srv_a_p.is_file():
-            chosen_local = srv_a_p
-            local_source = "服务端 addons"
-            if not _is_local_vpk_up_to_date(srv_a_p, wid, remote_updated, remote_size, meta_cache, is_cache_file=False):
-                st = srv_a_p.stat()
-                status = "update"
-                reason = "大小变化(已更新)" if (remote_size > 0 and st.st_size != remote_size) else "时间戳较新(已更新)"
-        elif srv_w_p is not None and srv_w_p.is_file():
-            chosen_local = srv_w_p
-            local_source = "服务端 workshop"
-            missing_preview = has_preview_url and not srv_w_p.with_suffix(".jpg").is_file()
-            if not _is_local_vpk_up_to_date(srv_w_p, wid, remote_updated, remote_size, meta_cache, is_cache_file=False):
-                st = srv_w_p.stat()
-                status = "update"
-                reason = "大小变化(已更新)" if (remote_size > 0 and st.st_size != remote_size) else "时间戳较新(已更新)"
-        elif addons_p is not None and addons_p.is_file() and (wid not in sub_set or steam_p is None):
-            chosen_local = addons_p
-            local_source = "客户端 addons"
-            if not _is_local_vpk_up_to_date(addons_p, wid, remote_updated, remote_size, meta_cache, is_cache_file=False):
-                st = addons_p.stat()
-                status = "update"
-                reason = "大小变化(已更新)" if (remote_size > 0 and st.st_size != remote_size) else "时间戳较新(已更新)"
-        elif steam_p is not None and steam_p.is_file():
-            chosen_local = steam_p
-            local_source = "客户端工坊"
-            missing_preview = has_preview_url and not steam_p.with_suffix(".jpg").is_file()
-            if not _is_local_vpk_up_to_date(steam_p, wid, remote_updated, remote_size, meta_cache, is_cache_file=False):
-                st = steam_p.stat()
-                status = "update"
-                reason = "大小变化(已更新)" if (remote_size > 0 and st.st_size != remote_size) else "时间戳较新(已更新)"
-        elif addons_p is not None and addons_p.is_file():
-            chosen_local = addons_p
-            local_source = "客户端 addons"
-            if not _is_local_vpk_up_to_date(addons_p, wid, remote_updated, remote_size, meta_cache, is_cache_file=False):
-                st = addons_p.stat()
-                status = "update"
-                reason = "大小变化(已更新)" if (remote_size > 0 and st.st_size != remote_size) else "时间戳较新(已更新)"
+                if eff_kind == "cache":
+                    reason = "工坊已更新"
+                else:
+                    st = chosen_local.stat()
+                    reason = "大小变化(已更新)" if (remote_size > 0 and st.st_size != remote_size) else "时间戳较新(已更新)"
         else:
             local_source = "手动添加" if wid in manual_set else "仅账号订阅"
             status = "missing"
@@ -3461,7 +3830,7 @@ def inspect_subscriptions(
 
     if client_meta_dirty:
         try:
-            client_meta_path.write_text(json.dumps(client_meta_store, ensure_ascii=False, indent=2), encoding="utf-8")
+            atomic_write_json(client_meta_path, client_meta_store, indent=2)
         except Exception:
             pass
 
@@ -3476,7 +3845,7 @@ def inspect_subscriptions(
             "subscribed_wids": sub_ids,
             "items": items,
         }
-        out_json.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_write_json(out_json, payload, indent=2)
 
     extra_manual = f" | 本地手动 VPK {manual_vpk_cnt}" if manual_vpk_cnt else ""
     log(f"  扫描完成：共 {len(items)} 个条目 | 未下载 {cnt_missing} | 可更新 {cnt_update} | 已最新 {cnt_ok}{extra_manual}")
@@ -3492,18 +3861,20 @@ def _is_local_vpk_up_to_date(
     meta_cache: dict[str, dict],
     is_cache_file: bool = False,
 ) -> bool:
-    """Return True if local_path already exists and matches the latest Workshop revision/size."""
+    """Return True if local_path already exists, is non-empty, and matches the latest Workshop revision/size."""
     if local_path is None or not local_path.is_file():
         return False
-    rec = meta_cache.get(wid, {})
+    rec = meta_cache.get(wid) if isinstance(meta_cache.get(wid), dict) else {}
     rec_updated = int(rec.get("time_updated", 0) or 0)
     try:
         st = local_path.stat()
     except OSError:
         return False
-    if rec_updated >= remote_updated and (remote_size == 0 or st.st_size == remote_size):
+    if st.st_size <= 0:
+        return False
+    if rec_updated > 0 and remote_updated > 0 and rec_updated >= remote_updated and (remote_size == 0 or st.st_size == remote_size):
         return True
-    if remote_size > 0 and st.st_size == remote_size and int(st.st_mtime) >= (remote_updated - 86400):
+    if remote_size > 0 and st.st_size == remote_size and (remote_updated <= 0 or int(st.st_mtime) >= (remote_updated - 86400)):
         return True
     return False
 
@@ -3520,10 +3891,9 @@ def download_selected_ids(
     Download/update the user-selected Workshop IDs:
     - Subscribed items (for the active Steam account) -> <client_left4dead2>/addons/workshop/<wid>.vpk
     - Unsubscribed / manual items -> <client_left4dead2>/addons/<wid>.vpk
-      (so L4D2 will NOT auto-delete them on startup when checking account subscriptions!)
     - If no client directory is configured -> <library_root>/_workshop_cache/<wid>.vpk
     """
-    clean_ids = [w.strip() for w in target_ids if w.strip().isdigit()]
+    clean_ids = list(dict.fromkeys(w.strip() for w in target_ids if w.strip().isdigit()))
     if not clean_ids:
         log("[提示] 未选择任何需要下载或更新的工坊物品 ID。")
         return 0
@@ -3571,19 +3941,8 @@ def download_selected_ids(
     expanded_manual_ids, _ = expand_collections(raw_manual_ids)
     manual_set = set(expanded_manual_ids)
 
-    meta_cache: dict[str, dict] = {}
-    if meta_cache_path.is_file():
-        try:
-            meta_cache = json.loads(meta_cache_path.read_text(encoding="utf-8"))
-        except Exception:
-            meta_cache = {}
-
-    client_meta_cache: dict[str, dict] = {}
-    if client_meta_path.is_file():
-        try:
-            client_meta_cache = json.loads(client_meta_path.read_text(encoding="utf-8"))
-        except Exception:
-            client_meta_cache = {}
+    meta_cache: dict[str, dict] = safe_load_json(meta_cache_path, {})
+    client_meta_cache: dict[str, dict] = safe_load_json(client_meta_path, {})
 
     merged_meta: dict[str, dict] = {}
     merged_meta.update(client_meta_cache)
@@ -3624,16 +3983,26 @@ def download_selected_ids(
         target_label = "addons" if use_addons_root else ("addons\\workshop" if has_client else "_workshop_cache")
 
         if not force and d:
-            dest_up_to_date = _is_local_vpk_up_to_date(dest, wid, remote_updated, exp_size, merged_meta, is_cache_file=not has_client)
+            dest_up_to_date = _is_local_vpk_up_to_date(dest, wid, remote_updated, exp_size, merged_meta)
             cache_up_to_date = (
                 alt_cache is not None
-                and _is_local_vpk_up_to_date(alt_cache, wid, remote_updated, exp_size, merged_meta, is_cache_file=True)
+                and _is_local_vpk_up_to_date(alt_cache, wid, remote_updated, exp_size, merged_meta)
             )
-            if dest_up_to_date or cache_up_to_date:
+            if cache_up_to_date and not dest_up_to_date and has_client and alt_cache is not None:
+                # Copy up-to-date VPK from _workshop_cache into client dest instead of falsely skipping
+                try:
+                    tmp_c = dest.with_name(f".{dest.name}.{os.getpid()}.tmp")
+                    shutil.copy2(str(alt_cache), str(tmp_c))
+                    _atomic_replace_with_retry(tmp_c, dest)
+                    dest_up_to_date = True
+                    moved_cnt += 1
+                    log(f"  ({idx}/{len(clean_ids)}) [同步] [{wid}] {title} 已从离线缓存同步至客户端 ({target_label})。")
+                except OSError:
+                    dest_up_to_date = False
+            if dest_up_to_date:
                 # For subscribed items in addons\workshop\ (or _workshop_cache), backfill missing <wid>.jpg without re-downloading VPK!
-                img_target = dest if dest_up_to_date else alt_cache
-                if not use_addons_root and img_target is not None and preview_url and not img_target.with_suffix(".jpg").is_file():
-                    if download_preview_image(preview_url, img_target, force=False):
+                if not use_addons_root and preview_url and not dest.with_suffix(".jpg").is_file():
+                    if download_preview_image(preview_url, dest, force=False):
                         log(f"  ({idx}/{len(clean_ids)}) [补图] [{wid}] {title} VPK 已最新，已补下载预览图 ({wid}.jpg)。")
                         img_only_cnt += 1
                         continue
@@ -3701,10 +4070,10 @@ def download_selected_ids(
         dl_threads = clamp_download_threads(cfg.get("download_threads", DEFAULT_DOWNLOAD_THREADS))
 
         def _persist_meta_now() -> None:
-            meta_cache_path.write_text(json.dumps(meta_cache, ensure_ascii=False, indent=2), encoding="utf-8")
+            atomic_write_json(meta_cache_path, meta_cache, indent=2)
             if client_meta_path != meta_cache_path:
                 try:
-                    client_meta_path.write_text(json.dumps(client_meta_cache, ensure_ascii=False, indent=2), encoding="utf-8")
+                    atomic_write_json(client_meta_path, client_meta_cache, indent=2)
                 except Exception:
                     pass
 
@@ -3721,7 +4090,7 @@ def download_selected_ids(
                     if not is_gui_progress_mode():
                         log(f"    已同步预览图: {dest.with_suffix('.jpg').name}")
             if got_preview:
-                rep.finish(state="done", note="含封面", final_size=dest.stat().st_size)
+                rep.update_gui_note("含封面", final_size=dest.stat().st_size)
             # Remove stale unsubscribed duplicate in addons\workshop\ if we saved into addons\ root
             if has_client and it["use_addons_root"] and w not in sub_set and ws_p is not None:
                 if ws_p.is_file():
@@ -3754,10 +4123,10 @@ def download_selected_ids(
         )
 
     if ok_cnt > 0 or moved_cnt > 0:
-        meta_cache_path.write_text(json.dumps(meta_cache, ensure_ascii=False, indent=2), encoding="utf-8")
+        atomic_write_json(meta_cache_path, meta_cache, indent=2)
         if client_meta_path != meta_cache_path:
             try:
-                client_meta_path.write_text(json.dumps(client_meta_cache, ensure_ascii=False, indent=2), encoding="utf-8")
+                atomic_write_json(client_meta_path, client_meta_cache, indent=2)
             except Exception:
                 pass
 
@@ -3782,19 +4151,27 @@ def download_selected_ids(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="L4D2 Offline Workshop Updater & On-Demand Symlink Map Library Builder")
+    for _stream in (sys.stdout, sys.stderr):
+        if _stream is not None and hasattr(_stream, "reconfigure"):
+            try:
+                _stream.reconfigure(errors="replace")
+            except Exception:
+                pass
+
+    parser = argparse.ArgumentParser(description="L4D2 Offline Workshop Updater & On-Demand Hardlink Map Library Builder")
     parser.add_argument("--no-download", action="store_true", help="Skip downloading updates; rebuild index from local VPKs only")
     parser.add_argument("--check-only", action="store_true", help="Only check which Workshop items have updates without downloading")
     parser.add_argument("--list-subscriptions-json", type=str, default="", help="Inspect Steam account subscriptions & write JSON status file")
     parser.add_argument("--include-all-types", action="store_true", help="Include all Workshop types (weapons/survivors/sounds/UI/mods) in subscription scan")
     parser.add_argument("--account-id", type=str, default="", help="Steam 32-bit account ID for reading 550_subscriptions.vdf")
     parser.add_argument("--download-ids", type=str, default="", help="Comma-separated Workshop IDs to download/update")
+    parser.add_argument("--download-ids-file", type=str, default="", help="Path to JSON/text file containing Workshop IDs & runtime sub overrides")
     parser.add_argument("--runtime-sub-added", type=str, default="", help="Comma-separated Workshop IDs newly subscribed in current session")
     parser.add_argument("--runtime-sub-removed", type=str, default="", help="Comma-separated Workshop IDs newly unsubscribed in current session")
     parser.add_argument("--force", action="store_true", help="Force re-downloading even if local VPK is already up to date")
     parser.add_argument("--download-mode", type=str, default="", choices=["", "http", "steamcmd"], help="Download engine priority: http (multi-thread + resume) or steamcmd (domestic Steam CDN)")
     parser.add_argument("--threads", type=int, default=0, help="Number of HTTP Range download threads (1-16)")
-    parser.add_argument("--enable-cold-mode", action="store_true", help="Build symlink map library & switch server workshop junction to _empty")
+    parser.add_argument("--enable-cold-mode", action="store_true", help="Build hardlink map library & switch server workshop junction to _empty")
     parser.add_argument("--disable-cold-mode", action="store_true", help="Disable on-demand mode & clear server workshop junction (client addons untouched)")
     parser.add_argument("--no-client-reuse", action="store_true", help="Dedicated server mode: ignore client_left4dead2_dir and store/scan exclusively in library_root/_workshop_cache")
     parser.add_argument("--client-only", action="store_true", help="Client mode: scan/download exclusively against client_left4dead2_dir, ignoring server addons and _workshop_cache")
@@ -3827,15 +4204,21 @@ def main() -> int:
             include_all_types=bool(args.include_all_types),
         )
 
-    if args.download_ids:
+    if args.download_ids or args.download_ids_file:
         if not lib_str and client_dir is None:
             log("[错误] 尚未配置客户端目录或按需地图库路径，请先在界面中设置路径。")
             return 1
+        dl_ids = [w.strip() for w in args.download_ids.split(",") if w.strip().isdigit()]
         rt_add = {w.strip() for w in args.runtime_sub_added.split(",") if w.strip().isdigit()}
         rt_rem = {w.strip() for w in args.runtime_sub_removed.split(",") if w.strip().isdigit()}
+        if args.download_ids_file:
+            f_data = safe_load_json(Path(args.download_ids_file), {})
+            dl_ids.extend(str(w).strip() for w in (f_data.get("ids") or []) if str(w).strip().isdigit())
+            rt_add.update(str(w).strip() for w in (f_data.get("runtime_sub_added") or []) if str(w).strip().isdigit())
+            rt_rem.update(str(w).strip() for w in (f_data.get("runtime_sub_removed") or []) if str(w).strip().isdigit())
         return download_selected_ids(
             cfg,
-            args.download_ids.split(","),
+            dl_ids,
             force=bool(args.force),
             account_id=args.account_id,
             runtime_sub_added=rt_add,
@@ -3878,6 +4261,9 @@ def main() -> int:
             return 0
 
         if args.enable_cold_mode:
+            if _paths_same_dir(l4d2_dir, client_dir):
+                log("[错误] 服务端目录与客户端目录相同！为防止误将客户端 addons\\workshop 替换为 _empty 联接点，已中止开启按需模式。")
+                return 1
             if is_process_running("srcds.exe"):
                 log("[错误] 检测到 srcds.exe 正在运行！请先关闭服务器再切换为按需加载模式。")
                 return 1
@@ -3885,10 +4271,9 @@ def main() -> int:
             lib_root.mkdir(parents=True, exist_ok=True)
             empty_dir.mkdir(parents=True, exist_ok=True)
 
-            # On dedicated servers (server addons distinct from client addons), migrate server addons/*.vpk
-            # campaigns into _manual_cache and any real addons/workshop/* files into library caches so
-            # srcds.exe doesn't preload them and repoint_junction() can convert workshop safely (reversible).
-            if not _paths_same_dir(l4d2_dir, client_dir) and addons_dir.is_dir():
+            migrated_cnt = 0
+            ws_migrated = 0
+            if addons_dir.is_dir():
                 migrated_cnt = migrate_manual_maps(addons_dir, manual_cache_dir, manifest_path)
                 if migrated_cnt > 0:
                     log(f"  已将服务端 addons 内 {migrated_cnt} 个手动地图 VPK 移入冷库 _manual_cache（关闭冷加载时可自动还原）。")
@@ -3896,14 +4281,23 @@ def main() -> int:
                 if ws_migrated > 0:
                     log(f"  已将服务端 addons\\workshop 内 {ws_migrated} 个文件安全迁入地图库冷库（关闭冷加载时可自动还原）。")
 
-            rc = run_sync(cfg, do_download=not args.no_download, check_only=False)
+            rc = 1
+            try:
+                rc = run_sync(cfg, do_download=not args.no_download, check_only=False)
+            finally:
+                if rc != 0:
+                    # Rollback server migrations so server is never left half-migrated on error!
+                    if migrated_cnt > 0:
+                        restore_manual_maps(addons_dir, manual_cache_dir, manifest_path)
+                    if ws_migrated > 0:
+                        restore_workshop_dir_from_cold_mode(workshop_junction, lib_root, ws_manifest_path)
             if rc != 0:
                 return rc
 
             repoint_junction(workshop_junction, empty_dir)
-            cold_marker.write_text(f"enabled_at={datetime.now().isoformat()}\n", encoding="utf-8")
+            atomic_write_text(cold_marker, f"enabled_at={datetime.now().isoformat()}\n", encoding="utf-8")
             log(f"  已切换服务端 workshop 挂载点 -> {empty_dir}")
-            log("=== 按需加载模式已开启！客户端 addons 保持原样，服务端将在选图时通过软连接瞬时读取地图！===")
+            log("=== 按需加载模式已开启！客户端 addons 保持原样，服务端将在选图时通过硬链接瞬时读取地图！===")
             return 0
 
         # Normal sync (safe, non-destructive: does NOT change junction or client addons)

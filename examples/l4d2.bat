@@ -8,7 +8,8 @@ cd /d "%~dp0"
 :: ==============================================================================
 
 :: Optional: set path to steamcmd.exe for auto-updating SRCDS (leave empty to skip)
-set "STEAMCMD_EXE=D:\steamcmd\steamcmd.exe"
+:: Example: set "STEAMCMD_EXE=D:\steamcmd\steamcmd.exe"
+set "STEAMCMD_EXE="
 
 :: Optional: manually specify python.exe (leave empty to auto-detect from PATH)
 set "PY_EXE="
@@ -21,12 +22,21 @@ set "TICKRATE=100"
 
 if not defined PY_EXE (
     for /f "delims=" %%P in ('where python 2^>nul') do (
-        if not defined PY_EXE set "PY_EXE=%%~P"
+        if not defined PY_EXE (
+            echo "%%~P" | findstr /I /C:"\WindowsApps\" >nul
+            if errorlevel 1 (
+                "%%~P" -c "import sys; assert sys.version_info >= (3, 10)" >nul 2>&1
+                if not errorlevel 1 set "PY_EXE=%%~P"
+            )
+        )
     )
 )
 if not defined PY_EXE (
     for /f "delims=" %%P in ('py -3 -c "import sys; print(sys.executable)" 2^>nul') do (
-        if not defined PY_EXE set "PY_EXE=%%~P"
+        if not defined PY_EXE (
+            "%%~P" -c "import sys; assert sys.version_info >= (3, 10)" >nul 2>&1
+            if not errorlevel 1 set "PY_EXE=%%~P"
+        )
     )
 )
 

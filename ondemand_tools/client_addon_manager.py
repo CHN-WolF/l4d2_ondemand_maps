@@ -14,6 +14,7 @@ Features:
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import ctypes
 from ctypes import wintypes
 import json
@@ -22,8 +23,9 @@ import re
 import shutil
 import socket
 import struct
+import threading
 import time
-from dataclasses import dataclass, field
+import uuid
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -32,6 +34,17 @@ try:
 except ImportError:
     winreg = None
 
+from common_io import (
+    MAX_VPK_TREE_BYTES,
+    VPK_MAGIC_BYTES,
+    atomic_write_json,
+    decode_text_bytes,
+    is_reparse_point,
+    parse_addonlist_entries,
+    prune_addonlist_keys,
+    safe_load_json,
+    write_addonlist_preserving,
+)
 import sync_workshop_maps as sync_mod
 
 TOOLS_DIR = Path(__file__).resolve().parent
@@ -40,7 +53,9 @@ CLIENT_VPK_CACHE_PATH = TOOLS_DIR / "client_vpk_cache.json"
 CLIENT_PRESETS_PATH = TOOLS_DIR / "client_presets.json"
 CLIENT_META_CACHE_PATH = TOOLS_DIR / "client_meta_cache.json"
 
-VPK_CACHE_SCHEMA_VER = 2
+VPK_CACHE_SCHEMA_VER = 3
+_VPK_MEM_CACHE_MAX = 1500
+_LOCAL_PORT_PROBE_TTL = 30.0
 
 DEFAULT_CLIENT_CONFIG: dict = {
     "server_addr": "127.0.0.1:27015",
@@ -52,8 +67,57 @@ DEFAULT_CLIENT_CONFIG: dict = {
     "sub_scope": "all",  # "all" or "maps"
 }
 
-# In-memory cache of VPK conflict-relevant internal paths: {abs_path_lower: (sig, frozenset[str])}
-_VPK_TREE_MEM_CACHE: Dict[str, Tuple[str, frozenset[str]]] = {}
+# Thread-safe bounded LRU cache of VPK conflict-relevant internal paths: {abs_path_lower: (sig, frozenset[str])}
+_VPK_CACHE_LOCK = threading.Lock()
+_VPK_TREE_MEM_CACHE: OrderedDict[str, Tuple[str, frozenset[str]]] = OrderedDict()
+
+_PORT_PROBE_LOCK = threading.Lock()
+_PORT_PROBE_CACHE: Tuple[float, List[int]] = (0.0, [])
+
+# Private Win32 DLL handles (never mutate global ctypes.windll singletons)
+if os.name == "nt":
+    _USER32 = ctypes.WinDLL("user32", use_last_error=True)
+    _KERNEL32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    _USER32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    _USER32.GetClassNameW.restype = ctypes.c_int
+    _USER32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    _USER32.GetWindowThreadProcessId.restype = wintypes.DWORD
+    _USER32.EnumWindows.argtypes = [_WNDENUMPROC, wintypes.LPARAM]
+    _USER32.EnumWindows.restype = wintypes.BOOL
+    _USER32.SendMessageTimeoutW.argtypes = [
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+        wintypes.UINT,
+        wintypes.UINT,
+        ctypes.POINTER(ctypes.c_size_t),
+    ]
+    _USER32.SendMessageTimeoutW.restype = ctypes.c_size_t
+    _USER32.IsIconic.argtypes = [wintypes.HWND]
+    _USER32.IsIconic.restype = wintypes.BOOL
+    _USER32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    _USER32.ShowWindow.restype = wintypes.BOOL
+    _USER32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    _USER32.SetForegroundWindow.restype = wintypes.BOOL
+
+    _KERNEL32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    _KERNEL32.OpenProcess.restype = wintypes.HANDLE
+    _KERNEL32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    _KERNEL32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    _KERNEL32.CloseHandle.argtypes = [wintypes.HANDLE]
+    _KERNEL32.CloseHandle.restype = wintypes.BOOL
+else:
+    _USER32 = None
+    _KERNEL32 = None
+    _WNDENUMPROC = None
 
 # Harmless files that exist in virtually every addon or do not constitute real gameplay conflicts
 _IGNORED_ROOT_FILES = {
@@ -77,7 +141,6 @@ _IGNORED_ROOT_FILES = {
 _IGNORED_EXTS = {"bak", "tmp", "log", "url", "lnk", "db"}
 
 # Steam Workshop tag buckets for category inference
-_TAG_CAMPAIGN = {"campaigns", "co-op", "versus", "survival", "scavenge", "realism", "maps"}
 _TAG_WEAPON = {
     "weapons", "pistol", "rifle", "shotgun", "smg", "sniper", "melee", "magnum",
     "ak47", "m16", "awp", "grenade launcher", "items", "medkit", "molotov",
@@ -98,6 +161,25 @@ _TAG_UI = {"ui", "hud", "scripts", "mutations", "vscript", "menus", "fonts", "cr
 # Steam Client Path Detection & Client Config
 # =========================================================================
 
+def _expand_steam_libraries(steam_root: Path, candidates: List[Path]) -> None:
+    if steam_root not in candidates:
+        candidates.append(steam_root)
+    for rel_vdf in (steam_root / "steamapps" / "libraryfolders.vdf", steam_root / "config" / "libraryfolders.vdf"):
+        if not rel_vdf.is_file():
+            continue
+        try:
+            text = decode_text_bytes(rel_vdf.read_bytes())
+        except OSError:
+            continue
+        for m in re.finditer(r'"(?:path|\d+)"\s+"([^"]+)"', text, re.IGNORECASE):
+            raw_p = m.group(1).replace("\\\\", "\\").strip()
+            if not raw_p:
+                continue
+            lp = Path(os.path.normpath(raw_p))
+            if lp not in candidates:
+                candidates.append(lp)
+
+
 def detect_client_l4d2_dir() -> str:
     """Auto-detect Steam Left 4 Dead 2 left4dead2 directory via Windows Registry & libraryfolders.vdf."""
     candidates: List[Path] = []
@@ -106,24 +188,21 @@ def detect_client_l4d2_dir() -> str:
             for subkey in (r"Software\Valve\Steam", r"Software\WOW6432Node\Valve\Steam"):
                 try:
                     with winreg.OpenKey(reg_root, subkey) as key:
-                        val, _ = winreg.QueryValueEx(key, "SteamPath")
-                        steam_path = Path(os.path.normpath(str(val)))
-                        if steam_path not in candidates:
-                            candidates.append(steam_path)
-                        lib_vdf = steam_path / "steamapps" / "libraryfolders.vdf"
-                        if lib_vdf.is_file():
-                            text = lib_vdf.read_text(encoding="utf-8", errors="ignore")
-                            for m in re.finditer(r'"path"\s+"([^"]+)"', text):
-                                raw_p = m.group(1).replace("\\\\", "\\")
-                                lp = Path(os.path.normpath(raw_p))
-                                if lp not in candidates:
-                                    candidates.append(lp)
+                        for val_name in ("SteamPath", "InstallPath"):
+                            try:
+                                val, _ = winreg.QueryValueEx(key, val_name)
+                            except OSError:
+                                continue
+                            raw_val = str(val or "").strip()
+                            if not raw_val:
+                                continue
+                            steam_path = Path(os.path.normpath(raw_val))
+                            _expand_steam_libraries(steam_path, candidates)
+                            break
                 except OSError:
                     pass
 
-    default_steam = Path(r"C:\Program Files (x86)\Steam")
-    if default_steam not in candidates:
-        candidates.append(default_steam)
+    _expand_steam_libraries(Path(r"C:\Program Files (x86)\Steam"), candidates)
 
     for lib in candidates:
         p = lib / "steamapps" / "common" / "Left 4 Dead 2" / "left4dead2"
@@ -145,16 +224,11 @@ def _clamp_poll_interval(val) -> int:
 
 def load_client_config() -> dict:
     cfg = dict(DEFAULT_CLIENT_CONFIG)
-    if CLIENT_CONFIG_PATH.is_file():
-        try:
-            data = json.loads(CLIENT_CONFIG_PATH.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                # Migrate legacy default (5s before auto_reconnect existed) to the new 1s default
-                if "auto_reconnect" not in data and data.get("poll_interval_sec") == 5:
-                    data["poll_interval_sec"] = 1
-                cfg.update(data)
-        except Exception:
-            pass
+    data = safe_load_json(CLIENT_CONFIG_PATH, {}, backup_corrupt=True)
+    if data:
+        if "auto_reconnect" not in data and data.get("poll_interval_sec") == 5:
+            data["poll_interval_sec"] = 1
+        cfg.update(data)
     cfg["poll_interval_sec"] = _clamp_poll_interval(cfg.get("poll_interval_sec", 1))
     cfg["auto_reconnect"] = bool(cfg.get("auto_reconnect", True))
     return cfg
@@ -168,7 +242,7 @@ def save_client_config(updates: dict) -> dict:
                 cfg[k] = updates[k]
     cfg["poll_interval_sec"] = _clamp_poll_interval(cfg.get("poll_interval_sec", 1))
     cfg["auto_reconnect"] = bool(cfg.get("auto_reconnect", True))
-    CLIENT_CONFIG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+    atomic_write_json(CLIENT_CONFIG_PATH, cfg, indent=2)
     return cfg
 
 
@@ -178,43 +252,20 @@ def save_client_config(updates: dict) -> dict:
 
 def parse_addonlist(addonlist_path: Path) -> Dict[str, str]:
     """Read left4dead2/addonlist.txt into {normalized_rel_key_lower: '0'|'1'}."""
-    result: Dict[str, str] = {}
-    if not addonlist_path.is_file():
-        return result
-    text = sync_mod.decode_text_bytes(addonlist_path.read_bytes())
-    for line in text.splitlines():
-        m = re.match(r'^\s*"([^"]+\.vpk)"\s+"([01])"', line, re.IGNORECASE)
-        if m:
-            key = m.group(1).replace("/", "\\").lower()
-            result[key] = m.group(2)
-    return result
+    return parse_addonlist_entries(addonlist_path)
 
 
-def write_addonlist(left4dead2_dir: Path, entries: List[Tuple[str, bool]]) -> Path:
+def write_addonlist(
+    left4dead2_dir: Path,
+    entries: List[Tuple[str, bool]],
+    *,
+    managed_keys_lower: Optional[set[str]] = None,
+) -> Path:
     """
-    Safely write left4dead2/addonlist.txt with CRLF line endings.
+    Safely write left4dead2/addonlist.txt with CRLF line endings while preserving untouched entries.
     Creates a one-time addonlist.txt.bak backup if none exists yet.
     """
-    addonlist_path = left4dead2_dir / "addonlist.txt"
-    bak_path = left4dead2_dir / "addonlist.txt.bak"
-    if addonlist_path.is_file() and not bak_path.is_file():
-        try:
-            shutil.copy2(addonlist_path, bak_path)
-        except OSError:
-            pass
-
-    lines = ['"AddonList"', "{"]
-    for rel_key, enabled in entries:
-        val = "1" if enabled else "0"
-        lines.append(f'\t"{rel_key}"\t\t"{val}"')
-    lines.append("}")
-
-    tmp_path = left4dead2_dir / "addonlist.txt.tmp"
-    content = "\n".join(lines) + "\n"
-    with open(tmp_path, "w", encoding="utf-8", newline="\r\n") as f:
-        f.write(content)
-    os.replace(tmp_path, addonlist_path)
-    return addonlist_path
+    return write_addonlist_preserving(left4dead2_dir, entries, managed_keys_lower=managed_keys_lower)
 
 
 # =========================================================================
@@ -240,17 +291,29 @@ def _is_conflict_relevant_file(path_lower: str, name_lower: str, ext_lower: str)
             return False
     if path_lower.startswith("maps/soundcache") or fname == "sound.cache":
         return False
-    if name_lower in ("thumbs", ".ds_store"):
+    if fname in ("thumbs.db", ".ds_store"):
         return False
     return True
 
 
-def _extract_vpk_tree_and_meta(vpk_path: Path, need_conflict_paths: bool = False) -> dict:
+def _cache_put_vpk_paths(key_lower: str, sig: str, paths: frozenset[str]) -> None:
+    with _VPK_CACHE_LOCK:
+        _VPK_TREE_MEM_CACHE[key_lower] = (sig, paths)
+        _VPK_TREE_MEM_CACHE.move_to_end(key_lower)
+        while len(_VPK_TREE_MEM_CACHE) > _VPK_MEM_CACHE_MAX:
+            _VPK_TREE_MEM_CACHE.popitem(last=False)
+
+
+def _extract_vpk_tree_and_meta(
+    vpk_path: Path,
+    need_conflict_paths: bool = False,
+    mem_cache_sig: str = "",
+) -> dict:
     """
     Single-pass pure-Python VPK v1/v2 parser extracting:
     - bsps, missions (parsed dicts), addon_title, addon_author, addon_is_campaign
     - bucket counts for category inference
-    - optionally conflict-relevant internal file paths frozenset
+    - optionally conflict-relevant internal file paths frozenset (and populates _VPK_TREE_MEM_CACHE)
     """
     bsps: set[str] = set()
     mission_entries: list[tuple[str, int, int, int, bytes]] = []
@@ -265,148 +328,177 @@ def _extract_vpk_tree_and_meta(vpk_path: Path, need_conflict_paths: bool = False
         "other": 0,
     }
     total_files = 0
+    empty_res = {
+        "bsps": [],
+        "missions": [],
+        "addon_title": "",
+        "addon_author": "",
+        "addon_is_campaign": False,
+        "buckets": dict(bucket_counts),
+        "total_files": 0,
+        "conflict_paths": frozenset(),
+    }
 
     try:
         with open(vpk_path, "rb") as f:
+            file_size = os.fstat(f.fileno()).st_size
             sig = f.read(4)
-            if sig != b"\x34\x12\xaa\x55":
-                return {
-                    "bsps": [],
-                    "missions": [],
-                    "addon_title": "",
-                    "addon_author": "",
-                    "addon_is_campaign": False,
-                    "buckets": bucket_counts,
-                    "total_files": 0,
-                    "conflict_paths": frozenset(),
-                }
-            version, tree_size = struct.unpack("<II", f.read(8))
-            if version == 2:
-                f.read(16)
+            if sig != VPK_MAGIC_BYTES:
+                if mem_cache_sig:
+                    _cache_put_vpk_paths(str(vpk_path).lower(), mem_cache_sig, frozenset())
+                return empty_res
+            hdr = f.read(8)
+            if len(hdr) < 8:
+                return empty_res
+            version, tree_size = struct.unpack("<II", hdr)
+            if version not in (1, 2):
+                return empty_res
+            if version == 2 and len(f.read(16)) < 16:
+                return empty_res
             header_end = f.tell()
+            if tree_size > MAX_VPK_TREE_BYTES or header_end + tree_size > file_size:
+                return empty_res
             tree_data = f.read(tree_size)
-    except OSError:
-        return {
-            "bsps": [],
-            "missions": [],
-            "addon_title": "",
-            "addon_author": "",
-            "addon_is_campaign": False,
-            "buckets": bucket_counts,
-            "total_files": 0,
-            "conflict_paths": frozenset(),
-        }
+            if len(tree_data) < tree_size:
+                return empty_res
 
-    data_base = header_end + tree_size
-    pos = 0
-    tlen = len(tree_data)
+            data_base = header_end + tree_size
+            pos = 0
+            tlen = len(tree_data)
+            corrupt = False
 
-    while pos < tlen:
-        ext, pos = _read_cstring(tree_data, pos)
-        if not ext:
-            break
-        ext_l = ext.strip().lower()
-        while pos < tlen:
-            path, pos = _read_cstring(tree_data, pos)
-            if not path:
-                break
-            path_l = path.strip().replace("\\", "/").strip("/").lower()
-            while pos < tlen:
-                name, pos = _read_cstring(tree_data, pos)
-                if not name:
+            while pos < tlen and not corrupt:
+                ext, pos = _read_cstring(tree_data, pos)
+                if not ext:
                     break
-                if pos + 18 > tlen:
-                    pos = tlen
-                    break
-                _crc, preload_bytes, archive_idx, entry_off, entry_len, term = struct.unpack_from(
-                    "<IHHIIH", tree_data, pos
-                )
-                pos += 18
-                preload_data = b""
-                if preload_bytes > 0 and pos + preload_bytes <= tlen:
-                    preload_data = tree_data[pos : pos + preload_bytes]
-                    pos += preload_bytes
-                if term != 0xFFFF:
+                ext_l = ext.strip().lower()
+                while pos < tlen and not corrupt:
+                    path, pos = _read_cstring(tree_data, pos)
+                    if not path:
+                        break
+                    path_l = path.strip().replace("\\", "/").strip("/").lower()
+                    while pos < tlen:
+                        name, pos = _read_cstring(tree_data, pos)
+                        if not name:
+                            break
+                        if pos + 18 > tlen:
+                            corrupt = True
+                            break
+                        _crc, preload_bytes, archive_idx, entry_off, entry_len, term = struct.unpack_from(
+                            "<IHHIIH", tree_data, pos
+                        )
+                        pos += 18
+                        if preload_bytes > 0:
+                            if pos + preload_bytes > tlen:
+                                corrupt = True
+                                break
+                            preload_data = tree_data[pos : pos + preload_bytes]
+                            pos += preload_bytes
+                        else:
+                            preload_data = b""
+                        if term != 0xFFFF:
+                            corrupt = True
+                            break
+
+                        name_l = name.strip().lower()
+                        total_files += 1
+
+                        if ext_l == "bsp" and path_l == "maps":
+                            bsps.add(name_l)
+                        elif ext_l == "txt" and path_l == "missions":
+                            mission_entries.append((f"{name_l}.txt", archive_idx, entry_off, entry_len, preload_data))
+                        elif ext_l == "txt" and path_l in ("", " ") and name_l == "addoninfo":
+                            addoninfo_loc = (archive_idx, entry_off, entry_len, preload_data)
+
+                        if (
+                            path_l.startswith(("models/weapons", "models/v_models", "models/w_models/weapons", "materials/models/weapons", "materials/models/v_models"))
+                            or (path_l == "scripts" and name_l.startswith("weapon_"))
+                        ):
+                            bucket_counts["weapon"] += 1
+                        elif path_l.startswith(("models/survivors", "models/infected", "materials/models/survivors", "materials/models/infected")):
+                            bucket_counts["survivor"] += 1
+                        elif path_l.startswith("sound") or ext_l in ("wav", "mp3"):
+                            bucket_counts["sound"] += 1
+                        elif path_l.startswith(("resource/ui", "materials/vgui", "scripts/vscripts", "materials/hud", "scripts/talker")) or (
+                            path_l == "scripts" and (name_l.startswith("hud") or name_l.startswith("radialmenu"))
+                        ):
+                            bucket_counts["ui"] += 1
+                        elif path_l not in ("", " "):
+                            bucket_counts["other"] += 1
+
+                        if need_conflict_paths and _is_conflict_relevant_file(path_l, name_l, ext_l):
+                            rel_internal = f"{path_l}/{name_l}.{ext_l}" if path_l not in ("", " ") else f"{name_l}.{ext_l}"
+                            conflict_paths.add(rel_internal)
+
+            def _read_entry(loc) -> bytes:
+                archive_idx, rel_off, entry_len, preload_data = loc
+                if entry_len <= 0:
+                    return preload_data
+                read_len = min(entry_len, 262144)
+                if archive_idx == 0x7FFF:
+                    abs_off = data_base + rel_off
+                    if abs_off + read_len > file_size:
+                        read_len = max(0, file_size - abs_off)
+                    if read_len <= 0:
+                        return preload_data
+                    f.seek(abs_off)
+                    return preload_data + f.read(read_len)
+                # Multi-archive support (*_dir.vpk -> *_000.vpk)
+                stem = vpk_path.stem
+                if stem.lower().endswith("_dir"):
+                    part_p = vpk_path.with_name(f"{stem[:-4]}_{archive_idx:03d}{vpk_path.suffix}")
+                    if part_p.is_file():
+                        try:
+                            with open(part_p, "rb") as pf:
+                                pf.seek(rel_off)
+                                return preload_data + pf.read(read_len)
+                        except OSError:
+                            pass
+                return preload_data
+
+            addon_title = ""
+            addon_author = ""
+            addon_is_campaign = False
+            if addoninfo_loc is not None:
+                raw_ai = _read_entry(addoninfo_loc)
+                if raw_ai:
+                    ai_text = decode_text_bytes(raw_ai)
+                    kv = sync_mod.parse_kv(ai_text)
+                    body = None
+                    for _, v in kv:
+                        if isinstance(v, list):
+                            body = v
+                            break
+                    if body is not None:
+                        v_title = sync_mod.kv_get_first(body, "addontitle")
+                        v_author = sync_mod.kv_get_first(body, "addonauthor")
+                        v_camp = sync_mod.kv_get_first(body, "addoncontent_campaign")
+                        addon_title = str(v_title).strip() if isinstance(v_title, str) else ""
+                        addon_author = str(v_author).strip() if isinstance(v_author, str) else ""
+                        camp_flag = str(v_camp).strip().lower() if isinstance(v_camp, str) else "0"
+                        addon_is_campaign = camp_flag not in ("", "0", "false", "no")
+
+            parsed_missions: list[dict] = []
+            for m_fname, arch_idx, rel_off, entry_len, preload_data in mission_entries:
+                raw_m = _read_entry((arch_idx, rel_off, entry_len, preload_data))
+                if not raw_m:
                     continue
+                m_obj = sync_mod.parse_mission_text(decode_text_bytes(raw_m), m_fname)
+                if m_obj is not None:
+                    parsed_missions.append({
+                        "name": m_obj.name,
+                        "display_title": m_obj.display_title,
+                        "chapters": [[c[0], c[1]] for c in m_obj.chapters],
+                        "all_maps": sorted(m_obj.all_maps),
+                        "modes": list(m_obj.modes),
+                        "source_mission_file": m_obj.source_mission_file,
+                    })
+    except (OSError, struct.error, MemoryError):
+        return empty_res
 
-                name_l = name.strip().lower()
-                total_files += 1
-
-                if ext_l == "bsp" and path_l == "maps":
-                    bsps.add(name_l)
-                elif ext_l == "txt" and path_l == "missions":
-                    mission_entries.append((f"{name_l}.txt", archive_idx, data_base + entry_off, entry_len, preload_data))
-                elif ext_l == "txt" and path_l in ("", " ") and name_l == "addoninfo":
-                    addoninfo_loc = (archive_idx, data_base + entry_off, entry_len, preload_data)
-
-                # Category signals from internal path
-                if (
-                    path_l.startswith(("models/weapons", "models/v_models", "models/w_models/weapons", "materials/models/weapons", "materials/models/v_models"))
-                    or (path_l == "scripts" and name_l.startswith("weapon_"))
-                ):
-                    bucket_counts["weapon"] += 1
-                elif path_l.startswith(("models/survivors", "models/infected", "materials/models/survivors", "materials/models/infected")):
-                    bucket_counts["survivor"] += 1
-                elif path_l.startswith("sound") or ext_l in ("wav", "mp3"):
-                    bucket_counts["sound"] += 1
-                elif path_l.startswith(("resource/ui", "materials/vgui", "scripts/vscripts", "materials/hud", "scripts/talker")) or (
-                    path_l == "scripts" and (name_l.startswith("hud") or name_l.startswith("radialmenu"))
-                ):
-                    bucket_counts["ui"] += 1
-                elif path_l not in ("", " "):
-                    bucket_counts["other"] += 1
-
-                if need_conflict_paths and _is_conflict_relevant_file(path_l, name_l, ext_l):
-                    rel_internal = f"{path_l}/{name_l}.{ext_l}" if path_l not in ("", " ") else f"{name_l}.{ext_l}"
-                    conflict_paths.add(rel_internal)
-
-    def _read_entry(loc) -> bytes:
-        archive_idx, abs_off, entry_len, preload_data = loc
-        if archive_idx != 0x7FFF:
-            return preload_data
-        if entry_len <= 0:
-            return preload_data
-        try:
-            with open(vpk_path, "rb") as f:
-                f.seek(abs_off)
-                return preload_data + f.read(min(entry_len, 262144))
-        except OSError:
-            return preload_data
-
-    addon_title = ""
-    addon_author = ""
-    addon_is_campaign = False
-    if addoninfo_loc is not None:
-        raw_ai = _read_entry(addoninfo_loc)
-        if raw_ai:
-            ai_text = sync_mod.decode_text_bytes(raw_ai)
-            kv = sync_mod.parse_kv(ai_text)
-            body = None
-            for _, v in kv:
-                if isinstance(v, list):
-                    body = v
-                    break
-            if body is not None:
-                addon_title = str(sync_mod.kv_get_first(body, "addontitle") or "").strip()
-                addon_author = str(sync_mod.kv_get_first(body, "addonauthor") or "").strip()
-                camp_flag = str(sync_mod.kv_get_first(body, "addoncontent_campaign") or "0").strip()
-                addon_is_campaign = camp_flag not in ("", "0", "false", "False")
-
-    parsed_missions: list[dict] = []
-    for m_fname, arch_idx, abs_off, entry_len, preload_data in mission_entries:
-        raw_m = _read_entry((arch_idx, abs_off, entry_len, preload_data))
-        if not raw_m:
-            continue
-        m_obj = sync_mod.parse_mission_text(sync_mod.decode_text_bytes(raw_m), m_fname)
-        if m_obj is not None:
-            parsed_missions.append({
-                "name": m_obj.name,
-                "display_title": m_obj.display_title,
-                "chapters": [[c[0], c[1]] for c in m_obj.chapters],
-                "all_maps": sorted(m_obj.all_maps),
-                "modes": list(m_obj.modes),
-                "source_mission_file": m_obj.source_mission_file,
-            })
+    frozen_conflicts = frozenset(conflict_paths)
+    if need_conflict_paths and mem_cache_sig:
+        _cache_put_vpk_paths(str(vpk_path).lower(), mem_cache_sig, frozen_conflicts)
 
     return {
         "bsps": sorted(bsps),
@@ -416,61 +508,26 @@ def _extract_vpk_tree_and_meta(vpk_path: Path, need_conflict_paths: bool = False
         "addon_is_campaign": addon_is_campaign,
         "buckets": bucket_counts,
         "total_files": total_files,
-        "conflict_paths": frozenset(conflict_paths),
+        "conflict_paths": frozen_conflicts,
     }
 
 
-def get_vpk_conflict_paths(vpk_path: Path, sig: str) -> frozenset[str]:
-    """Return cached conflict-relevant internal paths for a single VPK (in-memory by mtime:size)."""
+def get_vpk_conflict_paths(vpk_path: Path, sig: str = "") -> frozenset[str]:
+    """Return cached conflict-relevant internal paths for a single VPK (in-memory by mtime_ns:size)."""
+    if not sig:
+        try:
+            st = vpk_path.stat()
+            sig = f"{st.st_mtime_ns}:{st.st_size}"
+        except OSError:
+            return frozenset()
     key = str(vpk_path).lower()
-    hit = _VPK_TREE_MEM_CACHE.get(key)
-    if hit is not None and hit[0] == sig:
-        return hit[1]
-
-    paths: set[str] = set()
-    try:
-        with open(vpk_path, "rb") as f:
-            if f.read(4) != b"\x34\x12\xaa\x55":
-                res = frozenset()
-                _VPK_TREE_MEM_CACHE[key] = (sig, res)
-                return res
-            version, tree_size = struct.unpack("<II", f.read(8))
-            if version == 2:
-                f.read(16)
-            tree_data = f.read(tree_size)
-    except OSError:
-        return frozenset()
-
-    pos = 0
-    tlen = len(tree_data)
-    while pos < tlen:
-        ext, pos = _read_cstring(tree_data, pos)
-        if not ext:
-            break
-        ext_l = ext.strip().lower()
-        while pos < tlen:
-            path, pos = _read_cstring(tree_data, pos)
-            if not path:
-                break
-            path_l = path.strip().replace("\\", "/").strip("/").lower()
-            while pos < tlen:
-                name, pos = _read_cstring(tree_data, pos)
-                if not name:
-                    break
-                if pos + 18 > tlen:
-                    pos = tlen
-                    break
-                _crc, preload_bytes, _arch, _off, _len, term = struct.unpack_from("<IHHIIH", tree_data, pos)
-                pos += 18 + (preload_bytes if preload_bytes > 0 and pos + 18 + preload_bytes <= tlen else 0)
-                if term != 0xFFFF:
-                    continue
-                name_l = name.strip().lower()
-                if _is_conflict_relevant_file(path_l, name_l, ext_l):
-                    paths.add(f"{path_l}/{name_l}.{ext_l}" if path_l not in ("", " ") else f"{name_l}.{ext_l}")
-
-    res = frozenset(paths)
-    _VPK_TREE_MEM_CACHE[key] = (sig, res)
-    return res
+    with _VPK_CACHE_LOCK:
+        hit = _VPK_TREE_MEM_CACHE.get(key)
+        if hit is not None and hit[0] == sig:
+            _VPK_TREE_MEM_CACHE.move_to_end(key)
+            return hit[1]
+    res = _extract_vpk_tree_and_meta(vpk_path, need_conflict_paths=True, mem_cache_sig=sig)
+    return res["conflict_paths"]
 
 
 def infer_category(
@@ -496,19 +553,20 @@ def infer_category(
     ui_cnt = int(buckets.get("ui", 0) or 0)
     oth_cnt = int(buckets.get("other", 0) or 0)
 
-    if w_cnt > 0 and w_cnt >= s_cnt:
-        return "weapon"
-    if s_cnt > 0 and s_cnt > w_cnt:
-        return "survivor"
-
     # Multi-part campaign asset packs (e.g. "Unattainable Part 2 / Part 3", "Pack-2", "2/3")
-    # often carry only textures/models/sounds with no .bsp or 'Campaigns' tag.
+    # often carry only textures/models/sounds with no .bsp or 'Campaigns' tag (even if a few weapon/survivor assets exist).
     if (
         not (tags_l & _TAG_WEAPON)
         and not (tags_l & _TAG_SURVIVOR)
         and sync_mod.is_multipart_campaign_title(title, addon_title, filename)
+        and oth_cnt >= (w_cnt + s_cnt)
     ):
         return "campaign"
+
+    if w_cnt > 0 and w_cnt >= s_cnt:
+        return "weapon"
+    if s_cnt > 0 and s_cnt > w_cnt:
+        return "survivor"
 
     if ui_cnt > 0 and ui_cnt >= max(snd_cnt, oth_cnt // 2):
         return "ui"
@@ -599,11 +657,18 @@ def detect_enabled_conflicts(items: List[dict], max_pairs: int = 200) -> dict:
     for rel_internal, owners in file_owners.items():
         if len(owners) < 2:
             continue
-        n = min(len(owners), 16)
+        # Prioritize non-campaign mods ahead of campaigns and keep up to 32 distinct owners
+        if len(owners) > 32:
+            mods_first = [o for o in owners if not o.get("is_campaign")]
+            camps_rest = [o for o in owners if o.get("is_campaign")]
+            eff_owners = (mods_first + camps_rest)[:32]
+        else:
+            eff_owners = owners
+        n = len(eff_owners)
         for i in range(n):
             for j in range(i + 1, n):
-                a = owners[i]
-                b = owners[j]
+                a = eff_owners[i]
+                b = eff_owners[j]
                 ga = a.get("group_key") or ""
                 gb = b.get("group_key") or ""
                 if ga and ga == gb:
@@ -641,14 +706,8 @@ def detect_enabled_conflicts(items: List[dict], max_pairs: int = 200) -> dict:
         b["conflict_count"] += cnt
         a["conflicts_with_total"] += 1
         b["conflicts_with_total"] += 1
-        if len(a["conflicts_with"]) < 8:
-            a["conflicts_with"].append({"rel_key": k2, "title": b["title"], "count": cnt})
-        if len(b["conflicts_with"]) < 8:
-            b["conflicts_with"].append({"rel_key": k1, "title": a["title"], "count": cnt})
 
-        # Sort priority: mod_conflict first (0), then campaign_overlap (1), then highest overlap count
         prio = 0 if kind == "mod_conflict" else 1
-        # Prefer showing high-risk paths first in sample_files
         high_samples = [fp for fp in files_sorted if _is_high_risk_conflict_path(fp)]
         other_samples = [fp for fp in files_sorted if not _is_high_risk_conflict_path(fp)]
         samples = (high_samples + other_samples)[:18]
@@ -674,6 +733,16 @@ def detect_enabled_conflicts(items: List[dict], max_pairs: int = 200) -> dict:
         ))
 
     all_pairs_meta.sort(key=lambda x: (x[0], x[1], x[2], x[3]))
+    # Populate per-item conflicts_with AFTER sorting by severity so mod_conflicts are never hidden
+    for _prio, _neg_cnt, k1, k2, meta in all_pairs_meta:
+        a = by_rel_key[k1]
+        b = by_rel_key[k2]
+        cnt = meta["overlap_count"]
+        if len(a["conflicts_with"]) < 8:
+            a["conflicts_with"].append({"rel_key": k2, "title": b["title"], "count": cnt})
+        if len(b["conflicts_with"]) < 8:
+            b["conflicts_with"].append({"rel_key": k1, "title": a["title"], "count": cnt})
+
     pairs_out = [x[4] for x in all_pairs_meta[:max_pairs]]
 
     return {
@@ -708,19 +777,63 @@ def scan_client_addons(
             "error_key": "client_bad_dir",
             "items": [],
             "groups": [],
-            "conflicts": {"pair_count": 0, "addon_count": 0, "pairs": []},
-            "stats": {"total": 0, "campaigns": 0, "campaign_groups": 0, "mods": 0, "enabled": 0, "conflicts": 0},
+            "conflicts": {
+                "pair_count": 0,
+                "shown_count": 0,
+                "mod_conflict_count": 0,
+                "campaign_overlap_count": 0,
+                "addon_count": 0,
+                "pairs": [],
+            },
+            "stats": {
+                "total": 0,
+                "campaigns": 0,
+                "campaign_groups": 0,
+                "mods": 0,
+                "enabled": 0,
+                "conflicts": 0,
+                "conflicted_addons": 0,
+            },
         }
 
-    # Load disk VPK cache
+    # Guard against accidentally pointing client dir to an on-demand server junction dir
+    ws_dir = addons_dir / "workshop"
+    if is_reparse_point(ws_dir):
+        return {
+            "ok": False,
+            "error_key": "client_bad_dir",
+            "is_server_junction": True,
+            "items": [],
+            "groups": [],
+            "conflicts": {
+                "pair_count": 0,
+                "shown_count": 0,
+                "mod_conflict_count": 0,
+                "campaign_overlap_count": 0,
+                "addon_count": 0,
+                "pairs": [],
+            },
+            "stats": {
+                "total": 0,
+                "campaigns": 0,
+                "campaign_groups": 0,
+                "mods": 0,
+                "enabled": 0,
+                "conflicts": 0,
+                "conflicted_addons": 0,
+            },
+        }
+
+    dir_scope = os.path.normcase(os.path.abspath(str(l4d2_dir)))
+
+    # Load disk VPK cache scoped by client directory
+    raw_cache_root = safe_load_json(CLIENT_VPK_CACHE_PATH, {})
+    scoped_caches: dict = {}
     disk_cache: dict = {}
-    if CLIENT_VPK_CACHE_PATH.is_file():
-        try:
-            raw = json.loads(CLIENT_VPK_CACHE_PATH.read_text(encoding="utf-8"))
-            if isinstance(raw, dict) and raw.get("_schema") == VPK_CACHE_SCHEMA_VER:
-                disk_cache = raw.get("entries") or {}
-        except Exception:
-            disk_cache = {}
+    if raw_cache_root.get("_schema") == VPK_CACHE_SCHEMA_VER and isinstance(raw_cache_root.get("dirs"), dict):
+        scoped_caches = raw_cache_root["dirs"]
+        if isinstance(scoped_caches.get(dir_scope), dict):
+            disk_cache = scoped_caches[dir_scope]
 
     extra_meta_paths: List[Path] = []
     if library_root and Path(library_root).is_dir():
@@ -728,32 +841,36 @@ def scan_client_addons(
     meta_cache = _load_merged_meta_cache(extra_meta_paths)
 
     custom_groups: dict[str, str] = {}
-    cg_path = TOOLS_DIR / "custom_groups.json"
-    if cg_path.is_file():
-        try:
-            data = json.loads(cg_path.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                custom_groups = data
-        except Exception:
-            pass
+    cg_raw = safe_load_json(TOOLS_DIR / "custom_groups.json", {})
+    if isinstance(cg_raw, dict):
+        custom_groups = {str(k): str(v) for k, v in cg_raw.items() if isinstance(v, str)}
 
     current_states = parse_addonlist(l4d2_dir / "addonlist.txt")
 
-    # Collect VPKs from addons/*.vpk and addons/workshop/*.vpk
-    vpk_files: List[Tuple[str, Path, str]] = []  # (rel_key, full_path, source_kind)
-    for fn in sorted(os.listdir(addons_dir)):
-        if fn.lower().endswith(".vpk"):
-            full = addons_dir / fn
+    def _collect_dir_vpks(directory: Path, prefix: str, src_kind: str) -> List[Tuple[str, Path, str]]:
+        out_list: List[Tuple[str, Path, str]] = []
+        try:
+            names = sorted(os.listdir(directory))
+        except OSError:
+            return out_list
+        lower_names = {n.lower() for n in names}
+        for fn in names:
+            fn_l = fn.lower()
+            if not fn_l.endswith(".vpk"):
+                continue
+            # Skip multi-archive companion chunks (foo_000.vpk) when foo_dir.vpk exists
+            m_chunk = re.match(r"^(.+)_(\d{3})\.vpk$", fn_l)
+            if m_chunk and f"{m_chunk.group(1)}_dir.vpk" in lower_names:
+                continue
+            full = directory / fn
             if full.is_file():
-                vpk_files.append((fn, full, "manual"))
+                out_list.append((f"{prefix}{fn}", full, src_kind))
+        return out_list
 
-    ws_dir = addons_dir / "workshop"
+    # Collect VPKs from addons/*.vpk and addons/workshop/*.vpk
+    vpk_files: List[Tuple[str, Path, str]] = _collect_dir_vpks(addons_dir, "", "manual")
     if ws_dir.is_dir():
-        for fn in sorted(os.listdir(ws_dir)):
-            if fn.lower().endswith(".vpk"):
-                full = ws_dir / fn
-                if full.is_file():
-                    vpk_files.append((f"workshop\\{fn}", full, "workshop"))
+        vpk_files.extend(_collect_dir_vpks(ws_dir, "workshop\\", "workshop"))
 
     new_disk_cache: dict = {}
     raw_records: List[dict] = []
@@ -765,7 +882,10 @@ def scan_client_addons(
     for m_wid, m_info in meta_cache.items():
         if not str(m_wid).isdigit() or not isinstance(m_info, dict):
             continue
-        msz = int(m_info.get("file_size") or 0)
+        try:
+            msz = int(m_info.get("file_size") or 0)
+        except (TypeError, ValueError):
+            msz = 0
         if msz > 0:
             meta_by_size.setdefault(msz, []).append((str(m_wid), m_info))
 
@@ -774,14 +894,19 @@ def scan_client_addons(
             st = full.stat()
         except OSError:
             continue
-        sig = f"{int(st.st_mtime)}:{st.st_size}"
+        sig = f"{st.st_mtime_ns}:{st.st_size}"
         key_lower = rel_key.lower()
         cached = disk_cache.get(key_lower)
+        is_enabled_cur = current_states.get(key_lower, "1") == "1"
 
         if isinstance(cached, dict) and cached.get("sig") == sig:
             parsed = cached
         else:
-            parsed_raw = _extract_vpk_tree_and_meta(full, need_conflict_paths=False)
+            parsed_raw = _extract_vpk_tree_and_meta(
+                full,
+                need_conflict_paths=is_enabled_cur,
+                mem_cache_sig=sig,
+            )
             parsed = {
                 "sig": sig,
                 "bsps": parsed_raw["bsps"],
@@ -795,36 +920,43 @@ def scan_client_addons(
 
         new_disk_cache[key_lower] = parsed
 
-        wid = full.stem if full.stem.isdigit() else ""
+        wid = full.stem if (full.stem.isascii() and full.stem.isdigit()) else ""
         if not wid and st.st_size in meta_by_size:
             cands = meta_by_size[st.st_size]
-            if len(cands) == 1:
+            low_name = full.name.lower()
+            low_addon = str(parsed.get("addon_title") or "").strip().lower()
+            for c_wid, c_info in cands:
+                c_fn = str(c_info.get("filename") or "").strip().lower()
+                c_ti = str(c_info.get("title") or "").strip().lower()
+                if (c_fn and Path(c_fn).name == low_name) or (low_addon and c_ti and (low_addon in c_ti or c_ti in low_addon)):
+                    wid = c_wid
+                    break
+            if not wid and len(cands) == 1 and st.st_size >= 1024 * 1024:
                 wid = cands[0][0]
-            else:
-                low_name = full.name.lower()
-                low_addon = str(parsed.get("addon_title") or "").strip().lower()
-                for c_wid, c_info in cands:
-                    c_fn = str(c_info.get("filename") or "").strip().lower()
-                    c_ti = str(c_info.get("title") or "").strip().lower()
-                    if (c_fn and Path(c_fn).name == low_name) or (low_addon and c_ti and (low_addon in c_ti or c_ti in low_addon)):
-                        wid = c_wid
-                        break
         ws_meta = meta_cache.get(wid, {}) if wid else {}
         ws_title = str(ws_meta.get("title") or "").strip()
         ws_creator = str(ws_meta.get("creator") or "").strip()
         ws_filename = str(ws_meta.get("filename") or "").strip()
-        ws_tags = list(ws_meta.get("tags") or [])
+        raw_tags = ws_meta.get("tags")
+        ws_tags = [str(t) for t in raw_tags] if isinstance(raw_tags, list) else []
 
         # Rehydrate sync_mod.MissionParsed list for 5-signal grouper
         missions_objs: List[sync_mod.MissionParsed] = []
         for md in parsed.get("missions") or []:
+            if not isinstance(md, dict):
+                continue
+            chaps = [
+                (str(c[0]), str(c[1]))
+                for c in (md.get("chapters") or [])
+                if isinstance(c, (list, tuple)) and len(c) >= 2
+            ]
             missions_objs.append(
                 sync_mod.MissionParsed(
                     name=str(md.get("name") or ""),
                     display_title=str(md.get("display_title") or ""),
-                    chapters=[(str(c[0]), str(c[1])) for c in (md.get("chapters") or [])],
-                    all_maps=set(md.get("all_maps") or []),
-                    modes=list(md.get("modes") or []),
+                    chapters=chaps,
+                    all_maps={str(x) for x in (md.get("all_maps") or [])},
+                    modes=[str(x) for x in (md.get("modes") or [])],
                     source_mission_file=str(md.get("source_mission_file") or ""),
                 )
             )
@@ -911,11 +1043,13 @@ def scan_client_addons(
         raw_records.append(rec)
         record_by_path[full] = rec
 
-    # Persist lightweight VPK metadata cache
+    # Persist lightweight VPK metadata cache atomically scoped by dir
     try:
-        CLIENT_VPK_CACHE_PATH.write_text(
-            json.dumps({"_schema": VPK_CACHE_SCHEMA_VER, "entries": new_disk_cache}, ensure_ascii=False),
-            encoding="utf-8",
+        scoped_caches[dir_scope] = new_disk_cache
+        atomic_write_json(
+            CLIENT_VPK_CACHE_PATH,
+            {"_schema": VPK_CACHE_SCHEMA_VER, "dirs": scoped_caches},
+            indent=None,
         )
     except Exception:
         pass
@@ -1055,11 +1189,12 @@ def scan_client_addons(
             })
 
     # Standalone map VPKs (have .bsp or campaign tag/title, didn't merge into any multi-part group)
+    used_group_keys: set[str] = {g["key"] for g in groups_out}
     for r in raw_records:
         r.pop("_ws_creator", None)
         r.pop("_ws_filename", None)
         if r["is_campaign"] and not r["group_key"]:
-            gkey = f"solo_{re.sub(r'[^a-zA-Z0-9_-]+', '_', r['filename'].lower())}"
+            gkey = sync_mod.make_safe_key(f"solo_{r['rel_key']}", used_group_keys)
             r["group_key"] = gkey
             r["group_title"] = r["title"]
             r["group_size"] = 1
@@ -1129,65 +1264,48 @@ class _COPYDATASTRUCT(ctypes.Structure):
     ]
 
 
+_WM_COPYDATA = 0x004A
+_SMTO_NORMAL = 0x0000
+_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+_SW_RESTORE = 9
+
+
 def find_l4d2_client_hwnd() -> int:
     """
     Find the native Valve001 window belonging specifically to left4dead2.exe
     (ignores other Source games or srcds.exe). Pure Win32 ctypes, <0.5ms.
     """
-    if os.name != "nt":
+    if os.name != "nt" or _USER32 is None or _KERNEL32 is None or _WNDENUMPROC is None:
         return 0
     try:
-        user32 = ctypes.windll.user32
-        kernel32 = ctypes.windll.kernel32
-        user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
-        user32.GetClassNameW.restype = ctypes.c_int
-        user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
-        user32.GetWindowThreadProcessId.restype = wintypes.DWORD
-        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-        kernel32.OpenProcess.restype = wintypes.HANDLE
-        kernel32.QueryFullProcessImageNameW.argtypes = [
-            wintypes.HANDLE,
-            wintypes.DWORD,
-            wintypes.LPWSTR,
-            ctypes.POINTER(wintypes.DWORD),
-        ]
-        kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
-        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-        kernel32.CloseHandle.restype = wintypes.BOOL
-
-        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
         found_hwnd = 0
-
-        WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
         def _cb(hwnd, _lparam):
             nonlocal found_hwnd
             cls_buf = ctypes.create_unicode_buffer(64)
-            if user32.GetClassNameW(hwnd, cls_buf, 64) <= 0:
+            if _USER32.GetClassNameW(hwnd, cls_buf, 64) <= 0:
                 return True
             if cls_buf.value != "Valve001":
                 return True
             pid = wintypes.DWORD(0)
-            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            _USER32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
             if not pid.value:
                 return True
-            hproc = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
+            hproc = _KERNEL32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
             if not hproc:
                 return True
             try:
                 path_buf = ctypes.create_unicode_buffer(512)
                 size = wintypes.DWORD(512)
-                if kernel32.QueryFullProcessImageNameW(hproc, 0, path_buf, ctypes.byref(size)):
+                if _KERNEL32.QueryFullProcessImageNameW(hproc, 0, path_buf, ctypes.byref(size)):
                     if Path(path_buf.value).name.lower() == "left4dead2.exe":
                         found_hwnd = int(hwnd)
                         return False
             finally:
-                kernel32.CloseHandle(hproc)
+                _KERNEL32.CloseHandle(hproc)
             return True
 
-        user32.EnumWindows.argtypes = [WNDENUMPROC, wintypes.LPARAM]
-        user32.EnumWindows.restype = wintypes.BOOL
-        user32.EnumWindows(WNDENUMPROC(_cb), 0)
+        _USER32.EnumWindows(_WNDENUMPROC(_cb), 0)
         return found_hwnd
     except Exception:
         return 0
@@ -1199,7 +1317,7 @@ def send_l4d2_client_command(command: str, timeout_ms: int = 1500, restore_windo
     WM_COPYDATA (Valve001 -> Cbuf_AddText) IPC channel. No launch flags or injection needed.
     Returns (ok, reason) where reason is 'ok' | 'not_running' | 'access_denied' | 'timeout' | 'error'.
     """
-    if os.name != "nt":
+    if os.name != "nt" or _USER32 is None:
         return False, "not_windows"
     cmd_clean = re.sub(r"[\r\n]+", "; ", str(command or "")).strip()
     if not cmd_clean:
@@ -1210,31 +1328,6 @@ def send_l4d2_client_command(command: str, timeout_ms: int = 1500, restore_windo
         return False, "not_running"
 
     try:
-        user32 = ctypes.windll.user32
-        kernel32 = ctypes.windll.kernel32
-        user32.SendMessageTimeoutW.argtypes = [
-            wintypes.HWND,
-            wintypes.UINT,
-            wintypes.WPARAM,
-            wintypes.LPARAM,
-            wintypes.UINT,
-            wintypes.UINT,
-            ctypes.POINTER(ctypes.c_size_t),
-        ]
-        user32.SendMessageTimeoutW.restype = ctypes.c_size_t
-        user32.IsIconic.argtypes = [wintypes.HWND]
-        user32.IsIconic.restype = wintypes.BOOL
-        user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
-        user32.ShowWindow.restype = wintypes.BOOL
-        user32.SetForegroundWindow.argtypes = [wintypes.HWND]
-        user32.SetForegroundWindow.restype = wintypes.BOOL
-
-        WM_COPYDATA = 0x004A
-        # Use SMTO_NORMAL (0x0000) with explicit timeout_ms instead of SMTO_ABORTIFHUNG:
-        # during map transitions or large multi-part VPK mounts, L4D2's main thread can
-        # legitimately block for 1-4 seconds before pumping WM_COPYDATA.
-        SMTO_NORMAL = 0x0000
-
         raw_bytes = cmd_clean.encode("utf-8", errors="ignore") + b"\x00"
         buf = ctypes.create_string_buffer(raw_bytes, len(raw_bytes))
         cds = _COPYDATASTRUCT()
@@ -1243,18 +1336,18 @@ def send_l4d2_client_command(command: str, timeout_ms: int = 1500, restore_windo
         cds.lpData = ctypes.cast(buf, ctypes.c_void_p)
 
         result = ctypes.c_size_t(0)
-        kernel32.SetLastError(0)
-        ok = user32.SendMessageTimeoutW(
+        ctypes.set_last_error(0)
+        ok = _USER32.SendMessageTimeoutW(
             wintypes.HWND(hwnd),
-            WM_COPYDATA,
+            _WM_COPYDATA,
             0,
             ctypes.addressof(cds),
-            SMTO_NORMAL,
+            _SMTO_NORMAL,
             int(timeout_ms),
             ctypes.byref(result),
         )
         if not ok:
-            err = kernel32.GetLastError()
+            err = ctypes.get_last_error()
             if err == 5:
                 return False, "access_denied"
             if err in (0, 1460):  # ERROR_TIMEOUT
@@ -1263,10 +1356,9 @@ def send_l4d2_client_command(command: str, timeout_ms: int = 1500, restore_windo
 
         if restore_window:
             try:
-                SW_RESTORE = 9
-                if user32.IsIconic(wintypes.HWND(hwnd)):
-                    user32.ShowWindow(wintypes.HWND(hwnd), SW_RESTORE)
-                user32.SetForegroundWindow(wintypes.HWND(hwnd))
+                if _USER32.IsIconic(wintypes.HWND(hwnd)):
+                    _USER32.ShowWindow(wintypes.HWND(hwnd), _SW_RESTORE)
+                _USER32.SetForegroundWindow(wintypes.HWND(hwnd))
             except Exception:
                 pass
         return True, "ok"
@@ -1298,19 +1390,15 @@ def reload_running_l4d2_addons(
 ) -> Tuple[bool, str]:
     """
     Hot-reload addonlist.txt inside a running left4dead2.exe by dispatching
-    `update_addon_paths; mission_reload` (the exact two non-cheat commands executed
-    by L4D2's Add-ons -> Done button). Optionally disconnects first and triggers
+    `update_addon_paths; mission_reload`. Optionally disconnects first and triggers
     `connect <addr>` after reload.
-
-    Important engine detail (verified in engine.dll @ UpdateAddonPaths_f):
-    `update_addon_paths` checks `cl.m_nSignonState >= SIGNONSTATE_CONNECTED (2)` and
-    silently returns without remounting VPKs while connected to a server or mid-transition.
-    When `disconnect_first=True`, we send `disconnect` first and wait for HostState
-    shutdown to drop `m_nSignonState` to 0 before running `update_addon_paths; mission_reload`,
-    and only then send `connect <addr>`.
     """
-    clean_addr = _sanitize_connect_addr(connect_addr)
-    if clean_addr and (disconnect_first or connect_delay > 0):
+    raw_addr = str(connect_addr or "").strip()
+    clean_addr = _sanitize_connect_addr(raw_addr)
+    if raw_addr and not clean_addr:
+        return False, "invalid_addr"
+
+    if disconnect_first or (clean_addr and connect_delay > 0):
         if disconnect_first:
             ok, reason = send_l4d2_client_command("disconnect", timeout_ms=3000, restore_window=False)
             if not ok:
@@ -1318,12 +1406,10 @@ def reload_running_l4d2_addons(
             time.sleep(min(2.0, max(0.05, float(disconnect_delay))))
 
         ok, reason = send_l4d2_client_command("update_addon_paths; mission_reload", timeout_ms=5000, restore_window=False)
-        if not ok:
+        if not ok or not clean_addr:
             return ok, reason
         if connect_delay > 0:
             time.sleep(min(2.5, max(0.05, float(connect_delay))))
-        # Use a larger timeout here because mounting large multi-part VPKs inside
-        # update_addon_paths can temporarily block L4D2's main thread for 1-4 seconds.
         return send_l4d2_client_command(f"connect {clean_addr}", timeout_ms=6000, restore_window=restore_window)
 
     cmd = "update_addon_paths; mission_reload"
@@ -1339,26 +1425,33 @@ def commit_client_states(
     server_left4dead2_dir: str = "",
     hot_reload: bool = True,
     skip_if_unchanged: bool = False,
+    pre_scan: Optional[dict] = None,
 ) -> dict:
     """
     Apply {rel_key: enabled_bool} updates to addonlist.txt (preserving untouched entries),
     optionally hot-reload a running left4dead2.exe via WM_COPYDATA,
-    then return a fresh scan + conflict analysis.
+    and return updated scan + conflict analysis without redundant disk rescans.
     """
     l4d2_dir = Path(str(left4dead2_dir or "").strip())
     if not (l4d2_dir / "addons").is_dir():
         return {"ok": False, "error_key": "client_bad_dir"}
 
-    cur = scan_client_addons(l4d2_dir, library_root=library_root, server_left4dead2_dir=server_left4dead2_dir)
+    cur = (
+        pre_scan
+        if (isinstance(pre_scan, dict) and pre_scan.get("ok"))
+        else scan_client_addons(l4d2_dir, library_root=library_root, server_left4dead2_dir=server_left4dead2_dir)
+    )
     if not cur.get("ok"):
         return cur
 
     upd_lower = {str(k).replace("/", "\\").lower(): bool(v) for k, v in (state_updates or {}).items()}
     entries: List[Tuple[str, bool]] = []
+    managed_l: set[str] = set()
     changed_count = 0
     for it in cur["items"]:
         rk = it["rel_key"]
         rk_l = rk.lower()
+        managed_l.add(rk_l)
         old_en = bool(it["enabled"])
         en = upd_lower.get(rk_l, old_en)
         if en != old_en:
@@ -1375,19 +1468,36 @@ def commit_client_states(
         cur["hot_reload_reason"] = "unchanged"
         return cur
 
-    write_addonlist(l4d2_dir, entries)
+    write_addonlist(l4d2_dir, entries, managed_keys_lower=managed_l)
     hot_ok, hot_reason = (False, "skipped")
     if hot_reload:
         hot_ok, hot_reason = reload_running_l4d2_addons()
 
-    res = scan_client_addons(l4d2_dir, library_root=library_root, server_left4dead2_dir=server_left4dead2_dir)
-    res["applied_enabled"] = sum(1 for _, e in entries if e)
-    res["applied_disabled"] = len(entries) - res["applied_enabled"]
-    res["changed_count"] = changed_count
-    res["addons_changed"] = addons_changed
-    res["hot_reloaded"] = hot_ok
-    res["hot_reload_reason"] = hot_reason
-    return res
+    # Update items, groups, conflicts, and stats in-memory (no redundant VPK disk rescan)
+    new_state_map = {rk.lower(): en for rk, en in entries}
+    for it in cur["items"]:
+        it["enabled"] = new_state_map.get(it["rel_key"].lower(), bool(it["enabled"]))
+    for g in cur["groups"]:
+        rks = g.get("rel_keys") or []
+        en_cnt = sum(1 for rk in rks if new_state_map.get(rk.lower(), False))
+        g_size = len(rks)
+        g["enabled_count"] = en_cnt
+        g["enabled"] = (g_size > 0 and en_cnt == g_size)
+        g["partial"] = (0 < en_cnt < g_size)
+
+    conflicts = detect_enabled_conflicts(cur["items"])
+    cur["conflicts"] = conflicts
+    en_total = sum(1 for it in cur["items"] if it["enabled"])
+    cur["stats"]["enabled"] = en_total
+    cur["stats"]["conflicts"] = conflicts["pair_count"]
+    cur["stats"]["conflicted_addons"] = conflicts["addon_count"]
+    cur["applied_enabled"] = en_total
+    cur["applied_disabled"] = len(entries) - en_total
+    cur["changed_count"] = changed_count
+    cur["addons_changed"] = addons_changed
+    cur["hot_reloaded"] = hot_ok
+    cur["hot_reload_reason"] = hot_reason
+    return cur
 
 
 # =========================================================================
@@ -1395,26 +1505,22 @@ def commit_client_states(
 # =========================================================================
 
 def load_presets() -> List[dict]:
-    if not CLIENT_PRESETS_PATH.is_file():
-        return []
-    try:
-        data = json.loads(CLIENT_PRESETS_PATH.read_text(encoding="utf-8"))
-        if isinstance(data, list):
-            return [p for p in data if isinstance(p, dict) and p.get("id") and p.get("name")]
-    except Exception:
-        pass
-    return []
+    data = safe_load_json(CLIENT_PRESETS_PATH, [], backup_corrupt=True)
+    return [
+        p for p in data
+        if isinstance(p, dict) and isinstance(p.get("id"), str) and p["id"] and isinstance(p.get("name"), str) and p["name"]
+    ]
 
 
 def _write_presets(presets: List[dict]) -> None:
-    CLIENT_PRESETS_PATH.write_text(json.dumps(presets, ensure_ascii=False, indent=2), encoding="utf-8")
+    atomic_write_json(CLIENT_PRESETS_PATH, presets, indent=2)
 
 
 def save_preset(name: str, enabled_keys: List[str], preset_id: str = "") -> dict:
     clean_name = str(name or "").strip()[:60]
     if not clean_name:
         return {"ok": False, "error_key": "preset_name_empty"}
-    clean_keys = sorted({str(k).replace("/", "\\") for k in (enabled_keys or []) if str(k).strip()})
+    clean_keys = sorted({str(k).strip().replace("/", "\\") for k in (enabled_keys or []) if str(k).strip()})
     presets = load_presets()
     now = int(time.time())
 
@@ -1425,12 +1531,14 @@ def save_preset(name: str, enabled_keys: List[str], preset_id: str = "") -> dict
         target = next((p for p in presets if p["name"].lower() == clean_name.lower()), None)
 
     if target is not None:
+        # Remove any other duplicate-named preset when renaming by preset_id
+        presets = [p for p in presets if p is target or p["name"].lower() != clean_name.lower()]
         target["name"] = clean_name
         target["enabled_keys"] = clean_keys
         target["updated_at"] = now
         saved_id = target["id"]
     else:
-        saved_id = f"preset_{now}_{len(presets) + 1}"
+        saved_id = f"preset_{now}_{uuid.uuid4().hex[:8]}"
         presets.append({
             "id": saved_id,
             "name": clean_name,
@@ -1474,6 +1582,7 @@ def apply_preset(
         updates,
         library_root=library_root,
         server_left4dead2_dir=server_left4dead2_dir,
+        pre_scan=cur,
     )
     res["preset_name"] = preset["name"]
     res["missing_count"] = missing_count
@@ -1511,7 +1620,13 @@ def _get_local_ipv4_candidates() -> List[str]:
 
 
 def _detect_local_srcds_udp_ports() -> List[int]:
-    """Best-effort detection of UDP ports currently bound by local srcds.exe (for helpful error hints)."""
+    """Best-effort cached detection of UDP ports currently bound by local srcds.exe."""
+    global _PORT_PROBE_CACHE
+    now = time.monotonic()
+    with _PORT_PROBE_LOCK:
+        ts, cached_ports = _PORT_PROBE_CACHE
+        if ts > 0 and (now - ts) < _LOCAL_PORT_PROBE_TTL:
+            return list(cached_ports)
     try:
         import subprocess
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -1534,29 +1649,59 @@ def _detect_local_srcds_udp_ports() -> List[int]:
             s = line.strip()
             if s.isdigit():
                 ports.append(int(s))
-        return sorted(set(ports))
+        out = sorted(set(ports))
     except Exception:
-        return []
+        out = []
+    with _PORT_PROBE_LOCK:
+        _PORT_PROBE_CACHE = (now, out)
+    return list(out)
 
 
-def query_a2s_info(server_addr: str, timeout: float = 2.5) -> Tuple[bool, str, str]:
+def _parse_host_port(server_addr: str, default_port: int = 27015) -> Tuple[str, int]:
+    raw = str(server_addr or "").strip()
+    if not raw:
+        raise ValueError("Empty server address")
+    if raw.startswith("["):
+        end_br = raw.find("]")
+        if end_br == -1:
+            raise ValueError("Invalid IPv6 address")
+        host = raw[1:end_br].strip()
+        rest = raw[end_br + 1 :].strip()
+        port = default_port
+        if rest:
+            if not rest.startswith(":"):
+                raise ValueError("Invalid port syntax")
+            port = int(rest[1:].strip())
+    elif raw.count(":") == 1:
+        h, p = raw.split(":", 1)
+        host = h.strip()
+        port = int(p.strip())
+    elif ":" in raw:
+        # Bare IPv6 address without brackets (e.g., ::1)
+        host = raw
+        port = default_port
+    else:
+        host = raw
+        port = default_port
+    if not host or not (1 <= port <= 65535):
+        raise ValueError("Invalid host or port")
+    return host, port
+
+
+def query_a2s_info(
+    server_addr: str,
+    timeout: float = 2.5,
+    probe_local_ports: bool = False,
+) -> Tuple[bool, str, str]:
     """
     Query a Source Engine server via UDP A2S_INFO (handles 4-byte S2C_CHALLENGE 0x41).
-    When host is 127.0.0.1 / localhost, also probes local LAN IPv4 addresses in parallel
-    because Windows SRCDS (-ip 0.0.0.0) drops/ignores loopback A2S queries on 127.0.0.1.
+    Validates response source peer against pre-resolved endpoints to prevent spoofed/reflected UDP packets.
     Returns (ok, server_name, current_map_lower_or_error).
     """
-    host = str(server_addr or "").strip()
-    if not host:
-        return False, "", "Empty server address"
-    port = 27015
-    if ":" in host:
-        h, p = host.rsplit(":", 1)
-        host = h.strip()
-        try:
-            port = int(p.strip())
-        except ValueError:
-            return False, "", "Invalid port"
+    try:
+        host, port = _parse_host_port(server_addr, default_port=27015)
+    except ValueError as exc:
+        return False, "", str(exc)
 
     is_loopback = host.lower() in ("127.0.0.1", "localhost", "::1")
     targets: List[str] = [host]
@@ -1566,19 +1711,36 @@ def query_a2s_info(server_addr: str, timeout: float = 2.5) -> Tuple[bool, str, s
                 targets.append(lan_ip)
 
     req_base = b"\xff\xff\xff\xffTSource Engine Query\x00"
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.settimeout(timeout)
-    # Disable WinSock ICMP Port Unreachable WSAECONNRESET on multi-target UDP sockets
-    try:
-        sock.ioctl(0x9800000C, struct.pack("<I", 0))
-    except Exception:
-        pass
+    resolved_endpoints: List[Tuple[int, Tuple[str, int]]] = []
+    expected_peers: set[Tuple[str, int]] = set()
+    for t_host in targets:
+        try:
+            for fam, _st, _pr, _cn, sa in socket.getaddrinfo(t_host, port, 0, socket.SOCK_DGRAM):
+                if fam in (socket.AF_INET, socket.AF_INET6):
+                    peer_addr = (sa[0], int(sa[1]))
+                    if peer_addr not in expected_peers:
+                        expected_peers.add(peer_addr)
+                        resolved_endpoints.append((fam, peer_addr))
+        except OSError:
+            pass
+
+    if not resolved_endpoints:
+        return False, "", "Failed to resolve server address"
+
+    has_v6 = any(fam == socket.AF_INET6 for fam, _ in resolved_endpoints)
+    has_v4 = any(fam == socket.AF_INET for fam, _ in resolved_endpoints)
+    sock_v4 = socket.socket(socket.AF_INET, socket.SOCK_DGRAM) if has_v4 else None
+    sock_v6 = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) if has_v6 else None
+    active_socks = [s for s in (sock_v4, sock_v6) if s is not None]
     try:
         sent_any = False
         last_send_err = ""
-        for t_host in targets:
+        for fam, sa in resolved_endpoints:
+            s = sock_v6 if fam == socket.AF_INET6 else sock_v4
+            if s is None:
+                continue
             try:
-                sock.sendto(req_base, (t_host, port))
+                s.sendto(req_base, sa)
                 sent_any = True
             except OSError as exc:
                 last_send_err = str(exc)
@@ -1586,44 +1748,59 @@ def query_a2s_info(server_addr: str, timeout: float = 2.5) -> Tuple[bool, str, s
         if not sent_any:
             return False, "", last_send_err or "Failed to send A2S query"
 
+        import select
         deadline = time.monotonic() + timeout
         challenged_addrs: set[Tuple[str, int]] = set()
+        junk_packets = 0
         while True:
             rem = deadline - time.monotonic()
             if rem <= 0:
                 break
-            sock.settimeout(rem)
-            try:
-                data, peer = sock.recvfrom(4096)
-            except socket.timeout:
+            readable, _, _ = select.select(active_socks, [], [], rem)
+            if not readable:
                 break
-            except ConnectionResetError:
-                continue
+            for s in readable:
+                try:
+                    data, raw_peer = s.recvfrom(4096)
+                except ConnectionResetError:
+                    continue
+                except OSError:
+                    continue
+                peer = (raw_peer[0], int(raw_peer[1]))
+                if peer not in expected_peers:
+                    junk_packets += 1
+                    if junk_packets > 32:
+                        return False, "", "timed out"
+                    continue
 
-            if len(data) >= 9 and data[0:5] == b"\xff\xff\xff\xff\x41":
-                if peer not in challenged_addrs:
-                    challenged_addrs.add(peer)
-                    challenge = data[5:9]
-                    sock.sendto(req_base + challenge, peer)
-                continue
+                if len(data) >= 9 and data[0:5] == b"\xff\xff\xff\xff\x41":
+                    if peer not in challenged_addrs:
+                        challenged_addrs.add(peer)
+                        challenge = data[5:9]
+                        s.sendto(req_base + challenge, peer)
+                    continue
 
-            if len(data) >= 7 and data[0:5] == b"\xff\xff\xff\xff\x49":
-                pos = 6  # skip 4-byte header + 'I' + protocol byte
-                srv_name, pos = _read_cstring(data, pos)
-                map_name, pos = _read_cstring(data, pos)
-                return True, srv_name, map_name.strip().lower()
+                if len(data) >= 7 and data[0:5] == b"\xff\xff\xff\xff\x49":
+                    pos = 6  # skip 4-byte header + 'I' + protocol byte
+                    srv_name, pos = _read_cstring(data, pos)
+                    map_name, pos = _read_cstring(data, pos)
+                    return True, srv_name, map_name.strip().lower()
 
-        if is_loopback:
+        if is_loopback and probe_local_ports:
             srcds_ports = _detect_local_srcds_udp_ports()
             other_ports = [p for p in srcds_ports if p != port]
             if other_ports:
                 ports_str = ", ".join(str(p) for p in other_ports)
-                return False, "", f"timed out (检测到本机 srcds 监听端口: {ports_str})"
+                return False, "", f"timed out (srcds ports: {ports_str})"
         return False, "", "timed out"
     except Exception as exc:
         return False, "", str(exc)
     finally:
-        sock.close()
+        for s in active_socks:
+            try:
+                s.close()
+            except OSError:
+                pass
 
 
 def sync_client_with_a2s(
@@ -1636,15 +1813,21 @@ def sync_client_with_a2s(
     skip_if_unchanged: bool = False,
     query_timeout: float = 2.5,
     prefetched_info: Optional[Tuple[str, str]] = None,
+    probe_local_ports: bool = False,
 ) -> dict:
     """
     Query server map via A2S_INFO, match against multi-part campaign groups,
     enable ALL VPKs of matched campaign(s), disable other campaigns, and preserve Mods if keep_mods.
     """
     if prefetched_info is not None:
-        srv_name, map_or_err = prefetched_info
+        srv_name = str(prefetched_info[0] or "")
+        map_or_err = str(prefetched_info[1] or "").strip().lower()
     else:
-        ok, srv_name, map_or_err = query_a2s_info(server_addr, timeout=query_timeout)
+        ok, srv_name, map_or_err = query_a2s_info(
+            server_addr,
+            timeout=query_timeout,
+            probe_local_ports=probe_local_ports,
+        )
         if not ok:
             return {"ok": False, "a2s_error": map_or_err, "server_addr": server_addr}
 
@@ -1664,7 +1847,7 @@ def sync_client_with_a2s(
         if it["is_campaign"]:
             updates[it["rel_key"]] = rk_l in matched_rel_keys
         else:
-            updates[it["rel_key"]] = True if keep_mods else bool(it["enabled"])
+            updates[it["rel_key"]] = bool(it["enabled"]) if keep_mods else False
 
     res = commit_client_states(
         left4dead2_dir,
@@ -1673,6 +1856,7 @@ def sync_client_with_a2s(
         server_left4dead2_dir=server_left4dead2_dir,
         hot_reload=hot_reload,
         skip_if_unchanged=skip_if_unchanged,
+        pre_scan=cur,
     )
     res["server_name"] = srv_name
     res["map_name"] = map_or_err

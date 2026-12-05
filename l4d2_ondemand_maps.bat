@@ -53,7 +53,7 @@ set "PY_EXE="
 
 :: 1. Check python_exe in config.json
 if exist "%CFG_FILE%" (
-    for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "try { $c = Get-Content -Raw -Encoding UTF8 '%CFG_FILE%' | ConvertFrom-Json; if ($c.python_exe -and (Test-Path $c.python_exe)) { $c.python_exe } } catch {}" 2^>nul`) do (
+    for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "try { $c = Get-Content -Raw -Encoding UTF8 -LiteralPath $env:CFG_FILE | ConvertFrom-Json; if ($c.python_exe -and (Test-Path -LiteralPath $c.python_exe)) { $c.python_exe } } catch {}" 2^>nul`) do (
         call :VERIFY_PY "%%~P" && exit /b 0
     )
 )
@@ -69,7 +69,7 @@ for /f "delims=" %%P in ('py -3 -c "import sys; print(sys.executable)" 2^>nul') 
 )
 
 :: 4. Check common install directories
-for %%D in ("%LOCALAPPDATA%\Programs\Python" "%ProgramFiles%\Python" "%ProgramFiles%") do (
+for %%D in ("%LOCALAPPDATA%\Programs\Python" "%ProgramFiles%\Python" "%ProgramFiles%\Python314" "%ProgramFiles%\Python313" "%ProgramFiles%\Python312" "%ProgramFiles%\Python311" "%ProgramFiles%\Python310") do (
     if exist "%%~D" (
         for /f "delims=" %%P in ('dir /b /s "%%~D\python.exe" 2^>nul') do (
             call :VERIFY_PY "%%~P" && exit /b 0
@@ -92,6 +92,7 @@ exit /b 1
 :VERIFY_PY
 set "CAND=%~1"
 if not exist "%CAND%" exit /b 1
+echo "%CAND%" | findstr /I /C:"\WindowsApps\" >nul && exit /b 1
 for %%F in ("%CAND%") do (
     if /i "%%~nxF"=="pythonw.exe" (
         if exist "%%~dpFpython.exe" set "CAND=%%~dpFpython.exe"

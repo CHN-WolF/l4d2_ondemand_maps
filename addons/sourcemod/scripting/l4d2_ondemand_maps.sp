@@ -455,14 +455,14 @@ void ResetPendingState()
 	g_sPendingReason[0] = '\0';
 }
 
-void StartSilentUnload()
+bool StartSilentUnload()
 {
 	if (g_ePendingAction != Action_None)
-		return;
+		return false;
 
 	int reqId;
 	if (!SendHelperRequest("UNLOAD", "-", reqId))
-		return;
+		return false;
 
 	g_ePendingAction = Action_SilentUnload;
 	g_iActiveReqId = reqId;
@@ -471,6 +471,7 @@ void StartSilentUnload()
 
 	delete g_hPollTimer;
 	g_hPollTimer = CreateTimer(POLL_INTERVAL, Timer_PollHelper, _, TIMER_REPEAT);
+	return true;
 }
 
 bool RequestChangeLevelInternal(const char[] mapName, const char[] reason)
@@ -851,7 +852,28 @@ Action Cmd_Unload(int client, int args)
 		return Plugin_Handled;
 	}
 
-	StartSilentUnload();
+	bool force = false;
+	if (args >= 1)
+	{
+		char arg1[16];
+		GetCmdArg(1, arg1, sizeof(arg1));
+		force = StrEqual(arg1, "force", false);
+	}
+
+	char curMap[OD_MAX_MAP_LEN];
+	GetCurrentMap(curMap, sizeof(curMap));
+	if (!force && FindCampaignIndexByMap(curMap) >= 0)
+	{
+		ReplyToCommand(client, "[OnDemandMaps] 当前正在运行冷库三方图 (%s)，强行卸载请先切回官方图或执行 sm_od_unload force。", curMap);
+		return Plugin_Handled;
+	}
+
+	if (!StartSilentUnload())
+	{
+		ReplyToCommand(client, "[OnDemandMaps] 当前已有挂起操作或写入请求失败，未能发送卸载请求。");
+		return Plugin_Handled;
+	}
+
 	ReplyToCommand(client, "[OnDemandMaps] 已发送卸载请求（junction -> _empty）。");
 	return Plugin_Handled;
 }

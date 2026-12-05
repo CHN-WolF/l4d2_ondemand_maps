@@ -15,9 +15,7 @@
       subtitle_client: "多卷战役成组启停 · VPK 冲突检测 · 启用预设 · A2S 查服同步",
       mode_tab_server: "服务端",
       mode_tab_client: "客户端",
-      nav_client: "VPK 启停",
       nav_manager: "订阅与按需管理",
-      nav_manager_client: "订阅与下载",
       nav_workshop: "创意工坊浏览",
       scope_all: "全部物品 (地图+Mod)",
       scope_maps: "仅三方战役",
@@ -33,7 +31,6 @@
       cli_rescan: "重新扫描 VPK",
       cli_open_dir: "打开 addons",
       cli_launch_game: "启动 L4D2",
-      cli_a2s_label: "服务器地址 (A2S)",
       cli_a2s_sync: "查服并启用当前图",
       cli_a2s_connect: "启用并连服",
       cli_a2s_auto: "自动监听",
@@ -62,13 +59,11 @@
       dl_prog_resumed: "续传",
       dl_prog_eta: "剩 {s}",
       dl_prog_elapsed: "用时 {s}s",
-      cli_preset_label: "启用预设",
       cli_preset_empty: "— 暂无预设 —",
       cli_preset_apply: "应用预设",
       cli_preset_save: "保存预设",
       cli_preset_del: "删除",
       cli_keep_mods: "切图时保持非地图 Mod 启用",
-      cli_table_title: "本地 VPK 启停列表 (addonlist.txt)",
       cli_stat_groups: "战役",
       cli_stat_mods: "Mod",
       cli_stat_enabled: "已启用",
@@ -76,15 +71,10 @@
       cli_conflict_badge: "⚠ 冲突 {n} 处",
       cli_view_grouped: "按战役成组",
       cli_view_flat: "逐个 VPK",
-      cli_enable_sel: "启用",
-      cli_disable_sel: "禁用",
-      cli_batch_btn: "批量",
       cli_st_partial: "部分启用",
       cli_select_first: "请先在列表中勾选至少一个条目。",
       cli_solo_btn: "只启此图",
       cli_solo_tip: "仅启用此战役，自动禁用其他三方战役（保留常驻 Mod）",
-      cli_detail_btn: "详情",
-      cli_detail_tip: "查看 Steam 创意工坊详情画廊、简介与依赖",
       cli_insp_empty_title: "选择一项查看详情",
       cli_insp_empty_desc: "点击左侧列表任意战役或 Mod，在此查看封面、关卡代码、冲突并快捷启停",
       cli_insp_enable: "启用此项",
@@ -114,17 +104,13 @@
       sub_insp_path_hdr: "本地文件路径",
       cli_size_tip: "总占用 {total} · 已启用 {enabled}",
       cli_disable_maps: "禁全部战役",
-      cli_enable_all: "全部启用",
-      cli_disable_all: "全部禁用",
       cli_filter_ph: "搜索名称、地图代码、工坊 ID、文件名...",
       cli_st_all: "全部状态",
       cli_st_on: "已启用",
       cli_st_off: "已禁用",
       cli_st_conflict: "存在冲突",
-      cli_col_toggle: "启停",
       cli_col_cat: "分类",
       cli_col_title: "战役 / Mod 名称",
-      cli_col_maps: "包含地图 / 文件与冲突",
       cli_empty_title: "未扫描到客户端 VPK",
       cli_empty_desc: "请确认上方客户端 left4dead2 目录正确，或前往「创意工坊浏览」订阅下载",
       cli_flt_empty_title: "没有符合筛选条件的本地 VPK",
@@ -155,7 +141,6 @@
       preset_select_first: "请先在下拉框中选择一个预设。",
       preset_confirm_del: "确定要删除预设「{name}」吗？",
       preset_name_empty: "请输入预设名称。",
-      badge_idle: "就绪",
       badge_running: "执行中...",
       lbl_srv: "服务端目录",
       lbl_client: "客户端目录",
@@ -166,7 +151,6 @@
       ph_lib: "选择按需软连接地图库目录...",
       ph_steamcmd: "可选：选择 steamcmd.exe 所在目录...",
       btn_browse: "浏览",
-      lbl_acc: "Steam 账号",
       btn_qr_login: "扫码登录",
       btn_logout: "退出/注销",
       mode_ondemand: "按需加载模式 (秒启, 投票时挂载)",
@@ -175,8 +159,6 @@
       btn_download: "下载 / 更新",
       btn_index: "重建索引",
       btn_stop: "中止任务",
-      btn_enable: "开启按需加载模式",
-      btn_disable: "关闭按需加载模式",
       btn_report: "查看同步报告",
       search_ph: "关键词 / 工坊 ID / 链接...",
       btn_search: "搜索创意工坊",
@@ -185,10 +167,6 @@
       stat_ok: "已下载",
       stat_missing: "未下载",
       stat_update: "可更新",
-      stat_checked: "已勾选",
-      btn_sel_all: "全选",
-      btn_sel_pending: "仅选未下载/需更新",
-      btn_sel_none: "取消全选",
       btn_unsub_selected: "取消订阅",
       btn_del_manual: "删除",
       sub_filter_ph: "筛选地图名称或工坊 ID...",
@@ -217,7 +195,6 @@
       del_local_ok: "已删除 {n} 项（清理 {files} 个本地文件，释放 {size}）。",
       del_local_manual_only_ok: "已移除 {n} 个手动添加条目。",
       col_idx: "#",
-      col_chk: "选",
       col_wid: "工坊 ID",
       col_title: "战役 / Mod 名称",
       col_size: "大小",
@@ -234,7 +211,6 @@
       no_selection: "请先在列表中勾选至少一个需要下载或更新的地图。",
       already_up_to_date: "所选 {n} 个条目本地均已下载且为最新版本，无需重复下载。",
       dl_skipped_ok: "已自动跳过 {skip} 个已最新条目，开始下载/更新 {n} 项。",
-      no_manual_sel: "请先在列表中勾选要删除的「手动添加」条目。",
       del_manual_ok: "已从 workshop_sources.txt 删除 {n} 个手动条目。",
       need_paths: "请先设置「服务端目录」和「按需地图库」路径。",
       need_lib: "请先设置「按需地图库」路径。",
@@ -283,7 +259,6 @@
       copied_val: "已复制：{val}",
       copy_wid_tip: "复制工坊 ID（右键也可直接复制）",
       copy_title_tip: "复制名称（右键也可直接复制）",
-      copy_maps_tip: "复制全部地图代码（右键单个关卡名可单独复制）",
       copy_single_map_tip: "右键复制关卡代码：{map}",
       copy_file_tip: "复制文件名（右键也可直接复制）",
       addons_installed: "已自动将 addons 安装/更新到服务端目录（{n} 个文件）。",
@@ -394,7 +369,6 @@
       cli_no_local_to_toggle: "已勾选条目均为未下载项，请先下载后再启用/禁用。",
       cli_no_wid_for_unsub: "已勾选条目中没有关联 Steam 工坊订阅的项目（纯本地 VPK 请使用「删除」）。",
       cli_no_del_target: "已勾选条目没有可删除的本地文件或手动记录。",
-      terminal_summary_idle: "就绪",
       terminal_summary_running: "任务执行中...",
       // 3-State Inspector Drawer strings
       insp_checked_one: "✓ 已勾选 1 项",
@@ -459,9 +433,7 @@
       subtitle_client: "Grouped Campaign Toggle · VPK Conflict Detector · Presets · A2S Sync",
       mode_tab_server: "Server",
       mode_tab_client: "Client",
-      nav_client: "VPK Addons",
       nav_manager: "Subscriptions & Library",
-      nav_manager_client: "Subscriptions",
       nav_workshop: "Workshop Browser",
       scope_all: "All Items (Maps+Mods)",
       scope_maps: "Campaigns Only",
@@ -477,7 +449,6 @@
       cli_rescan: "Rescan VPKs",
       cli_open_dir: "Addons Dir",
       cli_launch_game: "Launch L4D2",
-      cli_a2s_label: "Server Addr (A2S)",
       cli_a2s_sync: "Query & Match",
       cli_a2s_connect: "Match & Connect",
       cli_a2s_auto: "Auto-listen",
@@ -506,13 +477,11 @@
       dl_prog_resumed: "Resume",
       dl_prog_eta: "ETA {s}",
       dl_prog_elapsed: "{s}s",
-      cli_preset_label: "Preset",
       cli_preset_empty: "— No Presets —",
       cli_preset_apply: "Apply",
       cli_preset_save: "Save Preset",
       cli_preset_del: "Delete",
       cli_keep_mods: "Keep non-map Mods enabled when switching campaigns",
-      cli_table_title: "Local VPK Addons (addonlist.txt)",
       cli_stat_groups: "Campaigns",
       cli_stat_mods: "Mods",
       cli_stat_enabled: "Enabled",
@@ -520,15 +489,10 @@
       cli_conflict_badge: "⚠ {n} Conflicts",
       cli_view_grouped: "Grouped",
       cli_view_flat: "Flat VPKs",
-      cli_enable_sel: "Enable",
-      cli_disable_sel: "Disable",
-      cli_batch_btn: "Batch",
       cli_st_partial: "Partial",
       cli_select_first: "Please check at least one item in the list first.",
       cli_solo_btn: "Solo",
       cli_solo_tip: "Enable only this campaign and disable all other campaigns (keep Mods)",
-      cli_detail_btn: "Details",
-      cli_detail_tip: "Open Steam Workshop detail gallery & description",
       cli_insp_empty_title: "Select an Item",
       cli_insp_empty_desc: "Click any campaign or Mod on the left to inspect cover, map codes, conflicts, and toggle quickly.",
       cli_insp_enable: "Enable",
@@ -558,17 +522,13 @@
       sub_insp_path_hdr: "Local File Path",
       cli_size_tip: "Total {total} · Enabled {enabled}",
       cli_disable_maps: "Disable All Campaigns",
-      cli_enable_all: "Enable All",
-      cli_disable_all: "Disable All",
       cli_filter_ph: "Search title, map name, Workshop ID, filename...",
       cli_st_all: "All States",
       cli_st_on: "Enabled",
       cli_st_off: "Disabled",
       cli_st_conflict: "Conflicted",
-      cli_col_toggle: "State",
       cli_col_cat: "Category",
       cli_col_title: "Campaign / Mod Title",
-      cli_col_maps: "Maps / File & Conflicts",
       cli_empty_title: "No Client VPKs Found",
       cli_empty_desc: "Verify the client left4dead2 directory above, or switch to Workshop Browser to subscribe and download.",
       cli_flt_empty_title: "No Matching Local VPKs",
@@ -599,7 +559,6 @@
       preset_select_first: "Please select a preset from the dropdown first.",
       preset_confirm_del: "Delete preset '{name}'?",
       preset_name_empty: "Please enter a preset name.",
-      badge_idle: "Ready",
       badge_running: "Running...",
       lbl_srv: "Server Dir",
       lbl_client: "Client Dir",
@@ -610,7 +569,6 @@
       ph_lib: "Select on-demand symlink map library...",
       ph_steamcmd: "Optional: folder containing steamcmd.exe...",
       btn_browse: "Browse",
-      lbl_acc: "Steam Account",
       btn_qr_login: "QR Login",
       btn_logout: "Logout",
       mode_ondemand: "On-Demand Mode (Instant Boot, Mount on Vote)",
@@ -619,8 +577,6 @@
       btn_download: "Download / Update",
       btn_index: "Rebuild Index",
       btn_stop: "Stop Task",
-      btn_enable: "Enable On-Demand Mode",
-      btn_disable: "Disable On-Demand Mode",
       btn_report: "View Sync Report",
       search_ph: "Keyword / Workshop ID / URL...",
       btn_search: "Search Workshop",
@@ -629,10 +585,6 @@
       stat_ok: "Downloaded",
       stat_missing: "Missing",
       stat_update: "Update",
-      stat_checked: "Checked",
-      btn_sel_all: "Select All",
-      btn_sel_pending: "Select Pending",
-      btn_sel_none: "Clear",
       btn_unsub_selected: "Unsubscribe",
       btn_del_manual: "Delete",
       sub_filter_ph: "Filter map name or Workshop ID...",
@@ -661,7 +613,6 @@
       del_local_ok: "Deleted {n} item(s) ({files} local file(s), freed {size}).",
       del_local_manual_only_ok: "Removed {n} manual item(s).",
       col_idx: "#",
-      col_chk: "Sel",
       col_wid: "Workshop ID",
       col_title: "Campaign / Mod Title",
       col_size: "Size",
@@ -678,7 +629,6 @@
       no_selection: "Please check at least one map to download or update.",
       already_up_to_date: "All {n} selected item(s) are already downloaded and up to date.",
       dl_skipped_ok: "Skipped {skip} up-to-date item(s); downloading {n} pending item(s).",
-      no_manual_sel: "Please check at least one manually added item to delete.",
       del_manual_ok: "Removed {n} manual item(s) from workshop_sources.txt.",
       need_paths: "Please configure Server Dir and Map Library first.",
       need_lib: "Please configure Map Library path first.",
@@ -727,7 +677,6 @@
       copied_val: "Copied: {val}",
       copy_wid_tip: "Copy Workshop ID (or right-click cell)",
       copy_title_tip: "Copy title (or right-click cell)",
-      copy_maps_tip: "Copy all map codes (right-click a map code to copy just that map)",
       copy_single_map_tip: "Right-click to copy map: {map}",
       copy_file_tip: "Copy filename (or right-click cell)",
       addons_installed: "Installed/updated addons into server directory ({n} files).",
@@ -838,7 +787,6 @@
       cli_no_local_to_toggle: "Selected items are not downloaded yet. Download them first.",
       cli_no_wid_for_unsub: "No Steam-subscribed items in selection (use Delete for local VPKs).",
       cli_no_del_target: "No local files or manual items to delete in selection.",
-      terminal_summary_idle: "Idle",
       terminal_summary_running: "Running...",
       // 3-State Inspector Drawer strings
       insp_checked_one: "✓ 1 Item Selected",
@@ -940,6 +888,14 @@
     cliDirty: false,
     cliRefreshTimer: null,
     cliScanning: false,
+    cliRescanPending: false,
+    cliRescanNotice: false,
+    cliScanSeq: 0,
+    modeReqSeq: 0,
+    pathSaveSeq: 0,
+    accountReqSeq: 0,
+    a2sReqSeq: 0,
+    taskSubmitting: false,
     cliItems: [],
     cliGroups: [],
     cliConflicts: { pair_count: 0, shown_count: 0, mod_conflict_count: 0, campaign_overlap_count: 0, addon_count: 0, pairs: [] },
@@ -993,6 +949,7 @@
     wsCollapsedGroups: new Set(["survivors", "infected", "weapons", "items"]),
     wsItems: [],
     wsSelectedWids: new Set(),
+    wsSelectedMap: new Map(),
     wsDetail: null,
     wsMediaIdx: 0,
   };
@@ -1004,7 +961,8 @@
     let s = dict[key] ?? key;
     if (vars) {
       for (const [k, v] of Object.entries(vars)) {
-        s = s.replace(`{${k}}`, String(v));
+        const valStr = String(v);
+        s = s.replaceAll(`{${k}}`, () => valStr);
       }
     }
     return s;
@@ -1126,22 +1084,6 @@
     }
   }
 
-  function appendMapTokens(containerEl, maps, maxShow = 6) {
-    const shown = maps.slice(0, maxShow);
-    shown.forEach((mName, idx) => {
-      if (idx > 0) containerEl.appendChild(document.createTextNode(", "));
-      const tok = document.createElement("span");
-      tok.className = "cli-map-token";
-      tok.textContent = mName;
-      tok.dataset.copyText = mName;
-      tok.title = tr("copy_single_map_tip", { map: mName });
-      containerEl.appendChild(tok);
-    });
-    if (maps.length > maxShow) {
-      containerEl.appendChild(document.createTextNode(` (+${maps.length - maxShow})`));
-    }
-  }
-
   function showToast(msg, type = "ok") {
     const stack = $("toast-stack");
     const el = document.createElement("div");
@@ -1160,41 +1102,193 @@
   // Safe Steam BBCode -> HTML Renderer
   // =========================================================================
 
+  function safeHttpUrl(raw) {
+    const text = String(raw || "").trim();
+    if (!text) return "";
+    try {
+      const u = new URL(text);
+      return (u.protocol === "http:" || u.protocol === "https:") ? u.href : "";
+    } catch {
+      return "";
+    }
+  }
+
   function escapeHtml(s) {
     return String(s || "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
-  function renderBBCode(raw) {
-    const text = String(raw || "").trim();
-    if (!text) return `<span style="color:var(--text-muted);">${escapeHtml(tr("ws_no_desc"))}</span>`;
+  function _appendPlainTextWithLinksAndLineBreaks(parent, text) {
+    const imgUrlRe = /(https?:\/\/[^\s<>"']+\.(?:png|jpe?g|gif|webp|avif)(?:\?[^\s<>"']*)?)/gi;
+    const lines = String(text || "").split(/\r?\n/);
+    lines.forEach((line, lineIdx) => {
+      if (lineIdx > 0) parent.appendChild(document.createElement("br"));
+      let lastIdx = 0;
+      imgUrlRe.lastIndex = 0;
+      let m;
+      while ((m = imgUrlRe.exec(line)) !== null) {
+        if (m.index > lastIdx) {
+          parent.appendChild(document.createTextNode(line.slice(lastIdx, m.index)));
+        }
+        const safeSrc = safeHttpUrl(m[1]);
+        if (safeSrc) {
+          const img = document.createElement("img");
+          img.src = safeSrc;
+          img.loading = "lazy";
+          img.alt = "Preview";
+          parent.appendChild(img);
+        } else {
+          parent.appendChild(document.createTextNode(m[1]));
+        }
+        lastIdx = m.index + m[0].length;
+      }
+      if (lastIdx < line.length) {
+        parent.appendChild(document.createTextNode(line.slice(lastIdx)));
+      }
+    });
+  }
 
-    let html = escapeHtml(text);
-    html = html.replace(/\[hr\]\[\/hr\]|\[hr\]/gi, '<hr style="border:none;border-top:1px solid var(--divider);margin:10px 0;"/>');
-    html = html.replace(/\[h[1-3]\]([\s\S]*?)\[\/h[1-3]\]/gi, "<h4>$1</h4>");
-    html = html.replace(/\[b\]([\s\S]*?)\[\/b\]/gi, "<strong>$1</strong>");
-    html = html.replace(/\[i\]([\s\S]*?)\[\/i\]/gi, "<em>$1</em>");
-    html = html.replace(/\[u\]([\s\S]*?)\[\/u\]/gi, "<u>$1</u>");
-    html = html.replace(/\[strike\]([\s\S]*?)\[\/strike\]/gi, "<del>$1</del>");
-    html = html.replace(/\[quote(?:=[^\]]+)?\]([\s\S]*?)\[\/quote\]/gi, "<blockquote>$1</blockquote>");
-    html = html.replace(/\[code\]([\s\S]*?)\[\/code\]/gi, '<pre class="mono" style="background:var(--surface-card);padding:8px 10px;border-radius:7px;overflow-x:auto;">$1</pre>');
-    html = html.replace(/\[img\](https?:\/\/[^\[\s]+)\[\/img\]/gi, '<img src="$1" loading="lazy" alt="Image"/>');
-    html = html.replace(/\[url=(https?:\/\/[^\]]+)\]([\s\S]*?)\[\/url\]/gi, '<a data-ext-url="$1">$2</a>');
-    html = html.replace(/\[url\](https?:\/\/[^\[]+)\[\/url\]/gi, '<a data-ext-url="$1">$1</a>');
-    html = html.replace(/\[olist\]|\[\/olist\]|\[list\]|\[\/list\]/gi, "");
-    html = html.replace(/\[\*\]/g, "• ");
-    // Strip any leftover unknown tags cleanly
-    html = html.replace(/\[\/?(?:spoiler|noparse|table|tr|th|td|previewyoutube=[^\]]+)\]/gi, "");
-    // Bare image URLs on their own lines (e.g. steamusercontent / akamai avif/png/jpg)
-    html = html.replace(
-      /(^|\s)(https?:\/\/[^\s<"]+\.(?:png|jpe?g|gif|webp|avif)(?:\?[^\s<"]*)?)/gi,
-      '$1<img src="$2" loading="lazy" alt="Preview"/>'
-    );
-    html = html.replace(/\r?\n/g, "<br/>");
-    return html;
+  function renderBBCodeFragment(raw) {
+    const frag = document.createDocumentFragment();
+    const text = String(raw || "").trim();
+    if (!text) {
+      const sp = document.createElement("span");
+      sp.style.color = "var(--text-muted)";
+      sp.textContent = tr("ws_no_desc");
+      frag.appendChild(sp);
+      return frag;
+    }
+
+    // Tokenize Steam Workshop BBCode safely into DOM nodes without innerHTML injection
+    const tagRe = /\[(hr|h[1-3]|b|i|u|strike|quote(?:=[^\]]*)?|code|img|url(?:=[^\]]*)?|olist|list|\*|\/h[1-3]|\/b|\/i|\/u|\/strike|\/quote|\/code|\/img|\/url|\/olist|\/list|\/hr|\/?(?:spoiler|noparse|table|tr|th|td|previewyoutube=[^\]]+))\]/gi;
+    const stack = [{ tag: "root", node: frag }];
+    let pos = 0;
+    let m;
+
+    const currentParent = () => stack[stack.length - 1].node;
+
+    while ((m = tagRe.exec(text)) !== null) {
+      if (m.index > pos) {
+        const slice = text.slice(pos, m.index);
+        if (currentParent().nodeName === "PRE") {
+          currentParent().appendChild(document.createTextNode(slice));
+        } else {
+          _appendPlainTextWithLinksAndLineBreaks(currentParent(), slice);
+        }
+      }
+      pos = m.index + m[0].length;
+      const token = m[1];
+      const lower = token.toLowerCase();
+
+      if (lower === "hr") {
+        const hr = document.createElement("hr");
+        hr.style.cssText = "border:none;border-top:1px solid var(--divider);margin:10px 0;";
+        currentParent().appendChild(hr);
+        continue;
+      }
+      if (lower === "/hr" || lower === "olist" || lower === "/olist" || lower === "list" || lower === "/list" ||
+          /^(?:\/?(?:spoiler|noparse|table|tr|th|td)|previewyoutube=)/i.test(token)) {
+        continue;
+      }
+      if (lower === "*") {
+        currentParent().appendChild(document.createTextNode("• "));
+        continue;
+      }
+
+      // Self-contained [img]...[/img] and [url]...[/url]
+      if (lower === "img") {
+        const closeIdx = text.toLowerCase().indexOf("[/img]", pos);
+        if (closeIdx !== -1) {
+          const urlRaw = text.slice(pos, closeIdx).trim();
+          const safeSrc = safeHttpUrl(urlRaw);
+          if (safeSrc) {
+            const img = document.createElement("img");
+            img.src = safeSrc;
+            img.loading = "lazy";
+            img.alt = "Image";
+            currentParent().appendChild(img);
+          } else {
+            currentParent().appendChild(document.createTextNode(urlRaw));
+          }
+          pos = closeIdx + 6;
+          tagRe.lastIndex = pos;
+          continue;
+        }
+      }
+
+      if (lower === "url" || lower.startsWith("url=")) {
+        const closeIdx = text.toLowerCase().indexOf("[/url]", pos);
+        if (closeIdx !== -1) {
+          const rawUrl = lower.startsWith("url=") ? token.slice(4).trim() : text.slice(pos, closeIdx).trim();
+          const safeHref = safeHttpUrl(rawUrl);
+          const innerText = text.slice(pos, closeIdx);
+          if (safeHref) {
+            const a = document.createElement("a");
+            a.setAttribute("data-ext-url", safeHref);
+            _appendPlainTextWithLinksAndLineBreaks(a, innerText.replace(/\[\/?(?:b|i|u|strike)\]/gi, ""));
+            currentParent().appendChild(a);
+          } else {
+            _appendPlainTextWithLinksAndLineBreaks(currentParent(), innerText);
+          }
+          pos = closeIdx + 6;
+          tagRe.lastIndex = pos;
+          continue;
+        }
+      }
+
+      if (lower.startsWith("/")) {
+        const closeTag = lower.slice(1);
+        for (let sIdx = stack.length - 1; sIdx >= 1; sIdx--) {
+          if (stack[sIdx].tag === closeTag || (closeTag.startsWith("h") && stack[sIdx].tag === "h")) {
+            stack.length = sIdx;
+            break;
+          }
+        }
+        continue;
+      }
+
+      // Opening inline/block formatting tags
+      let el = null;
+      let tagKey = lower;
+      if (lower === "h1" || lower === "h2" || lower === "h3") {
+        el = document.createElement("h4");
+        tagKey = "h";
+      } else if (lower === "b") {
+        el = document.createElement("strong");
+      } else if (lower === "i") {
+        el = document.createElement("em");
+      } else if (lower === "u") {
+        el = document.createElement("u");
+      } else if (lower === "strike") {
+        el = document.createElement("del");
+      } else if (lower === "quote" || lower.startsWith("quote=")) {
+        el = document.createElement("blockquote");
+        tagKey = "quote";
+      } else if (lower === "code") {
+        el = document.createElement("pre");
+        el.className = "mono";
+        el.style.cssText = "background:var(--surface-card);padding:8px 10px;border-radius:7px;overflow-x:auto;";
+      }
+
+      if (el) {
+        currentParent().appendChild(el);
+        stack.push({ tag: tagKey, node: el });
+      }
+    }
+
+    if (pos < text.length) {
+      const tail = text.slice(pos);
+      if (currentParent().nodeName === "PRE") {
+        currentParent().appendChild(document.createTextNode(tail));
+      } else {
+        _appendPlainTextWithLinksAndLineBreaks(currentParent(), tail);
+      }
+    }
+    return frag;
   }
 
   // =========================================================================
@@ -1212,11 +1306,14 @@
     m.setAttribute("aria-hidden", "false");
   }
 
-  function closeModal(id) {
+  function closeModal(id, opts = {}) {
     const m = $(id);
     if (!m) return;
     m.classList.remove("open");
     m.setAttribute("aria-hidden", "true");
+    if ((id === "modal-sub-auth" || id === "modal-qr") && !opts.preservePendingSub) {
+      state.pendingSubRequest = null;
+    }
     if (id === "modal-qr" && api()) {
       api().cancel_qr_login();
     }
@@ -1231,8 +1328,9 @@
   }
 
   function openLightbox(url) {
-    if (!url) return;
-    $("lightbox-img").src = url;
+    const safe = safeHttpUrl(url);
+    if (!safe) return;
+    $("lightbox-img").src = safe;
     const lb = $("modal-lightbox");
     lb.classList.add("open");
     lb.setAttribute("aria-hidden", "false");
@@ -1246,6 +1344,11 @@
   }
 
   function showConfirm(message, titleKey = "confirm_title") {
+    if (typeof state.confirmResolver === "function") {
+      const prevResolve = state.confirmResolver;
+      state.confirmResolver = null;
+      prevResolve(false);
+    }
     return new Promise((resolve) => {
       state.confirmResolver = resolve;
       $("confirm-title").textContent = tr(titleKey);
@@ -1332,7 +1435,9 @@
     }
 
     if (persist && api()) {
+      const seq = ++state.modeReqSeq;
       const res = await api().set_app_mode(target);
+      if (seq !== state.modeReqSeq) return;
       if (res && typeof res.cold_mode === "boolean") {
         state.coldMode = res.cold_mode;
         updateModeUI();
@@ -1449,6 +1554,10 @@
     if ($("modal-conflicts").classList.contains("open")) {
       renderConflictModal();
     }
+    if ($("modal-preset") && $("modal-preset").classList.contains("open")) {
+      const enCnt = (state.cliStats && state.cliStats.enabled) || 0;
+      $("preset-modal-desc").textContent = tr("preset_modal_desc", { n: enCnt });
+    }
     updateLogCollapseUI();
     renderTagSidebar();
     renderWorkshopGrid();
@@ -1470,9 +1579,18 @@
     const txt = $("status-badge-text");
     if (txt) txt.textContent = tr("badge_running");
 
-    ["btn-check", "btn-download", "btn-index", "btn-toggle-cold", "btn-cli-sync-subs", "btn-cli-download"].forEach((id) => {
+    const busy = Boolean(state.running || state.taskSubmitting);
+    ["btn-check", "btn-download", "btn-index", "btn-toggle-cold", "btn-report", "btn-cli-sync-subs", "btn-cli-download"].forEach((id) => {
       const el = $(id);
-      if (el) el.disabled = state.running;
+      if (el) el.disabled = busy;
+    });
+    const wsDlBtn = $("ws-detail-btn-dl");
+    if (wsDlBtn) {
+      const hasNumericWid = Boolean(state.wsDetail && /^\d+$/.test(String(state.wsDetail.wid || "")));
+      wsDlBtn.disabled = busy || !hasNumericWid;
+    }
+    document.querySelectorAll('[data-task-dl-btn="1"]').forEach((btn) => {
+      btn.disabled = busy;
     });
     const btnStop = $("btn-stop");
     if (btnStop) {
@@ -1531,7 +1649,7 @@
     ];
     for (const [id, val] of map) {
       const el = $(id);
-      if (!el) continue;
+      if (!el || document.activeElement === el) continue;
       el.value = val;
       el.title = val;
     }
@@ -1588,7 +1706,7 @@
       sel.appendChild(opt);
     }
     if (!state.activeAccountId && state.accounts.length > 0) {
-      state.activeAccountId = String(state.accounts[0].account_id || "");
+      state.activeAccountId = String(state.accounts[0].account_id || state.accounts[0].steamid64 || "");
     }
     updateWorkshopAuthPill();
     updateHeaderAccountPill();
@@ -1797,23 +1915,8 @@
       state.checkedWids.delete(w);
     });
 
-    const nextItems = [];
-    for (const it of state.items) {
-      const wid = String(it.wid);
-      if (!tset.has(wid)) {
-        nextItems.push(it);
-        continue;
-      }
-      if (isSubItemSubscribed(it)) {
-        it.manual = false;
-        it.status = "missing";
-        it.local_source = "仅账号订阅";
-        it.local_path = "";
-        it.missing_preview = false;
-        nextItems.push(it);
-      }
-    }
-    state.items = nextItems;
+    state.items = pruneDeletedWidsFromSubList(state.items, tset);
+    state.clientSubItems = pruneDeletedWidsFromSubList(state.clientSubItems, tset);
     applyCurrentSubSort();
     renderTable();
     if (state.appMode === "client" || state.cliLoadedOnce) renderClientTable();
@@ -2255,31 +2358,51 @@
       dlBtn.type = "button";
       dlBtn.className = `btn btn-sm ${needsDl ? "btn-primary" : "btn-neutral"}`;
       dlBtn.style.width = "100%";
-      dlBtn.disabled = state.running || !needsDl;
+      if (needsDl) dlBtn.dataset.taskDlBtn = "1";
+      dlBtn.disabled = state.running || state.taskSubmitting || !needsDl;
       dlBtn.textContent = needsDl ? tr("sub_insp_dl_now") : tr("sub_insp_up_to_date");
       dlBtn.addEventListener("click", async () => {
-        if (!api() || state.running || !needsDl) return;
-        await persistPathsNow();
-        await persistDownloadPrefsNow();
-        if (state.appMode === "server" && !state.serverReuseClient) {
-          if (!$("inp-lib").value.trim()) {
-            showToast(tr("need_lib"), "warn");
+        if (!api() || state.running || state.taskSubmitting || !needsDl) return;
+        state.taskSubmitting = true;
+        updateRunningUI();
+        try {
+          await persistPathsNow();
+          await persistDownloadPrefsNow();
+          if (state.appMode === "server" && !state.serverReuseClient) {
+            if (!$("inp-lib").value.trim()) {
+              showToast(tr("need_lib"), "warn");
+              return;
+            }
+          } else if (!$("inp-lib").value.trim() && !$("inp-client").value.trim()) {
+            showToast(tr("need_client_or_lib"), "warn");
             return;
           }
-        } else if (!$("inp-lib").value.trim() && !$("inp-client").value.trim()) {
-          showToast(tr("need_client_or_lib"), "warn");
-          return;
-        }
-        const accId = $("sel-account").value || "";
-        state.downloadingWids = new Set([wid]);
-        state.downloadQueueOrder = new Map([[wid, 0]]);
-        renderTable();
-        const res = await api().download_selected([wid], accId);
-        if (res && !res.ok) {
+          const accId = $("sel-account").value || "";
+          const prevDl = new Set(state.downloadingWids);
+          const prevOrder = new Map(state.downloadQueueOrder);
+          state.downloadingWids = new Set([wid]);
+          state.downloadQueueOrder = new Map([[wid, 0]]);
+          renderTable();
+          const res = await api().download_selected([wid], accId);
+          if (res && !res.ok) {
+            if (res.error_key === "busy") {
+              state.downloadingWids = prevDl;
+              state.downloadQueueOrder = prevOrder;
+            } else {
+              state.downloadingWids.clear();
+              state.downloadQueueOrder.clear();
+            }
+            renderTable();
+            if (res.error_key) showToast(tr(res.error_key), "warn");
+          }
+        } catch (err) {
           state.downloadingWids.clear();
           state.downloadQueueOrder.clear();
           renderTable();
-          if (res.error_key) showToast(tr(res.error_key), "warn");
+          showToast(String((err && err.message) || err || "Error"), "err");
+        } finally {
+          state.taskSubmitting = false;
+          updateRunningUI();
         }
       });
       contentEl.appendChild(dlBtn);
@@ -2338,18 +2461,12 @@
           }
           state.manualWids.delete(wid);
           state.checkedWids.delete(wid);
-          if (isSubbed) {
-            it.manual = false;
-            it.status = "missing";
-            it.local_source = "仅账号订阅";
-            it.local_path = "";
-            it.maps = [];
-            it.missing_preview = false;
-          } else {
-            state.items = state.items.filter((x) => String(x.wid) !== wid);
-          }
+          const delSet = new Set([wid]);
+          state.items = pruneDeletedWidsFromSubList(state.items, delSet);
+          state.clientSubItems = pruneDeletedWidsFromSubList(state.clientSubItems, delSet);
           applyCurrentSubSort();
           renderTable();
+          if (state.appMode === "client" || state.cliLoadedOnce) renderClientTable();
           if (state.wsItems.length) renderWorkshopGrid();
           const delFiles = Number((res && res.deleted_files) || 0);
           const freedBytes = Number((res && res.freed_bytes) || 0);
@@ -2373,7 +2490,7 @@
     // 4. Maps Section (clickable one-click copy chips, matching Client inspector)
     let maps = Array.isArray(it.maps) ? it.maps.filter(Boolean) : [];
     if (!maps.length && isNumericWid && Array.isArray(state.cliItems) && state.cliItems.length) {
-      const matched = state.cliItems.find((ci) => String(ci.workshop_id || "") === wid && Array.isArray(ci.maps) && ci.maps.length);
+      const matched = state.cliItems.find((ci) => String(ci.wid || "") === wid && Array.isArray(ci.maps) && ci.maps.length);
       if (matched) maps = matched.maps.filter(Boolean);
     }
     if (maps.length > 0) {
@@ -2649,7 +2766,7 @@
     $("sub-chip-missing").classList.toggle("active", state.subFilterStatus === "missing");
     $("sub-chip-update").classList.toggle("active", state.subFilterStatus === "update");
 
-    ["idx", "chk", "wid", "category", "title", "size", "status", "source"].forEach((col) => {
+    ["idx", "wid", "category", "title", "size", "status", "source"].forEach((col) => {
       const ind = $(`sort-${col}`);
       if (!ind) return;
       ind.textContent = state.sortCol === col ? (state.sortDesc ? "↓" : "↑") : "";
@@ -2664,30 +2781,10 @@
       state.sortCol = col;
       state.sortDesc = false;
     }
-    const dir = state.sortDesc ? -1 : 1;
     if (col === "idx") {
       state.items.reverse();
-    } else if (col === "chk") {
-      state.items.sort((a, b) => ((state.checkedWids.has(String(b.wid)) ? 1 : 0) - (state.checkedWids.has(String(a.wid)) ? 1 : 0)) * dir);
-    } else if (col === "wid") {
-      state.items.sort((a, b) => {
-        const na = /^\d+$/.test(String(a.wid)) ? Number(a.wid) : Number.MAX_SAFE_INTEGER;
-        const nb = /^\d+$/.test(String(b.wid)) ? Number(b.wid) : Number.MAX_SAFE_INTEGER;
-        if (na !== nb) return (na - nb) * dir;
-        return String(a.wid || "").localeCompare(String(b.wid || "")) * dir;
-      });
-    } else if (col === "category") {
-      const catOrder = { campaign: 0, weapon: 1, survivor: 2, sound: 3, ui: 4, mod: 5 };
-      state.items.sort((a, b) => ((catOrder[a.category] ?? 9) - (catOrder[b.category] ?? 9)) * dir);
-    } else if (col === "title") {
-      state.items.sort((a, b) => String(a.title || "").localeCompare(String(b.title || ""), undefined, { sensitivity: "base" }) * dir);
-    } else if (col === "size") {
-      state.items.sort((a, b) => ((Number(a.size) || 0) - (Number(b.size) || 0)) * dir);
-    } else if (col === "status") {
-      const order = { missing: 0, update: 1, ok: 2 };
-      state.items.sort((a, b) => ((order[a.status] ?? 9) - (order[b.status] ?? 9)) * dir);
-    } else if (col === "source") {
-      state.items.sort((a, b) => String(a.local_source || "").localeCompare(String(b.local_source || "")) * dir);
+    } else {
+      applyCurrentSubSort();
     }
     renderTable();
   }
@@ -2817,8 +2914,9 @@
         ? tr("ws_votes_fmt", { n: formatNumber(item.total_votes) })
         : tr("ws_not_rated");
 
-      const previewSrc = item.preview_url
-        ? (item.preview_url.includes("?") ? item.preview_url : `${item.preview_url}?imw=512&imh=320&ima=fit&impolicy=Letterbox&imcolor=%23000000&letterbox=true`)
+      const rawPreview = safeHttpUrl(item.preview_url);
+      const previewSrc = rawPreview
+        ? (rawPreview.includes("?") ? rawPreview : `${rawPreview}?imw=512&imh=320&ima=fit&impolicy=Letterbox&imcolor=%23000000&letterbox=true`)
         : "";
 
       const leftBadgeHtml = isSubbed
@@ -2867,8 +2965,13 @@
       const selBtn = card.querySelector("[data-toggle-wid]");
       selBtn.addEventListener("click", (ev) => {
         ev.stopPropagation();
-        if (state.wsSelectedWids.has(wid)) state.wsSelectedWids.delete(wid);
-        else state.wsSelectedWids.add(wid);
+        if (state.wsSelectedWids.has(wid)) {
+          state.wsSelectedWids.delete(wid);
+          state.wsSelectedMap.delete(wid);
+        } else {
+          state.wsSelectedWids.add(wid);
+          state.wsSelectedMap.set(wid, item);
+        }
         renderWorkshopGrid();
       });
 
@@ -2939,35 +3042,45 @@
     const item = media[safeIdx];
 
     if (item.type === "video") {
-      if (autoPlayVideo) {
+      const safeEmbed = safeHttpUrl(item.embed_url);
+      const safeThumb = safeHttpUrl(item.thumb);
+      const safeWatch = safeHttpUrl(item.watch_url);
+      if (autoPlayVideo && safeEmbed) {
         const ifr = document.createElement("iframe");
-        ifr.src = item.embed_url;
+        ifr.src = safeEmbed;
+        ifr.referrerPolicy = "strict-origin-when-cross-origin";
+        ifr.sandbox = "allow-scripts allow-same-origin allow-presentation";
         ifr.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen";
         ifr.allowFullscreen = true;
         stage.appendChild(ifr);
       } else {
         const cover = document.createElement("div");
         cover.className = "ws-video-cover";
-        cover.innerHTML = `<img src="${escapeHtml(item.thumb)}" alt="Video Thumbnail" /><div class="ws-video-play-btn"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><polygon points="8 5 19 12 8 19 8 5"></polygon></svg></div>`;
+        cover.innerHTML = `${safeThumb ? `<img src="${escapeHtml(safeThumb)}" alt="Video Thumbnail" />` : ""}<div class="ws-video-play-btn"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><polygon points="8 5 19 12 8 19 8 5"></polygon></svg></div>`;
         cover.addEventListener("click", () => renderStageMedia(detail, safeIdx, true));
         stage.appendChild(cover);
       }
 
-      const extBtn = document.createElement("button");
-      extBtn.type = "button";
-      extBtn.className = "ws-stage-ext-video";
-      extBtn.textContent = tr("ws_watch_ext");
-      extBtn.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        if (api()) api().open_external_url(item.watch_url);
-      });
-      stage.appendChild(extBtn);
+      if (safeWatch) {
+        const extBtn = document.createElement("button");
+        extBtn.type = "button";
+        extBtn.className = "ws-stage-ext-video";
+        extBtn.textContent = tr("ws_watch_ext");
+        extBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          if (api()) api().open_external_url(safeWatch);
+        });
+        stage.appendChild(extBtn);
+      }
     } else {
-      const img = document.createElement("img");
-      img.src = item.url;
-      img.alt = detail.title || "";
-      img.addEventListener("click", () => openLightbox(item.url));
-      stage.appendChild(img);
+      const safeImgUrl = safeHttpUrl(item.url);
+      if (safeImgUrl) {
+        const img = document.createElement("img");
+        img.src = safeImgUrl;
+        img.alt = detail.title || "";
+        img.addEventListener("click", () => openLightbox(safeImgUrl));
+        stage.appendChild(img);
+      }
     }
 
     if (media.length > 1) {
@@ -3023,9 +3136,21 @@
     }
 
     const btn = $("ws-detail-btn-add");
-    const inList = isWidInLocalList(detail.wid);
-    btn.className = inList ? "btn btn-success-soft" : "btn btn-primary";
-    btn.textContent = tr(inList ? "ws_detail_added" : "ws_detail_add");
+    const isManual = state.manualWids.has(wid);
+    const inList = isWidInLocalList(wid);
+    if (isManual) {
+      btn.disabled = false;
+      btn.className = "btn btn-success-soft";
+      btn.textContent = tr("ws_detail_added");
+    } else if (inList) {
+      btn.disabled = true;
+      btn.className = "btn btn-neutral";
+      btn.textContent = tr("ws_sub_badge");
+    } else {
+      btn.disabled = false;
+      btn.className = "btn btn-primary";
+      btn.textContent = tr("ws_detail_add");
+    }
   }
 
   function requestWorkshopSubscribe(wids, unsubscribe = false) {
@@ -3129,9 +3254,9 @@
       reqBox.classList.add("hidden");
     }
 
-    // Description BBCode
+    // Description BBCode (safe DOM fragment)
     const descEl = $("ws-detail-desc");
-    descEl.innerHTML = renderBBCode(detail.description);
+    if (descEl) descEl.replaceChildren(renderBBCodeFragment(detail.description));
     descEl.querySelectorAll("a[data-ext-url]").forEach((a) => {
       a.addEventListener("click", (ev) => {
         ev.preventDefault();
@@ -3199,7 +3324,6 @@
       return;
     }
     state.cliLoadedOnce = true;
-    state.cliDirty = false;
     state.cliItems = Array.isArray(res.items) ? res.items : [];
     state.cliGroups = Array.isArray(res.groups) ? res.groups : [];
     state.cliConflicts = res.conflicts || { pair_count: 0, shown_count: 0, mod_conflict_count: 0, campaign_overlap_count: 0, addon_count: 0, pairs: [] };
@@ -3220,11 +3344,20 @@
   }
 
   async function refreshClientAddons(showNotice = false) {
-    if (!api() || state.cliScanning) return;
+    if (!api()) return;
+    if (state.cliScanning) {
+      state.cliRescanPending = true;
+      state.cliRescanNotice = state.cliRescanNotice || Boolean(showNotice);
+      return;
+    }
     state.cliScanning = true;
+    state.cliDirty = false;
+    const seq = ++state.cliScanSeq;
     try {
       const res = await api().scan_client_addons();
-      applyClientScanPayload(res);
+      if (seq === state.cliScanSeq) {
+        applyClientScanPayload(res);
+      }
       if (showNotice && res && res.ok) {
         showToast(
           tr("cli_applied_toast", {
@@ -3234,8 +3367,17 @@
           "ok"
         );
       }
+    } catch (err) {
+      showToast(String((err && err.message) || err || "Scan failed"), "err");
     } finally {
       state.cliScanning = false;
+      if (state.cliRescanPending || state.cliDirty) {
+        const nextNotice = state.cliRescanNotice;
+        state.cliRescanPending = false;
+        state.cliRescanNotice = false;
+        state.cliDirty = false;
+        refreshClientAddons(nextNotice);
+      }
     }
   }
 
@@ -3337,8 +3479,13 @@
     state.cliA2sTimer = setTimeout(async () => {
       state.cliA2sTimer = null;
       if (!state.cliA2sAuto || gen !== state.cliA2sTimerGen) return;
-      await runA2sSync(false, true);
-      scheduleNextA2sTick(gen);
+      try {
+        await runA2sSync(false, true);
+      } catch (_) {
+        /* keep auto-listener loop alive on transient errors */
+      } finally {
+        scheduleNextA2sTick(gen);
+      }
     }, wait);
   }
 
@@ -3362,6 +3509,7 @@
       return;
     }
     state.cliA2sBusy = true;
+    const seq = ++state.a2sReqSeq;
     try {
       const res = await api().sync_client_a2s(
         addr,
@@ -3370,7 +3518,7 @@
         Boolean(silent),
         Boolean(state.cliA2sReconnect)
       );
-      if (!res) return;
+      if (!res || seq !== state.a2sReqSeq) return;
       if (silent && !state.cliA2sAuto) return;
       if (!res.ok) {
         const err = res.a2s_error || (res.error_key ? tr(res.error_key) : "Error");
@@ -3405,6 +3553,14 @@
       const msg = `${baseMsg}${tag}`;
       if (!silent || res.auto_reconnected || res.hot_reloaded || res.addons_changed) {
         showToast(msg, "ok");
+      }
+    } catch (err) {
+      if (!silent) {
+        const msg = String((err && err.message) || err || "Error");
+        state.cliA2sStatusKind = "err";
+        state.cliA2sLastErr = msg;
+        updateA2sStatusUI();
+        showToast(tr("cli_a2s_fail", { err: msg }), "err");
       }
     } finally {
       state.cliA2sBusy = false;
@@ -3747,15 +3903,39 @@
     renderClientTable();
   }
 
+  function pruneDeletedWidsFromSubList(arr, deletedSet) {
+    const out = [];
+    for (const it of arr) {
+      const wid = String(it.wid);
+      if (!deletedSet.has(wid)) {
+        out.push(it);
+        continue;
+      }
+      if (isSubItemSubscribed(it)) {
+        it.manual = false;
+        it.status = "missing";
+        it.local_source = "仅账号订阅";
+        it.local_path = "";
+        it.maps = [];
+        it.missing_preview = false;
+        out.push(it);
+      }
+    }
+    return out;
+  }
+
   async function unsubscribeClientUnits(units) {
     if (!units || !units.length) {
       showToast(tr("no_unsub_sel"), "warn");
       return;
     }
     const subTargets = [];
+    let skippedUnits = 0;
     for (const u of units) {
       if (u.isSubscribed && u.wids && u.wids.length) {
         subTargets.push(...u.wids);
+      } else {
+        skippedUnits++;
       }
     }
     const uniq = Array.from(new Set(subTargets));
@@ -3763,9 +3943,8 @@
       showToast(tr("cli_no_wid_for_unsub"), "warn");
       return;
     }
-    const skipCnt = Math.max(0, units.length - uniq.length);
-    const msg = skipCnt > 0
-      ? tr("confirm_unsub_sel_skip_local", { n: uniq.length, skip: skipCnt })
+    const msg = skippedUnits > 0
+      ? tr("confirm_unsub_sel_skip_local", { n: uniq.length, skip: skippedUnits })
       : tr("confirm_unsub_sel", { n: uniq.length });
     const ok = await showConfirm(msg);
     if (!ok) return;
@@ -3807,30 +3986,50 @@
   }
 
   async function startClientDownloadWids(wids) {
-    if (!api() || state.running) return;
+    if (!api() || state.running || state.taskSubmitting) return;
     const clean = Array.from(new Set((wids || []).map((w) => String(w || "").trim()).filter(Boolean)));
     if (!clean.length) return;
-    await persistPathsNow();
-    await persistDownloadPrefsNow();
-    if (!$("inp-client").value.trim() && !$("inp-lib").value.trim()) {
-      showToast(tr("need_client_or_lib"), "warn");
-      openModal("modal-settings");
-      return;
-    }
-    const accId = $("sel-account").value || "";
-    state.downloadingWids = new Set(clean);
-    state.downloadQueueOrder = new Map(clean.map((w, idx) => [w, idx]));
-    renderTable();
-    renderClientTable();
-    const scrollEl = $("cli-table-scroll");
-    if (scrollEl) scrollEl.scrollTop = 0;
-    const res = await api().download_selected(clean, accId);
-    if (res && !res.ok) {
+    state.taskSubmitting = true;
+    updateRunningUI();
+    try {
+      await persistPathsNow();
+      await persistDownloadPrefsNow();
+      if (!$("inp-client").value.trim() && !$("inp-lib").value.trim()) {
+        showToast(tr("need_client_or_lib"), "warn");
+        openModal("modal-settings");
+        return;
+      }
+      const accId = $("sel-account").value || "";
+      const prevDl = new Set(state.downloadingWids);
+      const prevOrder = new Map(state.downloadQueueOrder);
+      state.downloadingWids = new Set(clean);
+      state.downloadQueueOrder = new Map(clean.map((w, idx) => [w, idx]));
+      renderTable();
+      renderClientTable();
+      const scrollEl = $("cli-table-scroll");
+      if (scrollEl) scrollEl.scrollTop = 0;
+      const res = await api().download_selected(clean, accId);
+      if (res && !res.ok) {
+        if (res.error_key === "busy") {
+          state.downloadingWids = prevDl;
+          state.downloadQueueOrder = prevOrder;
+        } else {
+          state.downloadingWids.clear();
+          state.downloadQueueOrder.clear();
+        }
+        renderTable();
+        renderClientTable();
+        if (res.error_key) showToast(tr(res.error_key), "warn");
+      }
+    } catch (err) {
       state.downloadingWids.clear();
       state.downloadQueueOrder.clear();
       renderTable();
       renderClientTable();
-      if (res.error_key) showToast(tr(res.error_key), "warn");
+      showToast(String((err && err.message) || err || "Error"), "err");
+    } finally {
+      state.taskSubmitting = false;
+      updateRunningUI();
     }
   }
 
@@ -3906,15 +4105,18 @@
     let totalFreed = 0;
     let failedCount = 0;
     const succeededWids = new Set();
+    const failedWidsSet = new Set();
+    const failedRelKeysSet = new Set();
 
     if (uniqWids.length) {
       const res = await api().delete_local_items(uniqWids);
-      const failedSet = new Set(((res && res.failed_wids) || []).map(String));
-      failedCount += failedSet.size;
+      const failedList = (res && res.failed_wids) || [];
+      for (const fw of failedList) failedWidsSet.add(String(fw));
+      failedCount += failedList.length;
       totalDelFiles += Number((res && res.deleted_files) || 0);
       totalFreed += Number((res && res.freed_bytes) || 0);
       for (const w of uniqWids) {
-        if (!failedSet.has(w)) {
+        if (!failedWidsSet.has(w)) {
           succeededWids.add(w);
           state.manualWids.delete(w);
           state.checkedWids.delete(w);
@@ -3925,43 +4127,41 @@
     if (uniqRelKeys.length) {
       const res2 = await api().delete_client_vpk_files(uniqRelKeys);
       const failedKeys = Array.isArray(res2 && res2.failed_keys) ? res2.failed_keys : [];
+      for (const fk of failedKeys) failedRelKeysSet.add(String(fk));
       failedCount += failedKeys.length;
       totalDelFiles += Number((res2 && res2.deleted_files) || 0);
       totalFreed += Number((res2 && res2.freed_bytes) || 0);
     }
 
-    // Update cloud state.clientSubItems cleanly for succeeded wids (and mirror to state.items if reusing client)
-    if (succeededWids.size > 0) {
-      const pruneAfterClientDelete = (arr) => {
-        const out = [];
-        for (const it of arr) {
-          const wid = String(it.wid);
-          if (!succeededWids.has(wid)) {
-            out.push(it);
-            continue;
-          }
-          if (isSubItemSubscribed(it)) {
-            it.manual = false;
-            it.status = "missing";
-            it.local_source = "仅账号订阅";
-            it.local_path = "";
-            it.maps = [];
-            it.missing_preview = false;
-            out.push(it);
-          }
+    let deletedUnitCount = 0;
+    for (const u of units) {
+      if (u.kind === "cloud") {
+        if (u.isManual && u.primaryWid && !failedWidsSet.has(u.primaryWid)) {
+          deletedUnitCount++;
+          state.cliCheckedKeys.delete(u.checkKey);
         }
-        return out;
-      };
-      state.clientSubItems = pruneAfterClientDelete(state.clientSubItems);
-      if (state.serverReuseClient) {
-        state.items = pruneAfterClientDelete(state.items);
-        applyCurrentSubSort();
-        renderTable();
+        continue;
       }
+      const members = u.kind === "group" ? (u.members || []) : (u.item ? [u.item] : []);
+      const anyFailed = members.some((m) => {
+        const mw = String(m.wid || "").trim();
+        return mw ? failedWidsSet.has(mw) : (m.rel_key && failedRelKeysSet.has(String(m.rel_key)));
+      });
+      if (!anyFailed) {
+        deletedUnitCount++;
+        state.cliCheckedKeys.delete(u.checkKey);
+      }
+    }
+
+    // Update both cloud lists cleanly for succeeded wids
+    if (succeededWids.size > 0) {
+      state.clientSubItems = pruneDeletedWidsFromSubList(state.clientSubItems, succeededWids);
+      state.items = pruneDeletedWidsFromSubList(state.items, succeededWids);
+      applyCurrentSubSort();
+      renderTable();
       if (state.wsItems.length) renderWorkshopGrid();
     }
 
-    units.forEach((u) => state.cliCheckedKeys.delete(u.checkKey));
     await refreshClientAddons();
 
     if (failedCount > 0) {
@@ -3971,11 +4171,11 @@
       appendLogs([`[警告] ${warnMsg}`]);
       showToast(warnMsg, "warn");
     } else if (totalDelFiles > 0) {
-      const msg = tr("del_local_ok", { n: units.length, files: totalDelFiles, size: formatSize(totalFreed) });
+      const msg = tr("del_local_ok", { n: deletedUnitCount, files: totalDelFiles, size: formatSize(totalFreed) });
       appendLogs([`[完成] ${msg}`]);
       showToast(msg, "ok");
     } else {
-      const msg = tr("del_local_manual_only_ok", { n: units.length });
+      const msg = tr("del_local_manual_only_ok", { n: deletedUnitCount });
       appendLogs([`[完成] ${msg}`]);
       showToast(msg, "ok");
     }
@@ -4130,6 +4330,18 @@
     contentEl.classList.remove("hidden");
     contentEl.innerHTML = "";
 
+    const coveredRelKeys = new Set();
+    for (const u of checkedUnits) {
+      if (u.kind === "group" && Array.isArray(u.members)) {
+        for (const m of u.members) {
+          if (m && m.rel_key) coveredRelKeys.add(String(m.rel_key));
+        }
+      }
+    }
+    const dedupUnits = checkedUnits.filter(
+      (u) => !(u.kind === "vpk" && u.item && coveredRelKeys.has(String(u.item.rel_key)))
+    );
+
     let totalBytes = 0;
     let camps = 0;
     let mods = 0;
@@ -4139,7 +4351,7 @@
     let cntLocal = 0;
     const pendingWidsSet = new Set();
 
-    for (const u of checkedUnits) {
+    for (const u of dedupUnits) {
       totalBytes += Number(u.size || 0);
       if (u.category === "campaign") camps++;
       else mods++;
@@ -4200,7 +4412,8 @@
       dlBtn.type = "button";
       dlBtn.className = "btn btn-sm btn-primary";
       dlBtn.style.width = "100%";
-      dlBtn.disabled = state.running;
+      dlBtn.dataset.taskDlBtn = "1";
+      dlBtn.disabled = state.running || state.taskSubmitting;
       dlBtn.textContent = tr("insp_batch_dl_btn", { n: pendingWids.length });
       dlBtn.addEventListener("click", () => startClientDownloadWids(pendingWids));
       contentEl.appendChild(dlBtn);
@@ -4454,7 +4667,8 @@
       dlBtn.type = "button";
       dlBtn.className = "btn btn-sm btn-primary";
       dlBtn.style.width = "100%";
-      dlBtn.disabled = state.running;
+      dlBtn.dataset.taskDlBtn = "1";
+      dlBtn.disabled = state.running || state.taskSubmitting;
       dlBtn.textContent = tr("cli_insp_dl_btn");
       dlBtn.addEventListener("click", () => startClientDownloadWids(u.pendingWids));
       contentEl.appendChild(dlBtn);
@@ -4464,7 +4678,8 @@
         updBtn.type = "button";
         updBtn.className = "btn btn-sm btn-primary";
         updBtn.style.width = "100%";
-        updBtn.disabled = state.running;
+        updBtn.dataset.taskDlBtn = "1";
+        updBtn.disabled = state.running || state.taskSubmitting;
         updBtn.textContent = tr("cli_insp_update_btn");
         updBtn.addEventListener("click", () => startClientDownloadWids(u.pendingWids));
         contentEl.appendChild(updBtn);
@@ -4793,7 +5008,16 @@
       if (ind) ind.textContent = state.cliSortCol === col ? (state.cliSortDesc ? "↓" : "↑") : "";
     });
 
-    state.cliVisibleCheckKeys = filtered.map((u) => u.checkKey);
+    const visibleKeys = [];
+    for (const u of filtered) {
+      visibleKeys.push(u.checkKey);
+      if (u.kind === "group" && u.members.length > 1 && state.cliExpandedGroups.has(u.group.key)) {
+        for (const m of u.members) {
+          visibleKeys.push(`v:${m.rel_key}`);
+        }
+      }
+    }
+    state.cliVisibleCheckKeys = visibleKeys;
 
     const matchHint = $("cli-filter-count");
     if (activeFilter && displayUnits.length > 0) {
@@ -4804,16 +5028,24 @@
     }
 
     // Build full lookup for all valid display & expanded member units (for strict 1:1 checkbox inspector)
+    const clientSubByWid = new Map();
+    for (const s of state.clientSubItems) {
+      const sw = String(s.wid || "").trim();
+      if (sw) clientSubByWid.set(sw, s);
+    }
     const allUnitByKey = new Map();
     for (const u of displayUnits) {
       allUnitByKey.set(u.checkKey, u);
       if (u.kind === "group" && u.members && u.members.length > 1 && state.cliExpandedGroups.has(u.group.key)) {
         for (const m of u.members) {
           const mw = String(m.wid || "").trim();
+          const sub = mw ? clientSubByWid.get(mw) : null;
+          const mNeedUpd = Boolean(sub && (sub.status === "update" || sub.missing_preview));
           allUnitByKey.set(`v:${m.rel_key}`, {
             kind: "vpk",
             checkKey: `v:${m.rel_key}`,
             item: m,
+            subItem: sub || null,
             wids: mw ? [mw] : [],
             primaryWid: mw,
             category: m.category || "campaign",
@@ -4826,11 +5058,13 @@
             conflictCount: Number(m.conflict_count || 0),
             anyConflict: Number(m.conflict_count || 0) > 0,
             isCloudOnly: false,
-            needsUpdate: false,
-            pendingWids: [],
+            needsUpdate: mNeedUpd,
+            pendingWids: mNeedUpd && mw ? [mw] : [],
             isSubscribed: Boolean(mw && state.subscribedWids.has(mw)),
             isManual: Boolean(mw && state.manualWids.has(mw)),
-            previewUri: m.preview_uri || u.previewUri || "",
+            previewUri: m.preview_uri || (sub && sub.preview_uri) || u.previewUri || "",
+            timeUpdated: Number((sub && sub.time_updated) || m.time_updated || 0),
+            tags: Array.isArray(sub && sub.tags) ? sub.tags.filter(Boolean) : [],
           });
         }
       }
@@ -5033,7 +5267,6 @@
         cBadge.title = tr("cli_insp_dl_btn");
         cBadge.addEventListener("click", (ev) => {
           ev.stopPropagation();
-          state.cliSelectedKey = u.checkKey;
           startClientDownloadWids(u.pendingWids);
         });
         tdStatus.appendChild(cBadge);
@@ -5044,7 +5277,6 @@
         stBadge.title = tr("cli_status_toggle_tip");
         stBadge.addEventListener("click", (ev) => {
           ev.stopPropagation();
-          state.cliSelectedKey = u.checkKey;
           doToggleUnit();
         });
         tdStatus.appendChild(stBadge);
@@ -5071,10 +5303,8 @@
 
           ctr.addEventListener("click", (ev) => {
             if (ev.target.closest("button")) return;
-            if (ev.target.closest(".cli-chk-cell") || ev.ctrlKey || ev.metaKey) {
-              if (state.cliCheckedKeys.has(childKey)) state.cliCheckedKeys.delete(childKey);
-              else state.cliCheckedKeys.add(childKey);
-              renderClientTable();
+            if (ev.target.closest(".cli-chk-cell") || ev.ctrlKey || ev.metaKey || ev.shiftKey) {
+              toggleClientRowCheck(childKey, ev.shiftKey);
               return;
             }
             selectSingleClientKey(childKey);
@@ -5150,7 +5380,6 @@
           cstBadge.title = tr("cli_status_toggle_tip");
           cstBadge.addEventListener("click", (ev) => {
             ev.stopPropagation();
-            state.cliSelectedKey = childKey;
             doToggleChild();
           });
           cStatus.appendChild(cstBadge);
@@ -5320,11 +5549,13 @@
           document.body.classList.remove("col-resizing");
           window.removeEventListener("mousemove", onMove);
           window.removeEventListener("mouseup", onUp);
+          window.removeEventListener("blur", onUp);
           persistWidths();
         };
 
         window.addEventListener("mousemove", onMove);
         window.addEventListener("mouseup", onUp);
+        window.addEventListener("blur", onUp);
       });
 
       th.appendChild(handle);
@@ -5392,7 +5623,7 @@
       const kindLabel = p.kind === "mod_conflict" ? tr("conflict_kind_mod") : tr("conflict_kind_camp");
       const kindCls = p.kind === "mod_conflict" ? "conflict-inline-tag" : "stat-chip warn";
       const filesHtml = (p.sample_files || []).map((f) => escapeHtml(f)).join("<br/>") +
-        (p.overlap_count > (p.sample_files || []).length ? `<br/>... (+${p.overlap_count - p.sample_files.length})` : "");
+        (p.overlap_count > (p.sample_files || []).length ? `<br/>... (+${p.overlap_count - (p.sample_files || []).length})` : "");
 
       card.innerHTML = `
         <div class="conflict-card-head">
@@ -5643,32 +5874,48 @@
     return fallback;
   }
 
+  function compareSubItems(a, b, col, dir) {
+    if (!col || col === "idx") {
+      const order = { missing: 0, update: 1, ok: 2 };
+      const oa = order[a.status] ?? 9;
+      const ob = order[b.status] ?? 9;
+      if (oa !== ob) return (oa - ob) * (col === "idx" ? dir : 1);
+      const ta = String(a.title || "").toLowerCase();
+      const tb = String(b.title || "").toLowerCase();
+      const cmp = ta < tb ? -1 : ta > tb ? 1 : 0;
+      return col === "idx" ? cmp * dir : cmp;
+    }
+    if (col === "wid") {
+      const na = /^\d+$/.test(String(a.wid)) ? Number(a.wid) : Number.MAX_SAFE_INTEGER;
+      const nb = /^\d+$/.test(String(b.wid)) ? Number(b.wid) : Number.MAX_SAFE_INTEGER;
+      if (na !== nb) return (na - nb) * dir;
+      return String(a.wid || "").localeCompare(String(b.wid || "")) * dir;
+    }
+    if (col === "category") {
+      const catOrder = { campaign: 0, weapon: 1, survivor: 2, sound: 3, ui: 4, mod: 5 };
+      return ((catOrder[a.category] ?? 9) - (catOrder[b.category] ?? 9)) * dir;
+    }
+    if (col === "title") {
+      return String(a.title || "").localeCompare(String(b.title || ""), undefined, { sensitivity: "base" }) * dir;
+    }
+    if (col === "size") {
+      return ((Number(a.size) || 0) - (Number(b.size) || 0)) * dir;
+    }
+    if (col === "status") {
+      const order = { missing: 0, update: 1, ok: 2 };
+      return ((order[a.status] ?? 9) - (order[b.status] ?? 9)) * dir;
+    }
+    if (col === "source") {
+      return String(a.local_source || "").localeCompare(String(b.local_source || "")) * dir;
+    }
+    return 0;
+  }
+
   function applyCurrentSubSort() {
     if (!state.items.length) return;
-    if (!state.sortCol) {
-      const order = { missing: 0, update: 1, ok: 2 };
-      state.items.sort((a, b) => {
-        const oa = order[a.status] ?? 9;
-        const ob = order[b.status] ?? 9;
-        if (oa !== ob) return oa - ob;
-        const ta = String(a.title || "").toLowerCase();
-        const tb = String(b.title || "").toLowerCase();
-        return ta < tb ? -1 : ta > tb ? 1 : 0;
-      });
-      return;
-    }
     const col = state.sortCol;
     const dir = state.sortDesc ? -1 : 1;
-    if (col === "chk") {
-      state.items.sort((a, b) => ((state.checkedWids.has(String(b.wid)) ? 1 : 0) - (state.checkedWids.has(String(a.wid)) ? 1 : 0)) * dir);
-    } else if (col === "status") {
-      const order = { missing: 0, update: 1, ok: 2 };
-      state.items.sort((a, b) => ((order[a.status] ?? 9) - (order[b.status] ?? 9)) * dir);
-    } else if (col === "source") {
-      state.items.sort((a, b) => String(a.local_source || "").localeCompare(String(b.local_source || "")) * dir);
-    } else if (col === "size") {
-      state.items.sort((a, b) => ((Number(a.size) || 0) - (Number(b.size) || 0)) * dir);
-    }
+    state.items.sort((a, b) => compareSubItems(a, b, col, dir));
   }
 
   function syncDownloadProgressToList(p) {
@@ -5732,14 +5979,18 @@
         state.dlBatchCompletedCount++;
         if (affectsClient) {
           state.cliDirty = true;
-          if (state.view === "client") {
-            if (state.cliRefreshTimer) clearTimeout(state.cliRefreshTimer);
-            state.cliRefreshTimer = setTimeout(() => {
-              state.cliRefreshTimer = null;
-              if (state.cliDirty && !state.cliScanning) {
+          if (state.cliDirty) {
+            state.cliDirty = false;
+            if (state.view === "client" || state.cliLoadedOnce) {
+              if (state.cliRefreshTimer) clearTimeout(state.cliRefreshTimer);
+              state.cliRefreshTimer = setTimeout(() => {
+                state.cliRefreshTimer = null;
                 refreshClientAddons();
-              }
-            }, 1800);
+              }, 1800);
+            }
+          }
+          if (state.cliScanning) {
+            state.cliRescanPending = true;
           }
         }
       }
@@ -5776,10 +6027,14 @@
         const prevScroll = scrollEl ? scrollEl.scrollTop : 0;
         const cliScrollEl = $("cli-table-scroll");
         const prevCliScroll = cliScrollEl ? cliScrollEl.scrollTop : 0;
-        renderTable();
-        if (state.appMode === "client" || state.cliLoadedOnce) renderClientTable();
-        if (scrollEl) scrollEl.scrollTop = prevScroll;
-        if (cliScrollEl) cliScrollEl.scrollTop = prevCliScroll;
+        if (affectsServer) {
+          renderTable();
+          if (scrollEl) scrollEl.scrollTop = prevScroll;
+        }
+        if (affectsClient && (state.appMode === "client" || state.cliLoadedOnce)) {
+          renderClientTable();
+          if (cliScrollEl) cliScrollEl.scrollTop = prevCliScroll;
+        }
       }
       return;
     }
@@ -5801,22 +6056,31 @@
       const prevScroll = scrollEl ? scrollEl.scrollTop : 0;
       const cliScrollEl = $("cli-table-scroll");
       const prevCliScroll = cliScrollEl ? cliScrollEl.scrollTop : 0;
-      renderTable();
-      if (state.appMode === "client" || state.cliLoadedOnce) renderClientTable();
-      if (scrollEl) scrollEl.scrollTop = prevScroll;
-      if (cliScrollEl) cliScrollEl.scrollTop = prevCliScroll;
-    } else if (prevActiveSt !== st || st === "downloading") {
-      const badgeEl = document.querySelector(`#sub-tbody tr[data-wid="${wid}"] .badge-status`);
-      if (badgeEl && badgeEl.textContent !== badgeText) {
-        badgeEl.textContent = badgeText;
+      if (affectsServer) {
+        renderTable();
+        if (scrollEl) scrollEl.scrollTop = prevScroll;
       }
-      document.querySelectorAll("#cli-tbody tr[data-cli-wids]").forEach((row) => {
-        const list = (row.dataset.cliWids || "").split(",");
-        if (list.includes(wid)) {
-          const b = row.querySelector(".badge-status.downloading");
-          if (b && b.textContent !== badgeText) b.textContent = badgeText;
+      if (affectsClient && (state.appMode === "client" || state.cliLoadedOnce)) {
+        renderClientTable();
+        if (cliScrollEl) cliScrollEl.scrollTop = prevCliScroll;
+      }
+    } else if (prevActiveSt !== st || st === "downloading") {
+      if (affectsServer) {
+        const widSel = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(wid) : wid.replace(/"/g, '\\"');
+        const badgeEl = document.querySelector(`#sub-tbody tr[data-wid="${widSel}"] .badge-status.downloading`);
+        if (badgeEl && badgeEl.textContent !== badgeText) {
+          badgeEl.textContent = badgeText;
         }
-      });
+      }
+      if (affectsClient) {
+        document.querySelectorAll("#cli-tbody tr[data-cli-wids]").forEach((row) => {
+          const list = (row.dataset.cliWids || "").split(",");
+          if (list.includes(wid)) {
+            const b = row.querySelector(".badge-status.downloading");
+            if (b && b.textContent !== badgeText) b.textContent = badgeText;
+          }
+        });
+      }
     }
   }
 
@@ -5891,6 +6155,7 @@
         if (updateServer) {
           state.items = incoming.map((x) => ({ ...x }));
           state.serverItemsReuse = scanReuse;
+          applyCurrentSubSort();
           state.checkedWids = new Set(
             getSubScopeItems()
               .filter((it) => it.status === "missing" || it.status === "update")
@@ -5914,7 +6179,7 @@
         }
         if (state.wsItems.length) renderWorkshopGrid();
         if (state.wsDetail && $("modal-ws-detail").classList.contains("open")) {
-          updateDetailSubButton(state.wsDetail);
+          updateDetailAddButton(state.wsDetail);
         }
         break;
       }
@@ -5993,9 +6258,11 @@
           appendLogs([tr("done_err", { rc: payload.rc })]);
           showToast(tr("done_err", { rc: payload.rc }), "err");
           if (payload.kind === "download" && completedInBatch > 0) {
-            const accId = $("sel-account").value || "";
-            api().check_subscriptions(accId, true);
-            if (state.cliLoadedOnce) refreshClientAddons();
+            if (doneMode === state.appMode || doneReuse) {
+              const accId = $("sel-account").value || "";
+              api().check_subscriptions(accId, true);
+            }
+            if ((doneMode === "client" || doneReuse) && state.cliLoadedOnce) refreshClientAddons();
           }
         }
         break;
@@ -6156,6 +6423,11 @@
 
   async function persistPathsNow() {
     if (!api()) return;
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    const seq = ++state.pathSaveSeq;
     const res = await api().save_paths(
       $("inp-srv").value.trim(),
       $("inp-client").value.trim(),
@@ -6163,7 +6435,7 @@
       $("inp-steamcmd").value.trim(),
       state.serverReuseClient
     );
-    if (!res) return;
+    if (!res || seq !== state.pathSaveSeq) return;
     syncPathInputs(res.cfg);
     if (typeof res.server_reuse_client === "boolean") {
       state.serverReuseClient = res.server_reuse_client;
@@ -6173,7 +6445,7 @@
     updateModeUI();
     if (Array.isArray(res.accounts)) {
       state.accounts = res.accounts;
-      state.activeAccountId = String(res.active_account_id || state.activeAccountId || "");
+      state.activeAccountId = String(res.active_account_id || "");
       renderAccounts();
     }
     if (res.addons_copied && res.addons_copied > 0) {
@@ -6225,18 +6497,45 @@
       refreshClientAddons(true);
     });
     $("btn-cli-sync-subs").addEventListener("click", async () => {
-      await persistPathsNow();
-      if (!$("inp-client").value.trim() && !$("inp-lib").value.trim()) {
-        showToast(tr("need_client_or_lib"), "warn");
-        openModal("modal-settings");
-        return;
+      if (!api() || state.running || state.taskSubmitting) return;
+      state.taskSubmitting = true;
+      updateRunningUI();
+      try {
+        await persistPathsNow();
+        if (!$("inp-client").value.trim() && !$("inp-lib").value.trim()) {
+          showToast(tr("need_client_or_lib"), "warn");
+          openModal("modal-settings");
+          return;
+        }
+        const res = await api().check_subscriptions($("sel-account").value || "", true);
+        if (res && !res.ok && res.error_key) showToast(tr(res.error_key), "warn");
+      } catch (err) {
+        showToast(String((err && err.message) || err || "Error"), "err");
+      } finally {
+        state.taskSubmitting = false;
+        updateRunningUI();
       }
-      const res = await api().check_subscriptions($("sel-account").value || "", true);
-      if (res && !res.ok && res.error_key) showToast(tr(res.error_key), "warn");
     });
     $("btn-cli-download").addEventListener("click", async () => {
+      if (!api() || state.running || state.taskSubmitting) return;
       const { displayUnits } = buildClientDisplayUnits();
-      const byKey = new Map(displayUnits.map((u) => [u.checkKey, u]));
+      const subByWid = new Map();
+      for (const s of state.clientSubItems) {
+        const sw = String(s.wid || "").trim();
+        if (sw) subByWid.set(sw, s);
+      }
+      const byKey = new Map();
+      for (const u of displayUnits) {
+        byKey.set(u.checkKey, u);
+        if (u.kind === "group" && Array.isArray(u.members)) {
+          for (const m of u.members) {
+            const mw = String(m.wid || "").trim();
+            const sub = mw ? subByWid.get(mw) : null;
+            const mPend = (mw && sub && (sub.status === "update" || sub.missing_preview)) ? [mw] : [];
+            byKey.set(`v:${m.rel_key}`, { pendingWids: mPend });
+          }
+        }
+      }
       let targetWids = [];
       if (state.cliCheckedKeys.size > 0) {
         const checkedUnits = Array.from(state.cliCheckedKeys).map((k) => byKey.get(k)).filter(Boolean);
@@ -6618,7 +6917,9 @@
       updateWorkshopAuthPill();
       updateHeaderAccountPill();
       if (api()) {
+        const seq = ++state.accountReqSeq;
         const res = await api().select_account(state.activeAccountId);
+        if (seq !== state.accountReqSeq) return;
         if (res && Array.isArray(res.subscribed_wids)) {
           state.subscribedWids = new Set(res.subscribed_wids.map(String));
           if (state.wsItems.length) renderWorkshopGrid();
@@ -6626,8 +6927,9 @@
       }
     });
 
-    const openQrModalFlow = () => {
+    const openQrModalFlow = (preservePendingSub = false) => {
       if (!api()) return;
+      if (!preservePendingSub) state.pendingSubRequest = null;
       $("qr-img").classList.add("hidden");
       $("qr-spinner").classList.remove("hidden");
       const st = $("qr-status");
@@ -6637,8 +6939,8 @@
       api().start_qr_login();
     };
 
-    $("btn-qr-login").addEventListener("click", openQrModalFlow);
-    $("ws-auth-pill").addEventListener("click", openQrModalFlow);
+    $("btn-qr-login").addEventListener("click", () => openQrModalFlow(false));
+    $("ws-auth-pill").addEventListener("click", () => openQrModalFlow(false));
 
     $("btn-logout").addEventListener("click", async () => {
       if (!api()) return;
@@ -6744,118 +7046,178 @@
 
     // Primary task buttons
     $("btn-check").addEventListener("click", async () => {
-      await persistPathsNow();
-      const dedicated = state.appMode === "server" && !state.serverReuseClient;
-      if (dedicated) {
-        if (!$("inp-lib").value.trim()) {
-          showToast(tr("need_lib"), "warn");
+      if (!api() || state.running || state.taskSubmitting) return;
+      state.taskSubmitting = true;
+      updateRunningUI();
+      try {
+        await persistPathsNow();
+        const dedicated = state.appMode === "server" && !state.serverReuseClient;
+        if (dedicated) {
+          if (!$("inp-lib").value.trim()) {
+            showToast(tr("need_lib"), "warn");
+            openModal("modal-settings");
+            return;
+          }
+        } else if (!$("inp-lib").value.trim() && !$("inp-client").value.trim()) {
+          showToast(tr("need_client_or_lib"), "warn");
           openModal("modal-settings");
           return;
         }
-      } else if (!$("inp-lib").value.trim() && !$("inp-client").value.trim()) {
-        showToast(tr("need_client_or_lib"), "warn");
-        openModal("modal-settings");
-        return;
+        // Always fetch full metadata once so All <-> Campaigns-only toggle is 0ms instant
+        const res = await api().check_subscriptions($("sel-account").value || "", true);
+        if (res && !res.ok && res.error_key) showToast(tr(res.error_key), "warn");
+      } catch (err) {
+        showToast(String((err && err.message) || err || "Error"), "err");
+      } finally {
+        state.taskSubmitting = false;
+        updateRunningUI();
       }
-      // Always fetch full metadata once so All <-> Campaigns-only toggle is 0ms instant
-      const res = await api().check_subscriptions($("sel-account").value || "", true);
-      if (res && !res.ok && res.error_key) showToast(tr(res.error_key), "warn");
     });
 
     $("btn-download").addEventListener("click", async () => {
-      await persistPathsNow();
-      await persistDownloadPrefsNow();
-      const dedicated = state.appMode === "server" && !state.serverReuseClient;
-      if (dedicated) {
-        if (!$("inp-lib").value.trim()) {
-          showToast(tr("need_lib"), "warn");
+      if (!api() || state.running || state.taskSubmitting) return;
+      state.taskSubmitting = true;
+      updateRunningUI();
+      try {
+        await persistPathsNow();
+        await persistDownloadPrefsNow();
+        const dedicated = state.appMode === "server" && !state.serverReuseClient;
+        if (dedicated) {
+          if (!$("inp-lib").value.trim()) {
+            showToast(tr("need_lib"), "warn");
+            openModal("modal-settings");
+            return;
+          }
+        } else if (!$("inp-lib").value.trim() && !$("inp-client").value.trim()) {
+          showToast(tr("need_client_or_lib"), "warn");
           openModal("modal-settings");
           return;
         }
-      } else if (!$("inp-lib").value.trim() && !$("inp-client").value.trim()) {
-        showToast(tr("need_client_or_lib"), "warn");
-        openModal("modal-settings");
-        return;
-      }
-      const checkedItems = getSubScopeItems().filter((it) => state.checkedWids.has(String(it.wid)));
-      if (!checkedItems.length) {
-        showToast(tr("no_selection"), "warn");
-        return;
-      }
-      const pendingItems = checkedItems.filter(
-        (it) => it.status === "missing" || it.status === "update" || Boolean(it.missing_preview)
-      );
-      const skippedCnt = checkedItems.length - pendingItems.length;
-      if (!pendingItems.length) {
-        const msg = tr("already_up_to_date", { n: checkedItems.length });
-        appendLogs([`[跳过] ${msg}`]);
-        showToast(msg, "ok");
-        return;
-      }
-      if (skippedCnt > 0) {
-        const skipMsg = tr("dl_skipped_ok", { skip: skippedCnt, n: pendingItems.length });
-        appendLogs([`[跳过] ${skipMsg}`]);
-        showToast(skipMsg, "ok");
-      }
-      const selected = pendingItems.map((it) => String(it.wid));
-      const accId = $("sel-account").value || "";
-      state.downloadingWids = new Set(selected);
-      state.downloadQueueOrder = new Map(selected.map((w, idx) => [w, idx]));
-      renderTable();
-      const scrollEl = $("table-scroll");
-      if (scrollEl) scrollEl.scrollTop = 0;
-      const res = await api().download_selected(selected, accId);
-      if (res && !res.ok) {
+        const checkedItems = getSubScopeItems().filter((it) => state.checkedWids.has(String(it.wid)));
+        if (!checkedItems.length) {
+          showToast(tr("no_selection"), "warn");
+          return;
+        }
+        const pendingItems = checkedItems.filter(
+          (it) => it.status === "missing" || it.status === "update" || Boolean(it.missing_preview)
+        );
+        const skippedCnt = checkedItems.length - pendingItems.length;
+        if (!pendingItems.length) {
+          const msg = tr("already_up_to_date", { n: checkedItems.length });
+          appendLogs([`[跳过] ${msg}`]);
+          showToast(msg, "ok");
+          return;
+        }
+        if (skippedCnt > 0) {
+          const skipMsg = tr("dl_skipped_ok", { skip: skippedCnt, n: pendingItems.length });
+          appendLogs([`[跳过] ${skipMsg}`]);
+          showToast(skipMsg, "ok");
+        }
+        const selected = pendingItems.map((it) => String(it.wid));
+        const accId = $("sel-account").value || "";
+        const prevDl = new Set(state.downloadingWids);
+        const prevOrder = new Map(state.downloadQueueOrder);
+        state.downloadingWids = new Set(selected);
+        state.downloadQueueOrder = new Map(selected.map((w, idx) => [w, idx]));
+        renderTable();
+        const scrollEl = $("table-scroll");
+        if (scrollEl) scrollEl.scrollTop = 0;
+        const res = await api().download_selected(selected, accId);
+        if (res && !res.ok) {
+          if (res.error_key === "busy") {
+            state.downloadingWids = prevDl;
+            state.downloadQueueOrder = prevOrder;
+          } else {
+            state.downloadingWids.clear();
+            state.downloadQueueOrder.clear();
+          }
+          renderTable();
+          if (res.error_key) showToast(tr(res.error_key), "warn");
+        }
+      } catch (err) {
         state.downloadingWids.clear();
         state.downloadQueueOrder.clear();
         renderTable();
-        if (res.error_key) showToast(tr(res.error_key), "warn");
+        showToast(String((err && err.message) || err || "Error"), "err");
+      } finally {
+        state.taskSubmitting = false;
+        updateRunningUI();
       }
     });
 
     $("btn-index").addEventListener("click", async () => {
-      await persistPathsNow();
-      if (!$("inp-srv").value.trim() || !$("inp-lib").value.trim()) {
-        showToast(tr("need_paths"), "warn");
-        return;
+      if (!api() || state.running || state.taskSubmitting) return;
+      state.taskSubmitting = true;
+      updateRunningUI();
+      try {
+        await persistPathsNow();
+        if (!$("inp-srv").value.trim() || !$("inp-lib").value.trim()) {
+          showToast(tr("need_paths"), "warn");
+          return;
+        }
+        const res = await api().rebuild_index();
+        if (res && !res.ok && res.error_key) showToast(tr(res.error_key), "warn");
+      } catch (err) {
+        showToast(String((err && err.message) || err || "Error"), "err");
+      } finally {
+        state.taskSubmitting = false;
+        updateRunningUI();
       }
-      const res = await api().rebuild_index();
-      if (res && !res.ok && res.error_key) showToast(tr(res.error_key), "warn");
     });
 
     $("btn-stop").addEventListener("click", () => api() && api().stop_task());
 
     // 3-in-1 Server On-Demand Cold Loader Toggle Switch
     $("btn-toggle-cold").addEventListener("click", async () => {
-      await persistPathsNow();
-      if (!$("inp-srv").value.trim() || !$("inp-lib").value.trim()) {
-        showToast(tr("need_paths"), "warn");
-        openModal("modal-settings");
-        return;
-      }
-      if (state.coldMode) {
-        const ok = await showConfirm(tr("confirm_disable"));
-        if (ok) api().disable_cold_mode();
-      } else {
-        const ok = await showConfirm(tr("confirm_enable"));
-        if (ok) api().enable_cold_mode();
+      if (!api() || state.running || state.taskSubmitting) return;
+      state.taskSubmitting = true;
+      updateRunningUI();
+      try {
+        await persistPathsNow();
+        if (!$("inp-srv").value.trim() || !$("inp-lib").value.trim()) {
+          showToast(tr("need_paths"), "warn");
+          openModal("modal-settings");
+          return;
+        }
+        if (state.coldMode) {
+          const ok = await showConfirm(tr("confirm_disable"));
+          if (ok) await api().disable_cold_mode();
+        } else {
+          const ok = await showConfirm(tr("confirm_enable"));
+          if (ok) await api().enable_cold_mode();
+        }
+      } catch (err) {
+        showToast(String((err && err.message) || err || "Error"), "err");
+      } finally {
+        state.taskSubmitting = false;
+        updateRunningUI();
       }
     });
 
     $("btn-report").addEventListener("click", async () => {
-      await persistPathsNow();
-      if (!$("inp-lib").value.trim()) {
-        showToast(tr("need_lib"), "warn");
-        openModal("modal-settings");
-        return;
+      if (!api() || state.running || state.taskSubmitting) return;
+      state.taskSubmitting = true;
+      updateRunningUI();
+      try {
+        await persistPathsNow();
+        if (!$("inp-lib").value.trim()) {
+          showToast(tr("need_lib"), "warn");
+          openModal("modal-settings");
+          return;
+        }
+        const res = await api().get_sync_report();
+        if (!res || !res.exists) {
+          showToast(tr("no_report"), "warn");
+          return;
+        }
+        $("report-content").textContent = res.content || "";
+        openModal("modal-report");
+      } catch (err) {
+        showToast(String((err && err.message) || err || "Error"), "err");
+      } finally {
+        state.taskSubmitting = false;
+        updateRunningUI();
       }
-      const res = await api().get_sync_report();
-      if (!res || !res.exists) {
-        showToast(tr("no_report"), "warn");
-        return;
-      }
-      $("report-content").textContent = res.content || "";
-      openModal("modal-report");
     });
 
     $("btn-report-open-ext").addEventListener("click", () => api() && api().open_sync_report_external());
@@ -6883,14 +7245,21 @@
       if (!wids.length) return;
       requestWorkshopSubscribe(wids, false);
       state.wsSelectedWids.clear();
+      state.wsSelectedMap.clear();
       renderWorkshopGrid();
     });
 
     $("ws-btn-batch-add").addEventListener("click", async () => {
-      const chosen = state.wsItems.filter((it) => state.wsSelectedWids.has(String(it.wid)));
+      const chosen = [];
+      const curByWid = new Map(state.wsItems.map((it) => [String(it.wid), it]));
+      for (const wid of state.wsSelectedWids) {
+        const item = curByWid.get(wid) || state.wsSelectedMap.get(wid);
+        if (item) chosen.push(item);
+      }
       if (!chosen.length) return;
       await addWorkshopItemsToList(chosen);
       state.wsSelectedWids.clear();
+      state.wsSelectedMap.clear();
       renderWorkshopGrid();
     });
 
@@ -6971,7 +7340,7 @@
     $("ws-detail-btn-add").addEventListener("click", async () => {
       if (!state.wsDetail || !api()) return;
       const wid = String(state.wsDetail.wid);
-      if (isWidInLocalList(wid) && state.manualWids.has(wid)) {
+      if (state.manualWids.has(wid)) {
         await api().delete_manual_items([wid]);
         state.manualWids.delete(wid);
         state.items = state.items.filter((it) => !(String(it.wid) === wid && it.local_source === "手动添加"));
@@ -6983,47 +7352,77 @@
         renderWorkshopGrid();
         updateDetailAddButton(state.wsDetail);
         showToast(tr("del_manual_ok", { n: 1 }), "ok");
-      } else {
+      } else if (!isWidInLocalList(wid)) {
         await addWorkshopItemsToList([state.wsDetail]);
         updateDetailAddButton(state.wsDetail);
       }
     });
 
     $("ws-detail-btn-dl").addEventListener("click", async () => {
-      if (!state.wsDetail || !api()) return;
-      await persistPathsNow();
-      await persistDownloadPrefsNow();
-      if (!$("inp-lib").value.trim() && !$("inp-client").value.trim()) {
-        showToast(tr("need_client_or_lib"), "warn");
-        return;
-      }
       const d = state.wsDetail;
-      const existing = getActiveSubItems().find((it) => String(it.wid) === String(d.wid));
-      if (existing && existing.status === "ok" && !existing.missing_preview) {
-        showToast(tr("already_up_to_date", { n: 1 }), "ok");
-        return;
-      }
-      if (!isWidInLocalList(d.wid)) {
-        await addWorkshopItemsToList([d]);
-      }
-      const accId = $("sel-account").value || "";
-      state.downloadingWids = new Set([String(d.wid)]);
-      state.downloadQueueOrder = new Map([[String(d.wid), 0]]);
-      renderTable();
-      if (state.appMode === "client" || state.cliLoadedOnce) renderClientTable();
-      const scrollEl = $(state.appMode === "client" ? "cli-table-scroll" : "table-scroll");
-      if (scrollEl) scrollEl.scrollTop = 0;
-      const res = await api().download_selected([String(d.wid)], accId);
-      if (res && res.ok) {
-        showToast(tr("ws_dl_started", { title: d.title || d.wid }), "ok");
-        closeModal("modal-ws-detail");
-        switchView("home");
-      } else {
+      if (!d || !api() || state.running || state.taskSubmitting) return;
+      const wid = String(d.wid || "").trim();
+      if (!/^\d+$/.test(wid)) return;
+      state.taskSubmitting = true;
+      updateRunningUI();
+      try {
+        await persistPathsNow();
+        await persistDownloadPrefsNow();
+        const dedicated = state.appMode === "server" && !state.serverReuseClient;
+        if (dedicated) {
+          if (!$("inp-lib").value.trim()) {
+            showToast(tr("need_lib"), "warn");
+            openModal("modal-settings");
+            return;
+          }
+        } else if (!$("inp-lib").value.trim() && !$("inp-client").value.trim()) {
+          showToast(tr("need_client_or_lib"), "warn");
+          openModal("modal-settings");
+          return;
+        }
+        const existing = getActiveSubItems().find((it) => String(it.wid) === wid);
+        if (existing && existing.status === "ok" && !existing.missing_preview) {
+          showToast(tr("already_up_to_date", { n: 1 }), "ok");
+          return;
+        }
+        if (!isWidInLocalList(wid)) {
+          await addWorkshopItemsToList([d]);
+        }
+        const accId = $("sel-account").value || "";
+        const prevDl = new Set(state.downloadingWids);
+        const prevOrder = new Map(state.downloadQueueOrder);
+        state.downloadingWids = new Set([wid]);
+        state.downloadQueueOrder = new Map([[wid, 0]]);
+        renderTable();
+        if (state.appMode === "client" || state.cliLoadedOnce) renderClientTable();
+        const scrollEl = $(state.appMode === "client" ? "cli-table-scroll" : "table-scroll");
+        if (scrollEl) scrollEl.scrollTop = 0;
+        const res = await api().download_selected([wid], accId);
+        if (res && res.ok) {
+          showToast(tr("ws_dl_started", { title: d.title || wid }), "ok");
+          closeModal("modal-ws-detail");
+          switchView("home");
+        } else {
+          if (res && res.error_key === "busy") {
+            state.downloadingWids = prevDl;
+            state.downloadQueueOrder = prevOrder;
+          } else {
+            state.downloadingWids.clear();
+            state.downloadQueueOrder.clear();
+          }
+          renderTable();
+          if (state.appMode === "client" || state.cliLoadedOnce) renderClientTable();
+          if (res && res.error_key) showToast(tr(res.error_key), "warn");
+        }
+      } catch (err) {
         state.downloadingWids.clear();
         state.downloadQueueOrder.clear();
         renderTable();
         if (state.appMode === "client" || state.cliLoadedOnce) renderClientTable();
-        if (res && res.error_key) showToast(tr(res.error_key), "warn");
+        showToast(String((err && err.message) || err || "Error"), "err");
+      } finally {
+        state.taskSubmitting = false;
+        updateRunningUI();
       }
     });
 
@@ -7050,8 +7449,8 @@
 
     // Subscribe auth modal buttons
     $("btn-sub-qr-now").addEventListener("click", () => {
-      closeModal("modal-sub-auth");
-      openQrModalFlow();
+      closeModal("modal-sub-auth", { preservePendingSub: true });
+      openQrModalFlow(true);
     });
 
     $("btn-sub-open-client").addEventListener("click", () => {
@@ -7256,7 +7655,12 @@
             closeModal(openIds[0]);
           }
         }
-      } else if ($("modal-ws-detail").classList.contains("open") && state.wsDetail) {
+      } else if (
+        $("modal-ws-detail").classList.contains("open") &&
+        state.wsDetail &&
+        !["modal-lightbox", "modal-confirm", "modal-qr", "modal-sub-auth"].some((id) => $(id) && $(id).classList.contains("open")) &&
+        !["INPUT", "TEXTAREA", "SELECT"].includes((document.activeElement && document.activeElement.tagName) || "")
+      ) {
         if (ev.key === "ArrowLeft") {
           renderStageMedia(state.wsDetail, state.wsMediaIdx - 1, false);
           highlightActiveThumb();
@@ -7307,7 +7711,7 @@
     state.cliA2sReconnect = ccfg.auto_reconnect !== undefined ? Boolean(ccfg.auto_reconnect) : true;
     state.dlMode = data.download_mode === "steamcmd" ? "steamcmd" : "http";
     state.dlThreads = clampDownloadThreads(data.download_threads !== undefined ? data.download_threads : 16);
-    state.cliGroupView = true;
+    state.cliGroupView = ccfg.group_view !== undefined ? Boolean(ccfg.group_view) : true;
     state.subScope = state.appMode === "client" ? "all" : (ccfg.sub_scope === "all" ? "all" : "maps");
     state.cliPresets = Array.isArray(data.presets) ? data.presets : [];
 

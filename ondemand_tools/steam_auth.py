@@ -7,28 +7,44 @@ and Manual Workshop List Helpers (Zero third-party dependencies).
 from __future__ import annotations
 
 import base64
+from collections import OrderedDict
 import gzip
 import html as html_lib
 import http.cookiejar
 import json
 import re
 import secrets
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from common_io import (
+    L4D2_APPID,
+    STEAMID64_BASE,
+    atomic_write_json,
+    atomic_write_text,
+    decode_text_bytes,
+    dpapi_protect_b64,
+    dpapi_unprotect_b64,
+    interprocess_file_lock,
+    validate_http_url,
+)
+from qr_encoder import make_qr_matrix  # noqa: F401
+
 TOOLS_DIR = Path(__file__).resolve().parent
 SESSIONS_PATH = TOOLS_DIR / ".steam_sessions.json"
+SESSIONS_LOCK_PATH = TOOLS_DIR / ".steam_sessions.lock"
 SOURCES_PATH = TOOLS_DIR / "workshop_sources.txt"
+SOURCES_LOCK_PATH = TOOLS_DIR / ".workshop_sources.lock"
 
 API_BEGIN_QR = "https://api.steampowered.com/IAuthenticationService/BeginAuthSessionViaQR/v1/"
 API_POLL_QR = "https://api.steampowered.com/IAuthenticationService/PollAuthSessionStatus/v1/"
 API_REFRESH_TOKEN = "https://api.steampowered.com/IAuthenticationService/GenerateAccessTokenForApp/v1/"
 API_FINALIZE_LOGIN = "https://login.steampowered.com/jwt/finalizelogin"
 API_FILE_DETAILS = "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/"
-API_PLAYER_SUMMARIES = "https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/"
 WORKSHOP_BROWSE_URL = "https://steamcommunity.com/workshop/browse/"
 WORKSHOP_SUBSCRIBE_URL = "https://steamcommunity.com/sharedfiles/subscribe"
 WORKSHOP_UNSUBSCRIBE_URL = "https://steamcommunity.com/sharedfiles/unsubscribe"
@@ -38,284 +54,53 @@ _CHROME_UA = (
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 
-# =========================================================================
-# Minimal Pure-Python QR Code Generator (Byte mode, ECC Level L, V1..V10)
-# =========================================================================
-
-# (version, total_codewords, ec_codewords_per_block, num_blocks_g1, data_cw_g1, num_blocks_g2, data_cw_g2)
-_QR_SPECS = [
-    (1, 26, 7, 1, 19, 0, 0),
-    (2, 44, 10, 1, 34, 0, 0),
-    (3, 70, 15, 1, 55, 0, 0),
-    (4, 100, 20, 1, 80, 0, 0),
-    (5, 134, 26, 1, 108, 0, 0),
-    (6, 172, 18, 2, 68, 0, 0),
-    (7, 196, 20, 2, 78, 0, 0),
-    (8, 242, 24, 2, 97, 0, 0),
-    (9, 292, 30, 2, 116, 0, 0),
-    (10, 346, 18, 2, 68, 2, 69),
-]
-
-_ALIGNMENT_POSITIONS = {
-    1: [],
-    2: [6, 18],
-    3: [6, 22],
-    4: [6, 26],
-    5: [6, 30],
-    6: [6, 34],
-    7: [6, 22, 38],
-    8: [6, 24, 42],
-    9: [6, 26, 46],
-    10: [6, 28, 50],
-}
-
-_GF_EXP = [0] * 512
-_GF_LOG = [0] * 256
-_x = 1
-for _i in range(255):
-    _GF_EXP[_i] = _x
-    _GF_LOG[_x] = _i
-    _x <<= 1
-    if _x & 0x100:
-        _x ^= 0x11D
-for _i in range(255, 512):
-    _GF_EXP[_i] = _GF_EXP[_i - 255]
-
-
-def _gf_mul(a: int, b: int) -> int:
-    if a == 0 or b == 0:
-        return 0
-    return _GF_EXP[_GF_LOG[a] + _GF_LOG[b]]
-
-
-def _rs_generator(degree: int) -> list[int]:
-    g = [1]
-    for i in range(degree):
-        ng = [0] * (len(g) + 1)
-        factor = _GF_EXP[i]
-        for j, coef in enumerate(g):
-            ng[j] ^= coef
-            ng[j + 1] ^= _gf_mul(coef, factor)
-        g = ng
-    return g
-
-
-def _rs_remainder(data: list[int], degree: int) -> list[int]:
-    gen = _rs_generator(degree)
-    res = data[:] + [0] * degree
-    for i in range(len(data)):
-        coef = res[i]
-        if coef != 0:
-            for j in range(len(gen)):
-                res[i + j] ^= _gf_mul(gen[j], coef)
-    return res[len(data):]
-
-
-def make_qr_matrix(text: str) -> list[list[bool]]:
-    """Generate a standard QR code boolean matrix (True=dark) for the given text."""
-    raw = text.encode("utf-8")
-    spec = None
-    for s in _QR_SPECS:
-        ver, _tot, _ec, nb1, dc1, nb2, dc2 = s
-        cap_cw = nb1 * dc1 + nb2 * dc2
-        header_bits = 4 + (8 if ver <= 9 else 16)
-        if header_bits + len(raw) * 8 <= cap_cw * 8:
-            spec = s
-            break
-    if spec is None:
-        raise ValueError("QR text too long")
-
-    ver, _tot, ec_len, nb1, dc1, nb2, dc2 = spec
-    cap_cw = nb1 * dc1 + nb2 * dc2
-
-    bits: list[int] = []
-
-    def push_bits(val: int, length: int) -> None:
-        for shift in range(length - 1, -1, -1):
-            bits.append((val >> shift) & 1)
-
-    push_bits(0b0100, 4)  # Byte mode
-    push_bits(len(raw), 8 if ver <= 9 else 16)
-    for b in raw:
-        push_bits(b, 8)
-    term = min(4, cap_cw * 8 - len(bits))
-    push_bits(0, term)
-    while len(bits) % 8 != 0:
-        bits.append(0)
-
-    data_cw = []
-    for i in range(0, len(bits), 8):
-        byte_val = 0
-        for b in bits[i:i + 8]:
-            byte_val = (byte_val << 1) | b
-        data_cw.append(byte_val)
-
-    pad_bytes = [0xEC, 0x11]
-    idx = 0
-    while len(data_cw) < cap_cw:
-        data_cw.append(pad_bytes[idx % 2])
-        idx += 1
-
-    blocks_data: list[list[int]] = []
-    blocks_ec: list[list[int]] = []
-    pos = 0
-    for count, length in ((nb1, dc1), (nb2, dc2)):
-        for _ in range(count):
-            blk = data_cw[pos:pos + length]
-            pos += length
-            blocks_data.append(blk)
-            blocks_ec.append(_rs_remainder(blk, ec_len))
-
-    final_cw: list[int] = []
-    max_d = max(len(b) for b in blocks_data)
-    for i in range(max_d):
-        for blk in blocks_data:
-            if i < len(blk):
-                final_cw.append(blk[i])
-    for i in range(ec_len):
-        for ec in blocks_ec:
-            final_cw.append(ec[i])
-
-    final_bits: list[int] = []
-    for cw in final_cw:
-        for shift in range(7, -1, -1):
-            final_bits.append((cw >> shift) & 1)
-
-    size = ver * 4 + 17
-    mat = [[False] * size for _ in range(size)]
-    is_func = [[False] * size for _ in range(size)]
-
-    def set_func(r: int, c: int, val: bool) -> None:
-        mat[r][c] = val
-        is_func[r][c] = True
-
-    def draw_finder(r0: int, c0: int) -> None:
-        for dr in range(-1, 8):
-            for dc in range(-1, 8):
-                r, c = r0 + dr, c0 + dc
-                if 0 <= r < size and 0 <= c < size:
-                    dark = (0 <= dr <= 6 and 0 <= dc <= 6) and (
-                        dr in (0, 6) or dc in (0, 6) or (2 <= dr <= 4 and 2 <= dc <= 4)
-                    )
-                    set_func(r, c, dark)
-
-    draw_finder(0, 0)
-    draw_finder(0, size - 7)
-    draw_finder(size - 7, 0)
-
-    # Timing patterns
-    for i in range(8, size - 8):
-        dark = (i % 2 == 0)
-        set_func(6, i, dark)
-        set_func(i, 6, dark)
-
-    # Alignment patterns
-    apos = _ALIGNMENT_POSITIONS.get(ver, [])
-    for ar in apos:
-        for ac in apos:
-            if is_func[ar][ac]:
-                continue
-            for dr in range(-2, 3):
-                for dc in range(-2, 3):
-                    dark = (abs(dr) == 2 or abs(dc) == 2 or (dr == 0 and dc == 0))
-                    set_func(ar + dr, ac + dc, dark)
-
-    # Reserve format info areas + dark module
-    for i in range(9):
-        if not is_func[8][i]:
-            set_func(8, i, False)
-        if not is_func[i][8]:
-            set_func(i, 8, False)
-    for i in range(size - 8, size):
-        set_func(8, i, False)
-    for i in range(size - 7, size):
-        set_func(i, 8, False)
-    set_func(size - 8, 8, True)
-
-    if ver >= 7:
-        # Reserve version info blocks
-        for i in range(6):
-            for j in range(3):
-                set_func(i, size - 11 + j, False)
-                set_func(size - 11 + j, i, False)
-
-    # Place data bits
-    bit_idx = 0
-    up = True
-    col = size - 1
-    while col > 0:
-        if col == 6:
-            col -= 1
-        rows = range(size - 1, -1, -1) if up else range(size)
-        for row in rows:
-            for dc in (0, -1):
-                c = col + dc
-                if not is_func[row][c]:
-                    b = final_bits[bit_idx] if bit_idx < len(final_bits) else 0
-                    bit_idx += 1
-                    mat[row][c] = bool(b)
-        up = not up
-        col -= 2
-
-    # Apply mask 0: (r + c) % 2 == 0
-    for r in range(size):
-        for c in range(size):
-            if not is_func[r][c] and ((r + c) % 2 == 0):
-                mat[r][c] = not mat[r][c]
-
-    # Format info for ECC L (01) + Mask 0 (000) -> data = 01000, BCH + mask 0x5412 -> 111011111000100
-    fmt_bits = [1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0]
-    coords1 = [(8, 0), (8, 1), (8, 2), (8, 3), (8, 4), (8, 5), (8, 7), (8, 8), (7, 8), (5, 8), (4, 8), (3, 8), (2, 8), (1, 8), (0, 8)]
-    coords2 = [(size - 1, 8), (size - 2, 8), (size - 3, 8), (size - 4, 8), (size - 5, 8), (size - 6, 8), (size - 7, 8), (8, size - 8), (8, size - 7), (8, size - 6), (8, size - 5), (8, size - 4), (8, size - 3), (8, size - 2), (8, size - 1)]
-    for i, b in enumerate(fmt_bits):
-        r1, c1 = coords1[i]
-        r2, c2 = coords2[i]
-        mat[r1][c1] = bool(b)
-        mat[r2][c2] = bool(b)
-
-    # Version info for V7..V10
-    if ver >= 7:
-        v_rem = ver << 12
-        gen_v = 0x1F25
-        for shift in range(5, -1, -1):
-            if (v_rem >> (shift + 12)) & 1:
-                v_rem ^= (gen_v << shift)
-        v_bits = (ver << 12) | v_rem
-        for i in range(18):
-            bit = bool((v_bits >> i) & 1)
-            a, b = i // 3, size - 11 + (i % 3)
-            mat[a][b] = bit
-            mat[b][a] = bit
-
-    return mat
-
 
 # =========================================================================
 # Steam QR Authentication & Session Storage
 # =========================================================================
 
-def _post_form_json(url: str, data: dict, timeout: int = 20) -> dict:
+def _post_form_json_with_headers(url: str, data: dict, timeout: int = 20) -> tuple[dict, int]:
     body = urllib.parse.urlencode(data).encode("utf-8")
     req = urllib.request.Request(
-        url,
+        validate_http_url(url),
         data=body,
         headers={
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+            "User-Agent": _CHROME_UA,
             "Content-Type": "application/x-www-form-urlencoded",
         },
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8", errors="replace"))
+        raw_eresult = resp.headers.get("X-eresult")
+        try:
+            eresult = int(raw_eresult) if raw_eresult is not None else 1
+        except ValueError:
+            eresult = 1
+        parsed = json.loads(_read_resp_bytes(resp).decode("utf-8", errors="replace"))
+        return parsed, eresult
 
 
-def _get_json(url: str, timeout: int = 20) -> dict:
-    req = urllib.request.Request(
-        url,
-        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"},
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8", errors="replace"))
+def _post_form_json(url: str, data: dict, timeout: int = 20) -> dict:
+    parsed, _ = _post_form_json_with_headers(url, data, timeout=timeout)
+    return parsed
+
+
+def _fetch_persona_name_xml(steamid64: str) -> str:
+    """Resolve public Steam persona name via XML profile (no Web API key required)."""
+    if not steamid64 or not steamid64.isdigit():
+        return ""
+    url = f"https://steamcommunity.com/profiles/{steamid64}/?xml=1"
+    req = urllib.request.Request(url, headers={"User-Agent": _CHROME_UA})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            xml_text = _read_resp_bytes(resp).decode("utf-8", errors="replace")
+        m = re.search(r"<steamID><!\[CDATA\[(.*?)\]\]></steamID>|<steamID>(.*?)</steamID>", xml_text, re.S)
+        if m:
+            name = (m.group(1) if m.group(1) is not None else m.group(2) or "").strip()
+            return html_lib.unescape(name)
+    except Exception:
+        pass
+    return ""
 
 
 def _decode_jwt_payload(token: str) -> dict:
@@ -348,8 +133,8 @@ def begin_qr_auth(device_name: str = "L4D2 On-Demand Map Manager") -> dict:
 
 
 def poll_qr_auth(client_id: str, request_id: str) -> dict:
-    """Poll Steam QR auth status. Returns status ('pending'|'ok'|'expired') and account info if ok."""
-    res = _post_form_json(API_POLL_QR, {
+    """Poll Steam QR auth status. Returns status ('pending'|'refresh_qr'|'ok'|'expired') and account info if ok."""
+    res, eresult = _post_form_json_with_headers(API_POLL_QR, {
         "client_id": client_id,
         "request_id": request_id,
     })
@@ -361,19 +146,9 @@ def poll_qr_auth(client_id: str, request_id: str) -> dict:
         payload = _decode_jwt_payload(refresh_token) or _decode_jwt_payload(access_token)
         steamid64 = str(payload.get("sub", ""))
         account_id = ""
-        if steamid64.isdigit() and int(steamid64) > 76561197960265728:
-            account_id = str(int(steamid64) - 76561197960265728)
-        persona_name = account_name
-        if steamid64:
-            try:
-                p_res = _get_json(
-                    f"{API_PLAYER_SUMMARIES}?steamids={steamid64}"
-                )
-                players = p_res.get("response", {}).get("players", [])
-                if players and players[0].get("personaname"):
-                    persona_name = str(players[0]["personaname"])
-            except Exception:
-                pass
+        if steamid64.isdigit() and int(steamid64) > STEAMID64_BASE:
+            account_id = str(int(steamid64) - STEAMID64_BASE)
+        persona_name = _fetch_persona_name_xml(steamid64) or account_name
         acc_obj = {
             "account_id": account_id,
             "steamid64": steamid64,
@@ -398,33 +173,78 @@ def poll_qr_auth(client_id: str, request_id: str) -> dict:
         return {
             "status": "refresh_qr",
             "challenge_url": str(resp["new_challenge_url"]),
-            "client_id": str(resp.get("new_client_id", client_id)),
+            "client_id": str(resp.get("new_client_id") or client_id),
         }
+    if eresult != 1:
+        return {"status": "expired", "eresult": eresult}
     return {"status": "pending"}
 
 
-def load_saved_sessions() -> list[dict]:
+def _read_sessions_unlocked() -> tuple[list[dict], bool]:
+    """Read saved sessions (auto-decrypting DPAPI envelope and flagging plaintext migration)."""
     if not SESSIONS_PATH.is_file():
-        return []
+        return [], False
     try:
-        data = json.loads(SESSIONS_PATH.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
+        raw_text = SESSIONS_PATH.read_text(encoding="utf-8")
+        data = json.loads(raw_text)
+        if isinstance(data, dict) and data.get("_dpapi") == 1 and isinstance(data.get("data"), str):
+            dec_json = dpapi_unprotect_b64(data["data"])
+            inner = json.loads(dec_json)
+            return (inner if isinstance(inner, list) else []), False
+        if isinstance(data, list):
+            return data, True
     except Exception:
-        return []
+        try:
+            bak = SESSIONS_PATH.with_suffix(".json.corrupt")
+            if not bak.exists():
+                import shutil
+                shutil.copy2(SESSIONS_PATH, bak)
+        except OSError:
+            pass
+    return [], False
+
+
+def _write_sessions_unlocked(sessions: list[dict]) -> None:
+    enc_b64 = dpapi_protect_b64(json.dumps(sessions, ensure_ascii=False))
+    atomic_write_json(SESSIONS_PATH, {"_dpapi": 1, "data": enc_b64}, indent=2)
+
+
+def load_saved_sessions() -> list[dict]:
+    with interprocess_file_lock(SESSIONS_LOCK_PATH):
+        sessions, needs_migrate = _read_sessions_unlocked()
+        if needs_migrate and sessions:
+            try:
+                _write_sessions_unlocked(sessions)
+            except Exception:
+                pass
+        return sessions
 
 
 def save_session_account(account: dict) -> None:
-    sessions = load_saved_sessions()
-    key = account.get("steamid64") or account.get("account_id")
-    sessions = [s for s in sessions if (s.get("steamid64") or s.get("account_id")) != key]
-    sessions.insert(0, account)
-    SESSIONS_PATH.write_text(json.dumps(sessions, ensure_ascii=False, indent=2), encoding="utf-8")
+    key = str(account.get("steamid64") or account.get("account_id") or "").strip()
+    if not key:
+        return
+    with interprocess_file_lock(SESSIONS_LOCK_PATH):
+        sessions, _ = _read_sessions_unlocked()
+        sessions = [
+            s for s in sessions
+            if str(s.get("steamid64") or s.get("account_id") or "").strip() != key
+        ]
+        sessions.insert(0, account)
+        _write_sessions_unlocked(sessions)
 
 
 def remove_session_account(account_id: str) -> None:
-    sessions = load_saved_sessions()
-    sessions = [s for s in sessions if s.get("account_id") != account_id and s.get("steamid64") != account_id]
-    SESSIONS_PATH.write_text(json.dumps(sessions, ensure_ascii=False, indent=2), encoding="utf-8")
+    target = str(account_id or "").strip()
+    if not target:
+        return
+    with interprocess_file_lock(SESSIONS_LOCK_PATH):
+        sessions, _ = _read_sessions_unlocked()
+        sessions = [
+            s for s in sessions
+            if str(s.get("account_id") or "") != target and str(s.get("steamid64") or "") != target
+        ]
+        _write_sessions_unlocked(sessions)
 
 
 def get_saved_session(account_id: str = "") -> dict | None:
@@ -485,10 +305,14 @@ def _exchange_community_cookie(session: dict) -> tuple[str, str]:
                 method="POST",
             )
             with opener.open(fin_req, timeout=20) as resp:
-                fin_data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                fin_data = json.loads(_read_resp_bytes(resp).decode("utf-8", errors="replace"))
             for info in fin_data.get("transfer_info") or []:
                 t_url = str(info.get("url") or "")
-                if "steamcommunity.com" not in t_url:
+                parsed_t = urllib.parse.urlparse(t_url)
+                host_t = (parsed_t.hostname or "").lower()
+                if parsed_t.scheme.lower() != "https" or not (
+                    host_t == "steamcommunity.com" or host_t.endswith(".steamcommunity.com")
+                ):
                     continue
                 t_params = dict(info.get("params") or {})
                 t_params["steamID"] = str(fin_data.get("steamID") or steamid64)
@@ -505,14 +329,20 @@ def _exchange_community_cookie(session: dict) -> tuple[str, str]:
                     method="POST",
                 )
                 with opener.open(set_req, timeout=20) as set_resp:
-                    set_resp.read()
+                    _read_resp_bytes(set_resp)
                     for sc_hdr in set_resp.headers.get_all("Set-Cookie") or []:
+                        if "max-age=0" in sc_hdr.lower() or "1970" in sc_hdr:
+                            continue
                         m_sls = re.search(r"steamLoginSecure=([^;]+)", sc_hdr)
-                        if m_sls and m_sls.group(1).strip().strip('"'):
-                            return sid, m_sls.group(1).strip().strip('"')
+                        if m_sls:
+                            val = m_sls.group(1).strip().strip('"')
+                            if val and val.lower() != "deleted":
+                                return sid, val
                 for c in jar:
                     if c.name == "steamLoginSecure" and c.value:
-                        return sid, str(c.value).strip().strip('"')
+                        val = str(c.value).strip().strip('"')
+                        if val and val.lower() != "deleted":
+                            return sid, val
         except Exception:
             pass
 
@@ -526,7 +356,7 @@ def _exchange_community_cookie(session: dict) -> tuple[str, str]:
         except Exception:
             pass
 
-    if steamid64 and access_token:
+    if steamid64 and _is_jwt_valid(access_token):
         return sid, f"{steamid64}%7C%7C{access_token}"
     return "", ""
 
@@ -546,23 +376,16 @@ def _read_resp_bytes(resp_or_err) -> bytes:
     return raw
 
 
-def subscribe_workshop_items(account_id: str, wids: list[str], unsubscribe: bool = False) -> dict:
-    """
-    Subscribe or unsubscribe one or more L4D2 (AppID 550) Steam Workshop items
-    using the user's QR-authenticated Steam session.
-    """
-    clean_ids = [str(w).strip() for w in (wids or []) if str(w).strip().isdigit()]
-    if not clean_ids:
-        return {"ok": False, "error": "No valid Workshop IDs"}
-
-    session = get_saved_session(account_id)
+def _resolve_session_and_cookies(account_id: str) -> tuple[dict | None, str, str, str]:
+    """Lookup QR session and ensure community sessionid + steamLoginSecure cookies exist."""
+    aid = str(account_id or "").strip()
+    session = get_saved_session(aid)
     if session is None:
-        # Fallback: if any QR session exists and caller didn't specify a conflicting local-only account
         all_sessions = load_saved_sessions()
-        if not account_id and all_sessions:
+        if not aid and all_sessions:
             session = all_sessions[0]
         else:
-            return {"ok": False, "need_qr_login": True, "wids": clean_ids, "unsubscribe": unsubscribe}
+            return None, "", "", "no_saved_session"
 
     sid = str(session.get("community_sessionid") or "")
     sls = str(session.get("community_login_secure") or "")
@@ -572,9 +395,23 @@ def subscribe_workshop_items(account_id: str, wids: list[str], unsubscribe: bool
             session["community_sessionid"] = sid
             session["community_login_secure"] = sls
             save_session_account(session)
-
     if not sid or not sls:
-        return {"ok": False, "need_qr_login": True, "wids": clean_ids, "unsubscribe": unsubscribe}
+        return session, "", "", "no_community_cookie"
+    return session, sid, sls, ""
+
+
+def subscribe_workshop_items(account_id: str, wids: list[str], unsubscribe: bool = False) -> dict:
+    """
+    Subscribe or unsubscribe one or more L4D2 (AppID 550) Steam Workshop items
+    using the user's QR-authenticated Steam session.
+    """
+    clean_ids = list(dict.fromkeys(str(w).strip() for w in (wids or []) if str(w).strip().isdigit()))
+    if not clean_ids:
+        return {"ok": False, "error": "No valid Workshop IDs"}
+
+    session, sid, sls, err_code = _resolve_session_and_cookies(account_id)
+    if session is None or not sid or not sls:
+        return {"ok": False, "need_qr_login": True, "wids": clean_ids, "unsubscribe": unsubscribe, "error": err_code}
 
     endpoint = WORKSHOP_UNSUBSCRIBE_URL if unsubscribe else WORKSHOP_SUBSCRIBE_URL
     succeeded: list[str] = []
@@ -583,7 +420,7 @@ def subscribe_workshop_items(account_id: str, wids: list[str], unsubscribe: bool
     def do_one(wid: str, cur_sid: str, cur_sls: str) -> tuple[bool, bool, str]:
         body = urllib.parse.urlencode({
             "id": wid,
-            "appid": "550",
+            "appid": L4D2_APPID,
             "sessionid": cur_sid,
         }).encode("utf-8")
         req = urllib.request.Request(
@@ -605,7 +442,8 @@ def subscribe_workshop_items(account_id: str, wids: list[str], unsubscribe: bool
             sc = int(data.get("success", 0) or 0)
             if sc == 1:
                 return True, False, ""
-            return False, (sc in (2, 15, 21)), f"Steam returned success={sc}"
+            # Only k_EResultNotLoggedOn (21) is unambiguously auth failure; 2/15 can be deleted/private items
+            return False, (sc == 21), f"Steam returned success={sc}"
         except urllib.error.HTTPError as exc:
             if exc.code in (401, 403):
                 return False, True, f"HTTP {exc.code}"
@@ -629,7 +467,14 @@ def subscribe_workshop_items(account_id: str, wids: list[str], unsubscribe: bool
             succeeded.append(wid)
         else:
             if auth_err:
-                return {"ok": False, "need_qr_login": True, "wids": clean_ids, "unsubscribe": unsubscribe, "error": err_msg}
+                return {
+                    "ok": False,
+                    "need_qr_login": True,
+                    "wids": clean_ids,
+                    "succeeded": succeeded,
+                    "unsubscribe": unsubscribe,
+                    "error": err_msg,
+                }
             failed.append({"wid": wid, "error": err_msg})
 
     return {
@@ -649,36 +494,20 @@ def fetch_cloud_subscriptions(account_id: str, timeout: int = 15) -> tuple[bool,
     """
     from concurrent.futures import ThreadPoolExecutor
 
-    aid = str(account_id or "").strip()
-    session = get_saved_session(aid)
-    if session is None:
-        all_sessions = load_saved_sessions()
-        if not aid and all_sessions:
-            session = all_sessions[0]
-        else:
-            return False, [], "no_saved_session"
+    session, sid, sls, err_code = _resolve_session_and_cookies(account_id)
+    if session is None or not sid or not sls:
+        return False, [], err_code
 
     steamid64 = str(session.get("steamid64") or "").strip()
     if not steamid64 and str(session.get("account_id") or "").isdigit():
-        steamid64 = str(76561197960265728 + int(session["account_id"]))
+        steamid64 = str(STEAMID64_BASE + int(session["account_id"]))
     if not steamid64:
         return False, [], "missing_steamid64"
-
-    sid = str(session.get("community_sessionid") or "")
-    sls = str(session.get("community_login_secure") or "")
-    if not sid or not sls:
-        sid, sls = _exchange_community_cookie(session)
-        if sid and sls:
-            session["community_sessionid"] = sid
-            session["community_login_secure"] = sls
-            save_session_account(session)
-    if not sid or not sls:
-        return False, [], "no_community_cookie"
 
     def _fetch_page(page_num: int, cur_sid: str, cur_sls: str) -> tuple[bool, bool, str, str]:
         url = (
             f"https://steamcommunity.com/profiles/{steamid64}/myworkshopfiles/"
-            f"?browsesort=mysubscriptions&browsefilter=mysubscriptions&appid=550&numperpage=30&p={page_num}"
+            f"?browsesort=mysubscriptions&browsefilter=mysubscriptions&appid={L4D2_APPID}&numperpage=30&p={page_num}"
         )
         req = urllib.request.Request(
             url,
@@ -691,7 +520,6 @@ def fetch_cloud_subscriptions(account_id: str, timeout: int = 15) -> tuple[bool,
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 html = _read_resp_bytes(resp).decode("utf-8", errors="replace")
-            # Detect unauthenticated fallback (Steam redirects or shows login prompt instead of subscriptions)
             if 'id="loginForm"' in html or "g_steamID = false" in html:
                 return False, True, "", "session_expired"
             return True, False, html, ""
@@ -700,17 +528,27 @@ def fetch_cloud_subscriptions(account_id: str, timeout: int = 15) -> tuple[bool,
         except Exception as exc:
             return False, False, "", str(exc)
 
+    def _fetch_page_with_retry(page_num: int, cur_sid: str, cur_sls: str) -> tuple[bool, bool, str, str]:
+        last_res = (False, False, "", "unknown")
+        for attempt in range(3):
+            ok_p, auth_p, html_p, err_p = _fetch_page(page_num, cur_sid, cur_sls)
+            if ok_p or auth_p:
+                return ok_p, auth_p, html_p, err_p
+            last_res = (ok_p, auth_p, html_p, err_p)
+            if attempt < 2:
+                time.sleep(0.4 * (attempt + 1))
+        return last_res
+
     def _parse_page_ids(html: str) -> tuple[list[str], int]:
         ids = re.findall(r'id="Subscription(\d+)"', html)
         max_p = 1
-        for m in re.findall(r'[?&]p=(\d+)', html):
+        for m in re.findall(r'(?:pagelink|myworkshopfiles/)[^>]*?[?&]p=(\d+)', html):
             try:
                 v = int(m)
                 if v > max_p:
                     max_p = v
             except ValueError:
                 pass
-        # Also parse explicit total entry count ("of 224 entries" / "共 224 项")
         m_tot = re.search(r'\bof\s+([\d,]+)\s+entries\b|共\s*([\d,]+)\s*项', html)
         if m_tot:
             raw_n = (m_tot.group(1) or m_tot.group(2) or "").replace(",", "")
@@ -720,7 +558,7 @@ def fetch_cloud_subscriptions(account_id: str, timeout: int = 15) -> tuple[bool,
                     max_p = tot_pages
         return ids, min(max_p, 100)  # safety cap at 3000 items
 
-    ok1, auth_err1, html1, err1 = _fetch_page(1, sid, sls)
+    ok1, auth_err1, html1, err1 = _fetch_page_with_retry(1, sid, sls)
     if not ok1 and auth_err1:
         new_sid, new_sls = _exchange_community_cookie(session)
         if new_sid and new_sls:
@@ -728,12 +566,11 @@ def fetch_cloud_subscriptions(account_id: str, timeout: int = 15) -> tuple[bool,
             session["community_sessionid"] = sid
             session["community_login_secure"] = sls
             save_session_account(session)
-            ok1, auth_err1, html1, err1 = _fetch_page(1, sid, sls)
+            ok1, auth_err1, html1, err1 = _fetch_page_with_retry(1, sid, sls)
     if not ok1:
         return False, [], err1 or "fetch_failed"
 
     p1_ids, max_page = _parse_page_ids(html1)
-    # Sanity check: ensure this is actually a workshop subscriptions page (has Subscription blocks or explicit empty notice)
     if not p1_ids and "mysubscriptions" not in html1.lower():
         return False, [], "unexpected_html"
 
@@ -744,15 +581,16 @@ def fetch_cloud_subscriptions(account_id: str, timeout: int = 15) -> tuple[bool,
         while cur_start <= cur_end:
             batch_pages = list(range(cur_start, cur_end + 1))
             next_max = cur_end
-            with ThreadPoolExecutor(max_workers=min(6, len(batch_pages))) as pool:
-                futs = {p: pool.submit(_fetch_page, p, sid, sls) for p in batch_pages}
+            with ThreadPoolExecutor(max_workers=min(3, len(batch_pages))) as pool:
+                futs = {p: pool.submit(_fetch_page_with_retry, p, sid, sls) for p in batch_pages}
                 for p, fut in futs.items():
-                    ok_p, _, html_p, _ = fut.result()
-                    if ok_p:
-                        ids_p, mp = _parse_page_ids(html_p)
-                        page_results[p] = ids_p
-                        if mp > next_max:
-                            next_max = mp
+                    ok_p, _, html_p, err_p = fut.result()
+                    if not ok_p:
+                        return False, [], f"page_{p}_failed:{err_p}"
+                    ids_p, mp = _parse_page_ids(html_p)
+                    page_results[p] = ids_p
+                    if mp > next_max:
+                        next_max = mp
             cur_start = cur_end + 1
             cur_end = min(next_max, 100)
 
@@ -864,16 +702,71 @@ L4D2_TAG_GROUPS = [
     },
 ]
 
-_BROWSE_CACHE: dict[tuple, tuple[float, dict]] = {}
-_DETAIL_CACHE: dict[str, tuple[float, dict]] = {}
-_ITEM_SUMMARY_CACHE: dict[str, dict] = {}
+_CACHE_LOCK = threading.Lock()
+_BROWSE_CACHE: OrderedDict[tuple, tuple[float, dict]] = OrderedDict()
+_DETAIL_CACHE: OrderedDict[str, tuple[float, dict]] = OrderedDict()
+_ITEM_SUMMARY_CACHE: OrderedDict[str, dict] = OrderedDict()
 _CACHE_TTL_BROWSE = 300.0
 _CACHE_TTL_DETAIL = 600.0
+_CACHE_MAX_BROWSE = 128
+_CACHE_MAX_DETAIL = 256
+_CACHE_MAX_SUMMARY = 2000
+
+
+def _cache_set_summary(wid: str, item: dict) -> None:
+    with _CACHE_LOCK:
+        _ITEM_SUMMARY_CACHE[wid] = dict(item)
+        _ITEM_SUMMARY_CACHE.move_to_end(wid)
+        while len(_ITEM_SUMMARY_CACHE) > _CACHE_MAX_SUMMARY:
+            _ITEM_SUMMARY_CACHE.popitem(last=False)
+
+
+def _cache_get_summary(wid: str) -> dict:
+    with _CACHE_LOCK:
+        val = _ITEM_SUMMARY_CACHE.get(wid)
+        return dict(val) if val else {}
+
+
+def _build_api_summary_item(d: dict, cached: dict | None = None) -> dict:
+    c = cached or {}
+    wid = str(d.get("publishedfileid", ""))
+    creator = str(d.get("creator", ""))
+    return {
+        "wid": wid,
+        "title": str(d.get("title", wid)).replace("\r", " ").replace("\n", " ").strip(),
+        "short_description": str(d.get("description", ""))[:220],
+        "preview_url": str(d.get("preview_url", "")),
+        "creator": creator,
+        "author": c.get("author") or creator,
+        "author_avatar": c.get("author_avatar") or "",
+        "size": int(d.get("file_size", 0) or 0),
+        "time_created": int(d.get("time_created", 0) or 0),
+        "time_updated": int(d.get("time_updated", 0) or 0),
+        "star_rating": int(c.get("star_rating", 0)),
+        "total_votes": int(c.get("total_votes", 0)),
+        "subscriptions": int(d.get("subscriptions", 0) or 0),
+        "favorited": int(d.get("favorited", 0) or 0),
+        "views": int(d.get("views", 0) or 0),
+        "num_comments": int(c.get("num_comments", 0)),
+        "tags": [str(t.get("tag", "")) for t in (d.get("tags") or []) if t.get("tag")],
+    }
+
+
+def _fetch_file_details_batch(wids: list[str]) -> list[dict]:
+    out: list[dict] = []
+    for start in range(0, len(wids), 100):
+        chunk = wids[start:start + 100]
+        payload: dict[str, str] = {"itemcount": str(len(chunk))}
+        for i, wid in enumerate(chunk):
+            payload[f"publishedfileids[{i}]"] = wid
+        res = _post_form_json(API_FILE_DETAILS, payload)
+        out.extend(res.get("response", {}).get("publishedfiledetails", []))
+    return out
 
 
 def _fetch_html(url: str, timeout: int = 20) -> str:
     req = urllib.request.Request(
-        url,
+        validate_http_url(url),
         headers={
             "User-Agent": _CHROME_UA,
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -881,7 +774,7 @@ def _fetch_html(url: str, timeout: int = 20) -> str:
         },
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read().decode("utf-8", errors="replace")
+        return _read_resp_bytes(resp).decode("utf-8", errors="replace")
 
 
 def _avatar_from_sha(sha_obj) -> str:
@@ -959,7 +852,7 @@ def _parse_ssr_browse(html_text: str) -> dict | None:
                     "num_comments": int(r.get("num_comments_public") or 0),
                     "tags": tags,
                 }
-                _ITEM_SUMMARY_CACHE[wid] = item
+                _cache_set_summary(wid, item)
                 items.append(item)
 
             return {
@@ -1005,37 +898,14 @@ def browse_workshop(
             direct_ids = list(dict.fromkeys(re.findall(r"\b(\d{6,})\b", q)))
 
     if direct_ids:
-        payload: dict[str, str] = {"itemcount": str(len(direct_ids))}
-        for i, wid in enumerate(direct_ids):
-            payload[f"publishedfileids[{i}]"] = wid
-        res = _post_form_json(API_FILE_DETAILS, payload)
-        details = res.get("response", {}).get("publishedfiledetails", [])
+        details = _fetch_file_details_batch(direct_ids)
         items: list[dict] = []
         for d in details:
             if int(d.get("result", 0) or 0) != 1:
                 continue
             wid = str(d.get("publishedfileid", ""))
-            cached = _ITEM_SUMMARY_CACHE.get(wid, {})
-            item = {
-                "wid": wid,
-                "title": str(d.get("title", wid)).replace("\r", " ").replace("\n", " ").strip(),
-                "short_description": str(d.get("description", ""))[:220],
-                "preview_url": str(d.get("preview_url", "")),
-                "creator": str(d.get("creator", "")),
-                "author": cached.get("author") or str(d.get("creator", "")),
-                "author_avatar": cached.get("author_avatar") or "",
-                "size": int(d.get("file_size", 0) or 0),
-                "time_created": int(d.get("time_created", 0) or 0),
-                "time_updated": int(d.get("time_updated", 0) or 0),
-                "star_rating": int(cached.get("star_rating", 0)),
-                "total_votes": int(cached.get("total_votes", 0)),
-                "subscriptions": int(d.get("subscriptions", 0) or 0),
-                "favorited": int(d.get("favorited", 0) or 0),
-                "views": int(d.get("views", 0) or 0),
-                "num_comments": int(cached.get("num_comments", 0)),
-                "tags": [str(t.get("tag", "")) for t in (d.get("tags") or []) if t.get("tag")],
-            }
-            _ITEM_SUMMARY_CACHE[wid] = item
+            item = _build_api_summary_item(d, _cache_get_summary(wid))
+            _cache_set_summary(wid, item)
             items.append(item)
         return {
             "items": items,
@@ -1047,7 +917,7 @@ def browse_workshop(
 
     # Build Steam Workshop Browse URL
     qparams: list[tuple[str, str]] = [
-        ("appid", "550"),
+        ("appid", L4D2_APPID),
         ("browsesort", eff_sort),
         ("section", "readytouseitems"),
         ("p", str(page)),
@@ -1062,15 +932,21 @@ def browse_workshop(
     browse_url = f"{WORKSHOP_BROWSE_URL}?{urllib.parse.urlencode(qparams)}"
     cache_key = (q, eff_sort, days if eff_sort in ("trend", "toprated") else None, tuple(clean_tags), page)
     now = time.monotonic()
-    cached_entry = _BROWSE_CACHE.get(cache_key)
-    if cached_entry and (now - cached_entry[0]) < _CACHE_TTL_BROWSE:
-        return cached_entry[1]
+    with _CACHE_LOCK:
+        cached_entry = _BROWSE_CACHE.get(cache_key)
+        if cached_entry and (now - cached_entry[0]) < _CACHE_TTL_BROWSE:
+            _BROWSE_CACHE.move_to_end(cache_key)
+            return dict(cached_entry[1])
 
     html_text = _fetch_html(browse_url, timeout=22)
     parsed = _parse_ssr_browse(html_text)
     if parsed is not None:
         parsed["browse_url"] = browse_url
-        _BROWSE_CACHE[cache_key] = (now, parsed)
+        with _CACHE_LOCK:
+            _BROWSE_CACHE[cache_key] = (now, dict(parsed))
+            _BROWSE_CACHE.move_to_end(cache_key)
+            while len(_BROWSE_CACHE) > _CACHE_MAX_BROWSE:
+                _BROWSE_CACHE.popitem(last=False)
         return parsed
 
     # Fallback: legacy regex + GetPublishedFileDetails
@@ -1088,39 +964,18 @@ def browse_workshop(
 
     items = []
     if wids:
-        payload = {"itemcount": str(len(wids))}
-        for i, wid in enumerate(wids):
-            payload[f"publishedfileids[{i}]"] = wid
-        res = _post_form_json(API_FILE_DETAILS, payload)
+        details = _fetch_file_details_batch(wids)
         by_id = {
             str(d.get("publishedfileid", "")): d
-            for d in res.get("response", {}).get("publishedfiledetails", [])
+            for d in details
             if int(d.get("result", 0) or 0) == 1
         }
         for wid in wids:
             d = by_id.get(wid)
             if not d:
                 continue
-            item = {
-                "wid": wid,
-                "title": str(d.get("title", wid)).replace("\r", " ").replace("\n", " ").strip(),
-                "short_description": str(d.get("description", ""))[:220],
-                "preview_url": str(d.get("preview_url", "")),
-                "creator": str(d.get("creator", "")),
-                "author": str(d.get("creator", "")),
-                "author_avatar": "",
-                "size": int(d.get("file_size", 0) or 0),
-                "time_created": int(d.get("time_created", 0) or 0),
-                "time_updated": int(d.get("time_updated", 0) or 0),
-                "star_rating": 0,
-                "total_votes": 0,
-                "subscriptions": int(d.get("subscriptions", 0) or 0),
-                "favorited": int(d.get("favorited", 0) or 0),
-                "views": int(d.get("views", 0) or 0),
-                "num_comments": 0,
-                "tags": [str(t.get("tag", "")) for t in (d.get("tags") or []) if t.get("tag")],
-            }
-            _ITEM_SUMMARY_CACHE[wid] = item
+            item = _build_api_summary_item(d)
+            _cache_set_summary(wid, item)
             items.append(item)
 
     result = {
@@ -1130,7 +985,11 @@ def browse_workshop(
         "total_count": len(items),
         "browse_url": browse_url,
     }
-    _BROWSE_CACHE[cache_key] = (now, result)
+    with _CACHE_LOCK:
+        _BROWSE_CACHE[cache_key] = (now, dict(result))
+        _BROWSE_CACHE.move_to_end(cache_key)
+        while len(_BROWSE_CACHE) > _CACHE_MAX_BROWSE:
+            _BROWSE_CACHE.popitem(last=False)
     return result
 
 
@@ -1144,9 +1003,11 @@ def get_workshop_detail(wid: str) -> dict:
         raise ValueError("Invalid Workshop ID")
 
     now = time.monotonic()
-    cached = _DETAIL_CACHE.get(clean_id)
-    if cached and (now - cached[0]) < _CACHE_TTL_DETAIL:
-        return cached[1]
+    with _CACHE_LOCK:
+        cached = _DETAIL_CACHE.get(clean_id)
+        if cached and (now - cached[0]) < _CACHE_TTL_DETAIL:
+            _DETAIL_CACHE.move_to_end(clean_id)
+            return dict(cached[1])
 
     # Step 1: Reliable Steam Web API metadata (never rate-limited like HTML)
     res = _post_form_json(API_FILE_DETAILS, {
@@ -1155,7 +1016,7 @@ def get_workshop_detail(wid: str) -> dict:
     })
     details = res.get("response", {}).get("publishedfiledetails", [])
     api_d = details[0] if details and int(details[0].get("result", 0) or 0) == 1 else {}
-    summary = _ITEM_SUMMARY_CACHE.get(clean_id, {})
+    summary = _cache_get_summary(clean_id)
 
     preview_url = str(api_d.get("preview_url") or summary.get("preview_url") or "").strip()
     media: list[dict] = []
@@ -1292,7 +1153,11 @@ def get_workshop_detail(wid: str) -> dict:
         "required_items": required_items,
         "steam_url": detail_url,
     }
-    _DETAIL_CACHE[clean_id] = (now, detail)
+    with _CACHE_LOCK:
+        _DETAIL_CACHE[clean_id] = (now, dict(detail))
+        _DETAIL_CACHE.move_to_end(clean_id)
+        while len(_DETAIL_CACHE) > _CACHE_MAX_DETAIL:
+            _DETAIL_CACHE.popitem(last=False)
     return detail
 
 
@@ -1317,7 +1182,11 @@ def get_manual_workshop_ids() -> list[str]:
         return []
     out: list[str] = []
     seen: set[str] = set()
-    for ln in SOURCES_PATH.read_text(encoding="utf-8", errors="replace").splitlines():
+    try:
+        text = decode_text_bytes(SOURCES_PATH.read_bytes())
+    except OSError:
+        return []
+    for ln in text.splitlines():
         wid = _extract_wid_from_line(ln)
         if wid and wid not in seen:
             seen.add(wid)
@@ -1327,45 +1196,53 @@ def get_manual_workshop_ids() -> list[str]:
 
 def add_manual_workshop_ids(wids: list[str], titles: dict[str, str] | None = None) -> int:
     """Append Workshop IDs to workshop_sources.txt if not already present. Returns count added."""
-    existing_lines = SOURCES_PATH.read_text(encoding="utf-8").splitlines() if SOURCES_PATH.is_file() else []
-    existing_ids = {_extract_wid_from_line(ln) for ln in existing_lines}
-    existing_ids.discard("")
+    with interprocess_file_lock(SOURCES_LOCK_PATH):
+        existing_lines = decode_text_bytes(SOURCES_PATH.read_bytes()).splitlines() if SOURCES_PATH.is_file() else []
+        existing_ids = {_extract_wid_from_line(ln) for ln in existing_lines}
+        existing_ids.discard("")
 
-    added = 0
-    new_lines = list(existing_lines)
-    for wid in wids:
-        w = str(wid).strip()
-        if not w.isdigit() or w in existing_ids:
-            continue
-        existing_ids.add(w)
-        title = (titles or {}).get(w, "").strip()
-        comment = f"  # {title}" if title else ""
-        new_lines.append(f"https://steamcommunity.com/sharedfiles/filedetails/?id={w}{comment}")
-        added += 1
+        added = 0
+        new_lines = list(existing_lines)
+        for wid in wids:
+            w = str(wid).strip()
+            if not w.isdigit() or w in existing_ids:
+                continue
+            existing_ids.add(w)
+            raw_title = str((titles or {}).get(w, "") or "")
+            title = re.sub(r"[\r\n]+", " ", raw_title).strip()
+            comment = f"  # {title}" if title else ""
+            new_lines.append(f"https://steamcommunity.com/sharedfiles/filedetails/?id={w}{comment}")
+            added += 1
 
-    if added > 0:
-        SOURCES_PATH.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
-    return added
+        if added > 0:
+            atomic_write_text(SOURCES_PATH, "\n".join(new_lines) + "\n", encoding="utf-8", newline="\n")
+        return added
 
 
 def remove_manual_workshop_ids(wids: list[str]) -> int:
     """Remove specified Workshop IDs from workshop_sources.txt. Returns count removed."""
-    if not SOURCES_PATH.is_file():
-        return 0
     target = {str(w).strip() for w in wids if str(w).strip().isdigit()}
     if not target:
         return 0
 
-    lines = SOURCES_PATH.read_text(encoding="utf-8").splitlines()
-    kept: list[str] = []
-    removed = 0
-    for ln in lines:
-        wid = _extract_wid_from_line(ln)
-        if wid and wid in target:
-            removed += 1
-            continue
-        kept.append(ln)
+    with interprocess_file_lock(SOURCES_LOCK_PATH):
+        if not SOURCES_PATH.is_file():
+            return 0
+        lines = decode_text_bytes(SOURCES_PATH.read_bytes()).splitlines()
+        kept: list[str] = []
+        removed = 0
+        for ln in lines:
+            wid = _extract_wid_from_line(ln)
+            if wid and wid in target:
+                removed += 1
+                continue
+            kept.append(ln)
 
-    if removed > 0:
-        SOURCES_PATH.write_text("\n".join(kept) + ("\n" if kept else ""), encoding="utf-8")
-    return removed
+        if removed > 0:
+            atomic_write_text(
+                SOURCES_PATH,
+                "\n".join(kept) + ("\n" if kept else ""),
+                encoding="utf-8",
+                newline="\n",
+            )
+        return removed

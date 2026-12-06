@@ -2485,8 +2485,11 @@ def build_campaign_groups(
     for v in all_vpks:
         if not v.missions:
             continue
-        # Prefer mission that has the most chapters
-        primary_m = max(v.missions, key=lambda m: len(m.chapters))
+        # Prefer mission with the most chapters (preferring coop over _vs on equal chapter count)
+        primary_m = max(
+            v.missions,
+            key=lambda m: (len(m.chapters), "coop" in m.modes, -len(m.source_mission_file)),
+        )
         m_key = primary_m.name.lower()
         if m_key not in groups_by_mission:
             safe_k = make_safe_key(m_key, used_keys)
@@ -2513,6 +2516,12 @@ def build_campaign_groups(
             for md in primary_m.modes:
                 if md not in grp.modes:
                     grp.modes.append(md)
+        for m in v.missions:
+            if m is primary_m or (m.all_maps & primary_m.all_maps):
+                grp.all_maps.update(m.all_maps)
+                for md in m.modes:
+                    if md not in grp.modes:
+                        grp.modes.append(md)
         register_vpk_signals(grp, v)
 
     groups = list(groups_by_mission.values())

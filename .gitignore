@@ -8,6 +8,7 @@ ondemand_tools/client_config.json
 ondemand_tools/client_presets.json
 ondemand_tools/client_vpk_cache.json
 ondemand_tools/client_meta_cache.json
+ondemand_tools/rcon_config.json
 ondemand_tools/*.lock
 
 python_installer/*.exe

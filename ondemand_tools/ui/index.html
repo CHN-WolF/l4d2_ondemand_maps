@@ -33,6 +33,11 @@
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
           <span data-i18n="nav_workshop">创意工坊浏览</span>
         </button>
+        <button type="button" class="nav-tab" id="tab-console" data-view="console">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+          <span data-i18n="nav_console">服务器控制台</span>
+          <span class="nav-tab-dot hidden" id="tab-console-dot" aria-hidden="true"></span>
+        </button>
       </nav>
 
       <div class="header-controls">
@@ -585,6 +590,217 @@
         </section>
       </div>
     </main>
+
+    <!-- ====================================================================
+         VIEW 3: Live Server Console (Source RCON + Local Log Tailing + Ops)
+         ==================================================================== -->
+    <main class="view-pane hidden" id="view-console">
+      <!-- Top Connection & Profile Bar -->
+      <section class="card unified-cmdbar rcon-topbar">
+        <div class="unified-cmd-group rcon-conn-controls">
+          <div class="select-wrap" style="width:142px;">
+            <select id="sel-rcon-profile" class="preset-select" style="width:100%;" aria-label="RCON Profile"></select>
+            <span class="select-caret" aria-hidden="true">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </span>
+          </div>
+          <button type="button" class="btn btn-sm btn-neutral" id="btn-rcon-save-profile" data-i18n="rcon_btn_save_profile" title="Save or edit server profile">保存配置</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="btn-rcon-del-profile" data-i18n="rcon_btn_del_profile" title="Delete selected profile" disabled>删除</button>
+
+          <span class="toolbar-sep" aria-hidden="true"></span>
+
+          <div class="filter-search-wrap" style="width:154px;height:27px;">
+            <input id="inp-rcon-addr" class="filter-input mono" type="text" placeholder="127.0.0.1:27015" autocomplete="off" spellcheck="false" />
+          </div>
+          <div class="filter-search-wrap rcon-pass-wrap" style="width:148px;height:27px;">
+            <input id="inp-rcon-pass" class="filter-input mono" type="password" data-i18n-ph="rcon_pass_ph" placeholder="RCON 密码" autocomplete="off" spellcheck="false" />
+            <button type="button" class="rcon-eye-btn" id="btn-rcon-pass-eye" title="Show/Hide Password" aria-label="Toggle Password Visibility">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            </button>
+          </div>
+
+          <button type="button" class="btn btn-sm btn-neutral" id="btn-rcon-detect" data-i18n="rcon_btn_detect" title="Auto-detect local server port & rcon_password">探测本服</button>
+          <button type="button" class="btn btn-sm btn-primary" id="btn-rcon-connect" data-i18n="rcon_btn_connect">连接</button>
+        </div>
+
+        <div class="unified-cmd-group rcon-topbar-right">
+          <div class="rcon-conn-pill" id="rcon-status-pill">
+            <span class="dot"></span>
+            <span id="rcon-status-text" data-i18n="rcon_state_disconnected">未连接</span>
+          </div>
+          <label class="rcon-tail-pill" id="lbl-rcon-tail-sm" title="Tail local addons/sourcemod/logs/L<date>.log & errors">
+            <input type="checkbox" id="chk-rcon-tail-sm" />
+            <span data-i18n="rcon_tail_sm">SM日志</span>
+          </label>
+          <label class="rcon-tail-pill" id="lbl-rcon-tail-con" title="Tail local left4dead2/console.log">
+            <input type="checkbox" id="chk-rcon-tail-con" />
+            <span data-i18n="rcon_tail_con">console.log</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Main Split Workspace: Left Interactive Terminal + Right Ops Sidebar -->
+      <section class="card card-table rcon-workspace">
+        <div class="cli-split-body rcon-split-body">
+          <!-- Left: Terminal Pane -->
+          <div class="cli-split-left rcon-term-col">
+            <div class="rcon-term-toolbar">
+              <div class="segmented" role="group" aria-label="Console Output Filter">
+                <button type="button" class="seg-btn active" data-rcon-filter="all" data-i18n="rcon_filter_all">全部</button>
+                <button type="button" class="seg-btn" data-rcon-filter="rcon" data-i18n="rcon_filter_rcon">RCON</button>
+                <button type="button" class="seg-btn" data-rcon-filter="logs" data-i18n="rcon_filter_logs">本地日志</button>
+              </div>
+              <div class="rcon-term-actions">
+                <label class="rcon-inline-check">
+                  <input type="checkbox" id="chk-rcon-autoscroll" checked />
+                  <span data-i18n="rcon_autoscroll">自动滚动</span>
+                </label>
+                <button type="button" class="btn btn-sm btn-ghost" id="btn-rcon-copy" data-i18n="btn_copy_log">复制</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="btn-rcon-clear" data-i18n="rcon_btn_clear">清屏</button>
+              </div>
+            </div>
+
+            <!-- Conditional Local server.cfg Empty rcon_password Warning Banner -->
+            <div class="rcon-notice-bar hidden" id="rcon-local-setup-banner">
+              <div class="rcon-notice-text" id="rcon-local-setup-text" data-i18n="rcon_empty_pw_banner">检测到本机 server.cfg 未设置 rcon_password（为空时无法通过 RCON 连接）。</div>
+              <div class="rcon-notice-actions">
+                <button type="button" class="btn btn-sm btn-accent-soft" id="btn-rcon-setup-local" data-i18n="rcon_btn_setup_local">一键设置密码</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="btn-rcon-dismiss-banner" title="Dismiss">✕</button>
+              </div>
+            </div>
+
+            <!-- Interactive Terminal Output -->
+            <div class="rcon-output mono" id="rcon-terminal-output" role="log" aria-live="polite"></div>
+
+            <!-- Bottom Command Input + Floating Autocomplete -->
+            <div class="rcon-input-bar">
+              <div class="rcon-autocomplete hidden" id="rcon-autocomplete" role="listbox"></div>
+              <span class="rcon-prompt mono" aria-hidden="true">&gt;</span>
+              <input id="inp-rcon-cmd" class="rcon-cmd-input mono" type="text" autocomplete="off" spellcheck="false" data-i18n-ph="rcon_cmd_ph" placeholder="输入 SRCDS / SourceMod 命令（Enter 发送 · ↑↓ 历史 · Tab 补全）..." />
+              <button type="button" class="btn btn-sm btn-primary" id="btn-rcon-send" data-i18n="rcon_btn_send">发送</button>
+            </div>
+          </div>
+
+          <!-- Right: Live Server Ops Sidebar -->
+          <aside class="cli-inspector rcon-sidebar">
+            <!-- Section 1: Live Server Status -->
+            <div class="rcon-side-section">
+              <div class="rcon-side-head">
+                <span class="rcon-side-title" data-i18n="rcon_sec_status">服务器状态</span>
+                <div class="rcon-side-head-actions">
+                  <select id="sel-rcon-autorefresh" class="rcon-mini-select" aria-label="Auto Refresh Interval">
+                    <option value="0" data-i18n="rcon_ar_off">手动</option>
+                    <option value="5">5s</option>
+                    <option value="10" selected>10s</option>
+                    <option value="30">30s</option>
+                  </select>
+                  <button type="button" class="btn btn-sm btn-ghost" id="btn-rcon-refresh-status" data-i18n="rcon_btn_refresh" disabled>刷新</button>
+                </div>
+              </div>
+              <div class="rcon-kv-grid">
+                <div class="rcon-kv-row">
+                  <span class="rcon-kv-k" data-i18n="rcon_lbl_hostname">服务器</span>
+                  <span class="rcon-kv-v" id="rcon-stat-host">—</span>
+                </div>
+                <div class="rcon-kv-row">
+                  <span class="rcon-kv-k" data-i18n="rcon_lbl_map">当前地图</span>
+                  <span class="rcon-kv-v mono" id="rcon-stat-map">—</span>
+                </div>
+                <div class="rcon-kv-row">
+                  <span class="rcon-kv-k" data-i18n="rcon_lbl_players">在线人数</span>
+                  <span class="rcon-kv-v mono" id="rcon-stat-players">—</span>
+                </div>
+                <div class="rcon-kv-row">
+                  <span class="rcon-kv-k" data-i18n="rcon_lbl_mounted">冷库挂载</span>
+                  <span class="rcon-kv-v mono" id="rcon-stat-mounted">—</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Section 2: Online Players -->
+            <div class="rcon-side-section">
+              <div class="rcon-side-head">
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span class="rcon-side-title" data-i18n="rcon_sec_players">在线玩家</span>
+                  <span class="stat-chip tabular" id="rcon-players-count">0</span>
+                </div>
+                <button type="button" class="btn btn-sm btn-ghost" id="btn-rcon-toggle-bots" data-i18n="rcon_show_bots">显示BOT</button>
+              </div>
+              <div class="rcon-players-list" id="rcon-players-list">
+                <div class="rcon-empty-hint" data-i18n="rcon_players_empty">连接服务器后显示在线玩家</div>
+              </div>
+            </div>
+
+            <!-- Section 3: Quick Map Switcher -->
+            <div class="rcon-side-section">
+              <div class="rcon-side-head">
+                <span class="rcon-side-title" data-i18n="rcon_sec_maps">快捷换图</span>
+                <button type="button" class="btn btn-sm btn-ghost" id="btn-rcon-refresh-maps" data-i18n="rcon_btn_reload_catalog">刷新列表</button>
+              </div>
+              <div class="rcon-map-controls">
+                <div class="filter-search-wrap" style="width:100%;height:26px;">
+                  <input id="inp-rcon-map-filter" class="filter-input" type="text" data-i18n-ph="rcon_map_filter_ph" placeholder="搜索冷库或官方地图名..." />
+                </div>
+                <div class="rcon-inline-row">
+                  <div class="select-wrap" style="flex:1 1 auto;min-width:0;">
+                    <select id="sel-rcon-map" class="rcon-map-select" style="width:100%;"></select>
+                    <span class="select-caret" aria-hidden="true">
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </span>
+                  </div>
+                  <button type="button" class="btn btn-sm btn-primary" id="btn-rcon-change-map" data-i18n="rcon_btn_switch_map" disabled>切图</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Section 4: Grouped Quick Commands -->
+            <div class="rcon-side-section">
+              <div class="rcon-side-head">
+                <span class="rcon-side-title" data-i18n="rcon_sec_quick_od">按需冷加载</span>
+              </div>
+              <div class="rcon-quick-grid">
+                <button type="button" class="btn btn-sm btn-neutral rcon-qbtn" data-rcon-preset="sm_od_status" data-i18n="rcon_q_od_status" disabled>冷库状态</button>
+                <button type="button" class="btn btn-sm btn-neutral rcon-qbtn" data-rcon-preset="sm_od_reload" data-i18n="rcon_q_od_reload" disabled>重载图库</button>
+                <button type="button" class="btn btn-sm btn-neutral rcon-qbtn" data-rcon-preset="sm_od_unload" data-i18n="rcon_q_od_unload" disabled>卸载冷库</button>
+                <button type="button" class="btn btn-sm btn-neutral rcon-qbtn" data-rcon-preset="reload_od_plugin" data-i18n="rcon_q_od_plugin" disabled>重载插件</button>
+              </div>
+            </div>
+
+            <div class="rcon-side-section">
+              <div class="rcon-side-head">
+                <span class="rcon-side-title" data-i18n="rcon_sec_quick_ops">服务器运维</span>
+              </div>
+              <div class="rcon-quick-grid">
+                <button type="button" class="btn btn-sm btn-neutral rcon-qbtn" data-rcon-preset="status" disabled>status</button>
+                <button type="button" class="btn btn-sm btn-neutral rcon-qbtn" data-rcon-preset="sm_plugins_list" data-i18n="rcon_q_plugins" disabled>插件列表</button>
+                <button type="button" class="btn btn-sm btn-neutral rcon-qbtn" data-rcon-preset="exec_server_cfg" disabled>exec server.cfg</button>
+                <button type="button" class="btn btn-sm btn-danger-soft rcon-qbtn" data-rcon-preset="sm_od_unload_force" data-i18n="rcon_q_od_force" disabled>强制卸载</button>
+              </div>
+              <div class="rcon-inline-row" style="margin-top:6px;">
+                <div class="select-wrap" style="flex:1 1 auto;">
+                  <select id="sel-rcon-diff" class="rcon-map-select" style="width:100%;">
+                    <option value="Easy" data-i18n="rcon_diff_easy">简单 (Easy)</option>
+                    <option value="Normal" selected data-i18n="rcon_diff_normal">普通 (Normal)</option>
+                    <option value="Hard" data-i18n="rcon_diff_hard">高级 (Hard)</option>
+                    <option value="Impossible" data-i18n="rcon_diff_impossible">专家 (Impossible)</option>
+                  </select>
+                  <span class="select-caret" aria-hidden="true">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                  </span>
+                </div>
+                <button type="button" class="btn btn-sm btn-neutral" id="btn-rcon-apply-diff" data-i18n="rcon_btn_diff" disabled>改难度</button>
+              </div>
+              <div class="rcon-inline-row" style="margin-top:6px;">
+                <div class="filter-search-wrap" style="flex:1 1 auto;height:26px;">
+                  <input id="inp-rcon-say" class="filter-input" type="text" data-i18n-ph="rcon_say_ph" placeholder="全服公告 (say)..." />
+                </div>
+                <button type="button" class="btn btn-sm btn-neutral" id="btn-rcon-say" data-i18n="rcon_btn_say" disabled>广播</button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
   </div>
 
   <!-- Modal 1: Steam QR Login -->
@@ -946,6 +1162,106 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-primary" data-close-modal="modal-settings" data-i18n="btn_done_settings">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 9: Save / Edit RCON Server Profile -->
+  <div class="modal-overlay" id="modal-rcon-profile" aria-hidden="true">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3 class="modal-title" id="rcon-prof-modal-title" data-i18n="rcon_prof_title">保存服务器配置</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-rcon-profile">✕</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="path-field">
+          <label class="path-label" for="inp-rcon-prof-name" data-i18n="rcon_prof_name">配置名称</label>
+          <input id="inp-rcon-prof-name" class="path-input" style="border:1px solid var(--card-border);border-radius:8px;padding:6px 10px;background:var(--surface-subtle);" type="text" data-i18n-ph="rcon_prof_name_ph" placeholder="例如：本机服 / 腾讯云服" />
+        </div>
+        <div class="path-field">
+          <label class="path-label" for="inp-rcon-prof-addr" data-i18n="rcon_prof_addr">服务器地址 (host:port)</label>
+          <input id="inp-rcon-prof-addr" class="path-input mono" style="border:1px solid var(--card-border);border-radius:8px;padding:6px 10px;background:var(--surface-subtle);" type="text" placeholder="127.0.0.1:27015" />
+        </div>
+        <div class="path-field">
+          <label class="path-label" for="inp-rcon-prof-pass" data-i18n="rcon_prof_pass">RCON 密码（Windows DPAPI 加密存储）</label>
+          <input id="inp-rcon-prof-pass" class="path-input mono" style="border:1px solid var(--card-border);border-radius:8px;padding:6px 10px;background:var(--surface-subtle);" type="password" data-i18n-ph="rcon_prof_pass_ph" placeholder="留空则保留原已存密码" />
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;padding-top:2px;">
+          <label class="ws-check-item">
+            <input type="checkbox" id="chk-rcon-prof-local" />
+            <span data-i18n="rcon_prof_is_local">本机服务器（允许实时追踪本地 SourceMod / console 日志）</span>
+          </label>
+          <label class="ws-check-item">
+            <input type="checkbox" id="chk-rcon-prof-sm" checked />
+            <span data-i18n="rcon_prof_tail_sm">连接后自动追踪 SourceMod 日志</span>
+          </label>
+          <label class="ws-check-item">
+            <input type="checkbox" id="chk-rcon-prof-con" />
+            <span data-i18n="rcon_prof_tail_con">连接后自动追踪 console.log</span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-neutral" data-close-modal="modal-rcon-profile" data-i18n="btn_cancel">取消</button>
+        <button type="button" class="btn btn-primary" id="btn-rcon-prof-confirm" data-i18n="btn_save">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 10: Setup Local server.cfg rcon_password -->
+  <div class="modal-overlay" id="modal-rcon-local-setup" aria-hidden="true">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3 class="modal-title" data-i18n="rcon_setup_title">配置本机 server.cfg 的 RCON 密码</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-rcon-local-setup">✕</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="settings-hint-text" id="rcon-setup-desc" data-i18n="rcon_setup_desc">将在本机 left4dead2/cfg/server.cfg 中写入 rcon_password（保留原有注释）。如服务器已在运行，请在服务端窗口执行 exec server.cfg 或重启后生效。</div>
+        <div class="path-field">
+          <label class="path-label" for="inp-rcon-setup-pass" data-i18n="rcon_setup_pw_lbl">新的 RCON 密码（请勿含引号或分号）</label>
+          <input id="inp-rcon-setup-pass" class="path-input mono" style="border:1px solid var(--card-border);border-radius:8px;padding:6px 10px;background:var(--surface-subtle);" type="text" autocomplete="off" spellcheck="false" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-neutral" data-close-modal="modal-rcon-local-setup" data-i18n="btn_cancel">取消</button>
+        <button type="button" class="btn btn-primary" id="btn-rcon-setup-confirm" data-i18n="rcon_setup_apply">写入 server.cfg</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 11: Kick / Ban Player Action -->
+  <div class="modal-overlay" id="modal-rcon-player-act" aria-hidden="true">
+    <div class="modal-dialog modal-sm">
+      <div class="modal-header">
+        <h3 class="modal-title" id="rcon-pact-title">Kick / Ban</h3>
+        <button type="button" class="modal-close" data-close-modal="modal-rcon-player-act">✕</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="settings-dedicated-note" id="rcon-pact-target"></div>
+        <div class="path-field hidden" id="rcon-pact-dur-wrap">
+          <label class="path-label" for="sel-rcon-ban-mins" data-i18n="rcon_ban_dur_lbl">封禁时长</label>
+          <div class="select-wrap" style="width:100%;">
+            <select id="sel-rcon-ban-mins" class="account-select" style="width:100%;max-width:none;">
+              <option value="10" data-i18n="rcon_ban_10m">10 分钟</option>
+              <option value="30" data-i18n="rcon_ban_30m">30 分钟</option>
+              <option value="60" selected data-i18n="rcon_ban_60m">60 分钟</option>
+              <option value="1440" data-i18n="rcon_ban_1d">1 天 (1440 分钟)</option>
+              <option value="10080" data-i18n="rcon_ban_7d">7 天</option>
+              <option value="0" data-i18n="rcon_ban_perm">永久封禁 (0)</option>
+            </select>
+            <span class="select-caret" aria-hidden="true">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </span>
+          </div>
+        </div>
+        <div class="path-field">
+          <label class="path-label" for="inp-rcon-pact-reason" data-i18n="rcon_pact_reason_lbl">原因（可选）</label>
+          <input id="inp-rcon-pact-reason" class="path-input" style="border:1px solid var(--card-border);border-radius:8px;padding:6px 10px;background:var(--surface-subtle);" type="text" maxlength="80" data-i18n-ph="rcon_pact_reason_ph" placeholder="例如：挂机 / 违规" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-neutral" data-close-modal="modal-rcon-player-act" data-i18n="btn_cancel">取消</button>
+        <button type="button" class="btn btn-danger-soft" id="btn-rcon-pact-confirm" data-i18n="btn_confirm">确认执行</button>
       </div>
     </div>
   </div>

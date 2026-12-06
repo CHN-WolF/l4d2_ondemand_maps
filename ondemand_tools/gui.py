@@ -42,6 +42,7 @@ from common_io import (  # noqa: E402
     safe_load_json,
 )
 import client_addon_manager as client_mgr  # noqa: E402
+import rcon_client as rcon_mod  # noqa: E402
 import steam_auth  # noqa: E402
 import sync_workshop_maps as sync_mod  # noqa: E402
 
@@ -416,7 +417,14 @@ class _BackendController:
         self.lock = threading.Lock()
         self.runtime_sub_added: dict[str, set[str]] = {}
         self.runtime_sub_removed: dict[str, set[str]] = {}
-        self.bg_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ondemand_bg")
+        self.bg_pool = ThreadPoolExecutor(max_workers=6, thread_name_prefix="ondemand_bg")
+        self.rcon_store = rcon_mod.RconConfigStore()
+        self.rcon_client = rcon_mod.SourceRconClient()
+        self.rcon_tailer = rcon_mod.LocalLogTailer(on_lines=self._on_rcon_log_lines)
+        self.rcon_tail_sm: bool = False
+        self.rcon_tail_con: bool = False
+        self.rcon_connect_seq: int = 0
+        self.rcon_status_busy: bool = False
         if self.app_mode != "client" and str(self.cfg.get("left4dead2_dir") or "").strip():
             self.sync_server_helper(Path(str(self.cfg["left4dead2_dir"])))
 
@@ -1153,6 +1161,345 @@ class _BackendController:
                 except Exception:
                     pass
 
+    # ------------------------------------------------------------------
+    # RCON Server Console & Local Log Tailing
+    # ------------------------------------------------------------------
+
+    def _get_local_l4d2_dir(self) -> Path | None:
+        raw = str(self.cfg.get("left4dead2_dir") or "").strip()
+        if not raw:
+            return None
+        p = Path(raw)
+        return p if p.is_dir() else None
+
+    def _on_rcon_log_lines(self, entries: list[dict]) -> None:
+        if entries:
+            self.push_event("rcon_log", {"entries": entries})
+
+    def cleanup_rcon(self) -> None:
+        with self.lock:
+            self.rcon_connect_seq += 1
+            self.rcon_tail_sm = False
+            self.rcon_tail_con = False
+        try:
+            self.rcon_tailer.stop()
+        except Exception:
+            pass
+        try:
+            self.rcon_client.disconnect()
+        except Exception:
+            pass
+
+    def get_rcon_initial_state(self) -> dict:
+        pub = self.rcon_store.get_public_state()
+        l4d2_dir = self._get_local_l4d2_dir()
+        pub["connected"] = self.rcon_client.is_connected
+        pub["session"] = self.rcon_client.get_state_snapshot()
+        pub["has_local_server"] = l4d2_dir is not None
+        pub["tail_sm"] = self.rcon_tail_sm
+        pub["tail_con"] = self.rcon_tail_con
+        return pub
+
+    def _rcon_fetch_status_payload(self) -> dict:
+        status_raw = self.rcon_client.execute("status")
+        status_parsed = rcon_mod.parse_l4d2_status(status_raw)
+        od_parsed = {
+            "available": False,
+            "campaign_count": 0,
+            "current_map": "",
+            "mounted_key": "",
+            "helper_online": False,
+            "cold_mode": False,
+        }
+        try:
+            od_raw = self.rcon_client.execute("sm_od_status", allow_reconnect=False)
+            od_parsed = rcon_mod.parse_ondemand_status(od_raw)
+        except rcon_mod.RconConnectionError:
+            raise
+        except Exception:
+            pass
+        return {
+            "ok": True,
+            "status": status_parsed,
+            "ondemand": od_parsed,
+            "ts": time.time(),
+        }
+
+    def rcon_connect(self, params: dict) -> dict:
+        p = params if isinstance(params, dict) else {}
+        addr = str(p.get("addr") or "").strip()
+        profile_id = str(p.get("profile_id") or "").strip()
+        try:
+            if addr:
+                host, port = rcon_mod.parse_host_port(addr, default_port=27015)
+            else:
+                host = str(p.get("host") or "").strip()
+                port = int(p.get("port") or 27015)
+                if not host or not (1 <= port <= 65535):
+                    raise ValueError("Invalid host or port")
+        except Exception as exc:
+            return {"ok": False, "error": f"invalid_address: {exc}"}
+
+        password = str(p.get("password") or "")
+        if not password and profile_id:
+            saved = self.rcon_store.get_profile_with_password(profile_id)
+            if saved:
+                password = str(saved.get("password") or "")
+        if not password:
+            return {"ok": False, "error": "empty_password"}
+
+        is_local = host.lower() in ("127.0.0.1", "localhost", "::1")
+        tail_sm = bool(p.get("tail_sm", is_local))
+        tail_con = bool(p.get("tail_con", False))
+
+        with self.lock:
+            self.rcon_connect_seq += 1
+            seq = self.rcon_connect_seq
+
+        self.push_event("rcon_state", {
+            "status": "connecting",
+            "connected": False,
+            "address": rcon_mod.format_host_port(host, port),
+            "profile_id": profile_id,
+        })
+
+        def _worker() -> None:
+            try:
+                snap = self.rcon_client.connect(host, port, password, timeout=5.0, profile_id=profile_id)
+            except rcon_mod.RconAuthError as exc:
+                with self.lock:
+                    stale = seq != self.rcon_connect_seq
+                if stale:
+                    return
+                self.push_event("rcon_state", {
+                    "status": "auth_failed",
+                    "connected": False,
+                    "error": str(exc),
+                    "address": rcon_mod.format_host_port(host, port),
+                    "session": self.rcon_client.get_state_snapshot(),
+                })
+                return
+            except Exception as exc:
+                with self.lock:
+                    stale = seq != self.rcon_connect_seq
+                if stale:
+                    return
+                self.push_event("rcon_state", {
+                    "status": "error",
+                    "connected": False,
+                    "error": str(exc),
+                    "address": rcon_mod.format_host_port(host, port),
+                    "session": self.rcon_client.get_state_snapshot(),
+                })
+                return
+
+            with self.lock:
+                stale = seq != self.rcon_connect_seq
+            if stale:
+                self.rcon_client.disconnect()
+                return
+
+            l4d2_dir = self._get_local_l4d2_dir()
+            active_tail_sm = bool(is_local and l4d2_dir and tail_sm)
+            active_tail_con = bool(is_local and l4d2_dir and tail_con)
+            with self.lock:
+                self.rcon_tail_sm = active_tail_sm
+                self.rcon_tail_con = active_tail_con
+            self.rcon_tailer.update_options(l4d2_dir, tail_sm=active_tail_sm, tail_con=active_tail_con)
+
+            self.push_event("rcon_state", {
+                "status": "connected",
+                "connected": True,
+                "address": snap.get("address", ""),
+                "session": snap,
+                "tail_sm": active_tail_sm,
+                "tail_con": active_tail_con,
+            })
+
+            try:
+                status_payload = self._rcon_fetch_status_payload()
+                self.push_event("rcon_status", status_payload)
+            except Exception as exc:
+                self.push_event("rcon_status", {"ok": False, "error": str(exc)})
+
+        self.bg_pool.submit(_worker)
+        return {"ok": True, "connecting": True}
+
+    def rcon_disconnect(self) -> dict:
+        with self.lock:
+            self.rcon_connect_seq += 1
+            self.rcon_tail_sm = False
+            self.rcon_tail_con = False
+        self.rcon_tailer.stop()
+        snap = self.rcon_client.disconnect()
+        self.push_event("rcon_state", {
+            "status": "disconnected",
+            "connected": False,
+            "session": snap,
+            "tail_sm": False,
+            "tail_con": False,
+        })
+        return {"ok": True, "session": snap}
+
+    def _run_rcon_command_async(
+        self,
+        cmd: str,
+        *,
+        history: list[str] | None = None,
+        source_action: str = "",
+        refresh_delay: float = 0.0,
+    ) -> None:
+        def _worker() -> None:
+            t0 = time.perf_counter()
+            try:
+                output = self.rcon_client.execute(cmd)
+                elapsed_ms = int((time.perf_counter() - t0) * 1000)
+                payload: dict = {
+                    "ok": True,
+                    "command": cmd,
+                    "output": output,
+                    "elapsed_ms": elapsed_ms,
+                    "source_action": source_action,
+                }
+                if history is not None:
+                    payload["history"] = history
+                self.push_event("rcon_output", payload)
+
+                if refresh_delay > 0 and self.rcon_client.is_connected:
+                    time.sleep(refresh_delay)
+                    if self.rcon_client.is_connected:
+                        try:
+                            st = self._rcon_fetch_status_payload()
+                            self.push_event("rcon_status", st)
+                        except Exception:
+                            pass
+            except rcon_mod.RconAuthError as exc:
+                self.push_event("rcon_output", {
+                    "ok": False,
+                    "command": cmd,
+                    "error": str(exc),
+                    "source_action": source_action,
+                })
+                self.push_event("rcon_state", {
+                    "status": "auth_failed",
+                    "connected": False,
+                    "error": str(exc),
+                    "session": self.rcon_client.get_state_snapshot(),
+                })
+            except rcon_mod.RconConnectionError as exc:
+                self.push_event("rcon_output", {
+                    "ok": False,
+                    "command": cmd,
+                    "error": str(exc),
+                    "source_action": source_action,
+                })
+                self.push_event("rcon_state", {
+                    "status": "disconnected",
+                    "connected": False,
+                    "error": str(exc),
+                    "session": self.rcon_client.get_state_snapshot(),
+                })
+            except Exception as exc:
+                self.push_event("rcon_output", {
+                    "ok": False,
+                    "command": cmd,
+                    "error": str(exc),
+                    "source_action": source_action,
+                })
+
+        self.bg_pool.submit(_worker)
+
+    def rcon_exec(self, command: str) -> dict:
+        cmd = str(command or "").strip()
+        if not cmd:
+            return {"ok": False, "error": "empty_command"}
+        if any(ch in cmd for ch in ("\r", "\n", "\x00")):
+            return {"ok": False, "error": "invalid_command_chars"}
+        if not self.rcon_client.is_connected:
+            return {"ok": False, "error": "not_connected"}
+        hist = self.rcon_store.append_history(cmd)
+        self._run_rcon_command_async(cmd, history=hist)
+        return {"ok": True, "command": cmd, "history": hist}
+
+    def rcon_quick_action(self, action: str, params: dict | None = None) -> dict:
+        if not self.rcon_client.is_connected:
+            return {"ok": False, "error": "not_connected"}
+        try:
+            cmd = rcon_mod.build_quick_command(action, params)
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+
+        act = str(action or "").strip().lower()
+        key = str((params or {}).get("key") or "").strip()
+        delay = 0.0
+        if act == "change_map":
+            delay = 1.4
+        elif act in ("kick", "ban", "reload_plugin") or (
+            act == "preset" and key in ("sm_od_reload", "sm_od_unload", "sm_od_unload_force", "reload_od_plugin", "exec_server_cfg")
+        ):
+            delay = 0.45
+
+        self._run_rcon_command_async(cmd, source_action=act, refresh_delay=delay)
+        return {"ok": True, "command": cmd}
+
+    def rcon_refresh_status(self) -> dict:
+        if not self.rcon_client.is_connected:
+            return {"ok": False, "error": "not_connected"}
+        with self.lock:
+            if self.rcon_status_busy:
+                return {"ok": True, "skipped": True}
+            self.rcon_status_busy = True
+
+        def _worker() -> None:
+            try:
+                payload = self._rcon_fetch_status_payload()
+                self.push_event("rcon_status", payload)
+            except rcon_mod.RconConnectionError as exc:
+                self.push_event("rcon_status", {"ok": False, "error": str(exc)})
+                self.push_event("rcon_state", {
+                    "status": "disconnected",
+                    "connected": False,
+                    "error": str(exc),
+                    "session": self.rcon_client.get_state_snapshot(),
+                })
+            except Exception as exc:
+                self.push_event("rcon_status", {"ok": False, "error": str(exc)})
+            finally:
+                with self.lock:
+                    self.rcon_status_busy = False
+
+        self.bg_pool.submit(_worker)
+        return {"ok": True}
+
+    def rcon_toggle_log_tail(self, tail_sm: bool, tail_con: bool) -> dict:
+        l4d2_dir = self._get_local_l4d2_dir()
+        if not l4d2_dir and (tail_sm or tail_con):
+            return {"ok": False, "error": "no_local_server_dir", "tail_sm": False, "tail_con": False}
+        sm_on = bool(l4d2_dir and tail_sm)
+        con_on = bool(l4d2_dir and tail_con)
+        with self.lock:
+            self.rcon_tail_sm = sm_on
+            self.rcon_tail_con = con_on
+        self.rcon_tailer.update_options(l4d2_dir, tail_sm=sm_on, tail_con=con_on)
+        return {"ok": True, "tail_sm": sm_on, "tail_con": con_on, "has_local_server": l4d2_dir is not None}
+
+    def rcon_detect_local(self) -> dict:
+        return rcon_mod.detect_local_server_rcon(self._get_local_l4d2_dir())
+
+    def rcon_setup_local_password(self, password: str) -> dict:
+        l4d2_dir = self._get_local_l4d2_dir()
+        if not l4d2_dir:
+            return {"ok": False, "error": "no_local_server_dir"}
+        try:
+            res = rcon_mod.set_local_server_rcon_password(l4d2_dir, password)
+            return res
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def rcon_get_map_catalog(self) -> dict:
+        cat = rcon_mod.load_map_catalog(self._get_local_l4d2_dir())
+        return {"ok": True, **cat}
+
 
 _CTRL: _BackendController | None = None
 _CTRL_INIT_LOCK = threading.Lock()
@@ -1208,6 +1555,7 @@ class OnDemandApi:
             "tag_groups": steam_auth.L4D2_TAG_GROUPS,
             "manual_wids": manual_wids,
             "subscribed_wids": ctrl.get_subscribed_wids(active_id),
+            "rcon_state": ctrl.get_rcon_initial_state(),
         }
 
     def _update_window_title(self) -> None:
@@ -1985,6 +2333,59 @@ class OnDemandApi:
                 return {"ok": False}
         return {"ok": False}
 
+    # --- RCON Server Console Bridge ---
+
+    def rcon_connect(self, params: dict) -> dict:
+        return self._ctrl().rcon_connect(params or {})
+
+    def rcon_disconnect(self) -> dict:
+        return self._ctrl().rcon_disconnect()
+
+    def rcon_exec(self, command: str) -> dict:
+        return self._ctrl().rcon_exec(command)
+
+    def rcon_refresh_status(self) -> dict:
+        return self._ctrl().rcon_refresh_status()
+
+    def rcon_quick_action(self, action: str, params: dict | None = None) -> dict:
+        return self._ctrl().rcon_quick_action(action, params or {})
+
+    def rcon_get_map_catalog(self) -> dict:
+        return self._ctrl().rcon_get_map_catalog()
+
+    def rcon_save_profile(self, profile: dict) -> dict:
+        try:
+            rec, pub = self._ctrl().rcon_store.save_profile(profile or {})
+            return {"ok": True, "profile": rec, "store": pub}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def rcon_delete_profile(self, profile_id: str) -> dict:
+        try:
+            pub = self._ctrl().rcon_store.delete_profile(profile_id)
+            return {"ok": True, "store": pub}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def rcon_save_prefs(self, active_profile_id: str | None = None, auto_refresh_sec: int | None = None) -> dict:
+        try:
+            pub = self._ctrl().rcon_store.set_prefs(
+                active_profile_id=active_profile_id,
+                auto_refresh_sec=auto_refresh_sec,
+            )
+            return {"ok": True, "store": pub}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def rcon_detect_local(self) -> dict:
+        return self._ctrl().rcon_detect_local()
+
+    def rcon_setup_local_password(self, password: str) -> dict:
+        return self._ctrl().rcon_setup_local_password(password)
+
+    def rcon_toggle_log_tail(self, tail_sm: bool, tail_con: bool) -> dict:
+        return self._ctrl().rcon_toggle_log_tail(bool(tail_sm), bool(tail_con))
+
     def win_start_drag(self) -> dict:
         ok = _start_native_drag(self._ctrl().window)
         return {"ok": ok}
@@ -2012,6 +2413,7 @@ class OnDemandApi:
         with ctrl.lock:
             ctrl.qr_cancel_event.set()
         ctrl.stop_task()
+        ctrl.cleanup_rcon()
         win = ctrl.window
         ctrl.window = None
         if win:
@@ -2059,6 +2461,7 @@ def main() -> None:
         with ctrl.lock:
             ctrl.qr_cancel_event.set()
         ctrl.stop_task()
+        ctrl.cleanup_rcon()
 
     window.events.maximized += _on_maximized
     window.events.restored += _on_restored

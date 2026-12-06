@@ -425,6 +425,111 @@
       settings_dedicated_note: "当前为独立服务器模式：无需安装 L4D2 客户端，所有工坊地图自动下载并缓存在按需地图库 _workshop_cache 目录（不影响切回客户端模式）。",
       detect_client_ok: "已自动探测到客户端目录：{path}",
       detect_client_fail: "未在本机自动探测到 Steam L4D2 客户端，请手动点击「浏览」选择。",
+      // Server Console (Source RCON + Local Log Tailing)
+      nav_console: "服务器控制台",
+      rcon_btn_save_profile: "保存配置",
+      rcon_btn_del_profile: "删除",
+      rcon_pass_ph: "RCON 密码",
+      rcon_pass_saved_ph: "已加密保存（留空沿用）",
+      rcon_btn_detect: "探测本服",
+      rcon_btn_connect: "连接",
+      rcon_btn_connecting: "连接中...",
+      rcon_btn_disconnect: "断开",
+      rcon_state_disconnected: "未连接",
+      rcon_state_connecting: "连接中...",
+      rcon_state_connected: "已连接",
+      rcon_state_auth_failed: "认证失败",
+      rcon_state_error: "连接失败",
+      rcon_tail_sm: "SM日志",
+      rcon_tail_con: "console.log",
+      rcon_prof_custom: "临时连接（未保存）",
+      rcon_filter_all: "全部",
+      rcon_filter_rcon: "RCON",
+      rcon_filter_logs: "本地日志",
+      rcon_autoscroll: "自动滚动",
+      rcon_btn_clear: "清屏",
+      rcon_empty_pw_banner: "检测到本机 server.cfg 未设置 rcon_password（为空时无法通过 RCON 连接）。",
+      rcon_btn_setup_local: "一键设置密码",
+      rcon_cmd_ph: "输入 SRCDS / SourceMod 命令（Enter 发送 · ↑↓ 历史 · Tab 补全）...",
+      rcon_btn_send: "发送",
+      rcon_welcome: "服务器控制台已就绪。支持本机与远程 Valve Source RCON 连接，以及本机 SourceMod / console.log 实时追踪。",
+      rcon_sec_status: "服务器状态",
+      rcon_ar_off: "手动",
+      rcon_btn_refresh: "刷新",
+      rcon_lbl_hostname: "服务器",
+      rcon_lbl_map: "当前地图",
+      rcon_lbl_players: "在线人数",
+      rcon_lbl_mounted: "冷库挂载",
+      rcon_mounted_none: "未挂载 / 空",
+      rcon_sec_players: "在线玩家",
+      rcon_show_bots: "显示BOT",
+      rcon_hide_bots: "隐藏BOT",
+      rcon_players_empty: "连接服务器后显示在线玩家",
+      rcon_players_none: "当前无真人玩家在线",
+      rcon_btn_kick: "踢出",
+      rcon_btn_ban: "封禁",
+      rcon_copy_sid_tip: "点击复制 SteamID",
+      rcon_sec_maps: "快捷换图",
+      rcon_btn_reload_catalog: "刷新列表",
+      rcon_map_filter_ph: "搜索冷库或官方地图名...",
+      rcon_btn_switch_map: "切图",
+      rcon_grp_cold: "按需冷库战役",
+      rcon_grp_official: "官方战役",
+      rcon_no_maps: "无匹配地图",
+      rcon_sec_quick_od: "按需冷加载",
+      rcon_q_od_status: "冷库状态",
+      rcon_q_od_reload: "重载图库",
+      rcon_q_od_unload: "卸载冷库",
+      rcon_q_od_plugin: "重载插件",
+      rcon_sec_quick_ops: "服务器运维",
+      rcon_q_plugins: "插件列表",
+      rcon_q_od_force: "强制卸载",
+      rcon_diff_easy: "简单 (Easy)",
+      rcon_diff_normal: "普通 (Normal)",
+      rcon_diff_hard: "高级 (Hard)",
+      rcon_diff_impossible: "专家 (Impossible)",
+      rcon_btn_diff: "改难度",
+      rcon_say_ph: "全服公告 (say)...",
+      rcon_btn_say: "广播",
+      rcon_prof_title: "保存服务器配置",
+      rcon_prof_name: "配置名称",
+      rcon_prof_name_ph: "例如：本机服 / 腾讯云服",
+      rcon_prof_addr: "服务器地址 (host:port)",
+      rcon_prof_pass: "RCON 密码（Windows DPAPI 加密存储）",
+      rcon_prof_pass_ph: "留空则保留原已存密码",
+      rcon_prof_is_local: "本机服务器（允许实时追踪本地 SourceMod / console 日志）",
+      rcon_prof_tail_sm: "连接后自动追踪 SourceMod 日志",
+      rcon_prof_tail_con: "连接后自动追踪 console.log",
+      rcon_prof_saved: "已保存服务器配置：{name}",
+      rcon_prof_deleted: "已删除服务器配置",
+      rcon_confirm_del_prof: "确定删除已保存的服务器配置「{name}」吗？",
+      rcon_setup_title: "配置本机 server.cfg 的 RCON 密码",
+      rcon_setup_desc: "将在本机 left4dead2/cfg/server.cfg 中写入 rcon_password（保留原有注释）。如服务器已在运行，请在服务端窗口执行 exec server.cfg 或重启后生效。",
+      rcon_setup_pw_lbl: "新的 RCON 密码（请勿含引号或分号）",
+      rcon_setup_apply: "写入 server.cfg",
+      rcon_setup_ok: "已写入 rcon_password 到 {path}。请先在服务端执行 exec server.cfg 或重启服务器，再点击连接。",
+      rcon_ban_dur_lbl: "封禁时长",
+      rcon_ban_10m: "10 分钟",
+      rcon_ban_30m: "30 分钟",
+      rcon_ban_60m: "60 分钟",
+      rcon_ban_1d: "1 天 (1440 分钟)",
+      rcon_ban_7d: "7 天",
+      rcon_ban_perm: "永久封禁 (0)",
+      rcon_pact_reason_lbl: "原因（可选）",
+      rcon_pact_reason_ph: "例如：挂机 / 违规",
+      rcon_kick_title: "踢出玩家",
+      rcon_ban_title: "封禁玩家",
+      rcon_err_empty_pw: "请输入 RCON 密码，或先为本机服设置 rcon_password。",
+      rcon_err_not_conn: "尚未连接到服务器 RCON。",
+      rcon_err_no_local: "请先在顶部「设置」中配置本机服务端 left4dead2 目录。",
+      rcon_detect_ok: "已探测到本机服 {addr}（来源：{src}），并自动读取 rcon_password。",
+      rcon_detect_ok_nopw: "已探测到本机服 {addr}（来源：{src}），但 server.cfg 的 rcon_password 为空。",
+      rcon_detect_fail: "未探测到本机服务端目录或运行中的 srcds 进程。",
+      rcon_confirm_switch_map: "确定通过 RCON 切换服务器地图到 {map} 吗？\n\n执行命令：{cmd}",
+      rcon_confirm_force_unload: "确定执行 sm_od_unload force 强制卸载当前冷库战役吗？\n\n若当前正在运行该三方图可能导致客户端断线。",
+      rcon_switch_this_map: "▶ 服务器切到此图 ({map})",
+      rcon_btn_switch_map_sent: "已发送切图命令：{cmd}",
+      rcon_auth_warn: "RCON 密码认证失败，已立即停止（不会自动重试，避免触发 sv_rcon_banpenalty IP 封禁）。请核对密码或 server.cfg。",
     },
     en: {
       title: "L4D2 Workshop & Map Manager · Server",
@@ -843,6 +948,111 @@
       settings_dedicated_note: "Dedicated Server mode: no L4D2 client required. All Workshop maps download to <Library>/_workshop_cache (Client Mode remains unaffected).",
       detect_client_ok: "Detected L4D2 client directory: {path}",
       detect_client_fail: "Could not auto-detect Steam L4D2 client. Click Browse to locate it manually.",
+      // Server Console (Source RCON + Local Log Tailing)
+      nav_console: "Server Console",
+      rcon_btn_save_profile: "Save Profile",
+      rcon_btn_del_profile: "Delete",
+      rcon_pass_ph: "RCON Password",
+      rcon_pass_saved_ph: "Saved (encrypted, leave blank to reuse)",
+      rcon_btn_detect: "Detect Local",
+      rcon_btn_connect: "Connect",
+      rcon_btn_connecting: "Connecting...",
+      rcon_btn_disconnect: "Disconnect",
+      rcon_state_disconnected: "Disconnected",
+      rcon_state_connecting: "Connecting...",
+      rcon_state_connected: "Connected",
+      rcon_state_auth_failed: "Auth Failed",
+      rcon_state_error: "Error",
+      rcon_tail_sm: "SM Logs",
+      rcon_tail_con: "console.log",
+      rcon_prof_custom: "Ad-hoc (Unsaved)",
+      rcon_filter_all: "All",
+      rcon_filter_rcon: "RCON",
+      rcon_filter_logs: "Local Logs",
+      rcon_autoscroll: "Auto-scroll",
+      rcon_btn_clear: "Clear",
+      rcon_empty_pw_banner: "Local server.cfg has an empty rcon_password (RCON login is disabled until set).",
+      rcon_btn_setup_local: "Set Password",
+      rcon_cmd_ph: "Enter SRCDS / SourceMod command (Enter: send · ↑↓: history · Tab: complete)...",
+      rcon_btn_send: "Send",
+      rcon_welcome: "Server Console ready. Supports local & remote Valve Source RCON plus live local SourceMod / console.log tailing.",
+      rcon_sec_status: "Server Status",
+      rcon_ar_off: "Manual",
+      rcon_btn_refresh: "Refresh",
+      rcon_lbl_hostname: "Hostname",
+      rcon_lbl_map: "Current Map",
+      rcon_lbl_players: "Players",
+      rcon_lbl_mounted: "Cold Mounted",
+      rcon_mounted_none: "None / Empty",
+      rcon_sec_players: "Online Players",
+      rcon_show_bots: "Show Bots",
+      rcon_hide_bots: "Hide Bots",
+      rcon_players_empty: "Connect to view online players",
+      rcon_players_none: "No human players online",
+      rcon_btn_kick: "Kick",
+      rcon_btn_ban: "Ban",
+      rcon_copy_sid_tip: "Click to copy SteamID",
+      rcon_sec_maps: "Quick Map Switch",
+      rcon_btn_reload_catalog: "Reload List",
+      rcon_map_filter_ph: "Filter cold or official maps...",
+      rcon_btn_switch_map: "Switch",
+      rcon_grp_cold: "On-Demand Cold Campaigns",
+      rcon_grp_official: "Official Campaigns",
+      rcon_no_maps: "No matching maps",
+      rcon_sec_quick_od: "On-Demand Loader",
+      rcon_q_od_status: "OD Status",
+      rcon_q_od_reload: "Reload Index",
+      rcon_q_od_unload: "Unload Cold",
+      rcon_q_od_plugin: "Reload Plugin",
+      rcon_sec_quick_ops: "Server Ops",
+      rcon_q_plugins: "Plugins List",
+      rcon_q_od_force: "Force Unload",
+      rcon_diff_easy: "Easy",
+      rcon_diff_normal: "Normal",
+      rcon_diff_hard: "Advanced (Hard)",
+      rcon_diff_impossible: "Expert (Impossible)",
+      rcon_btn_diff: "Set Diff",
+      rcon_say_ph: "Server broadcast (say)...",
+      rcon_btn_say: "Say",
+      rcon_prof_title: "Save Server Profile",
+      rcon_prof_name: "Profile Name",
+      rcon_prof_name_ph: "e.g. Local Server / Cloud VPS",
+      rcon_prof_addr: "Server Address (host:port)",
+      rcon_prof_pass: "RCON Password (encrypted via Windows DPAPI)",
+      rcon_prof_pass_ph: "Leave blank to keep existing saved password",
+      rcon_prof_is_local: "Local server (enable local SourceMod / console.log tailing)",
+      rcon_prof_tail_sm: "Auto-tail SourceMod logs on connect",
+      rcon_prof_tail_con: "Auto-tail console.log on connect",
+      rcon_prof_saved: "Saved server profile: {name}",
+      rcon_prof_deleted: "Deleted server profile",
+      rcon_confirm_del_prof: "Delete saved server profile '{name}'?",
+      rcon_setup_title: "Configure Local server.cfg RCON Password",
+      rcon_setup_desc: "Writes rcon_password into left4dead2/cfg/server.cfg while preserving comments. If the server is running, run 'exec server.cfg' on the server console or restart it.",
+      rcon_setup_pw_lbl: "New RCON Password (no quotes or semicolons)",
+      rcon_setup_apply: "Write server.cfg",
+      rcon_setup_ok: "Wrote rcon_password to {path}. Run 'exec server.cfg' or restart the server, then click Connect.",
+      rcon_ban_dur_lbl: "Ban Duration",
+      rcon_ban_10m: "10 minutes",
+      rcon_ban_30m: "30 minutes",
+      rcon_ban_60m: "60 minutes",
+      rcon_ban_1d: "1 day (1440m)",
+      rcon_ban_7d: "7 days",
+      rcon_ban_perm: "Permanent (0)",
+      rcon_pact_reason_lbl: "Reason (optional)",
+      rcon_pact_reason_ph: "e.g. AFK / Griefing",
+      rcon_kick_title: "Kick Player",
+      rcon_ban_title: "Ban Player",
+      rcon_err_empty_pw: "Please enter an RCON password or configure server.cfg first.",
+      rcon_err_not_conn: "Not connected to an RCON server.",
+      rcon_err_no_local: "Please set the local server left4dead2 directory in Settings first.",
+      rcon_detect_ok: "Detected local server {addr} ({src}) and loaded rcon_password.",
+      rcon_detect_ok_nopw: "Detected local server {addr} ({src}), but server.cfg rcon_password is empty.",
+      rcon_detect_fail: "Could not detect local server directory or running srcds instance.",
+      rcon_confirm_switch_map: "Switch server map to {map} via RCON?\n\nCommand: {cmd}",
+      rcon_confirm_force_unload: "Run 'sm_od_unload force' to forcibly unmount the active cold campaign?\n\nThis may disconnect players if the campaign is currently in play.",
+      rcon_switch_this_map: "▶ Switch Server to Map ({map})",
+      rcon_btn_switch_map_sent: "Sent map switch command: {cmd}",
+      rcon_auth_warn: "RCON authentication failed. Stopped immediately with zero retry to prevent sv_rcon_banpenalty IP ban.",
     },
   };
 
@@ -952,6 +1162,36 @@
     wsSelectedMap: new Map(),
     wsDetail: null,
     wsMediaIdx: 0,
+    // Server Console (Source RCON + Local Log Tailing)
+    rconConnected: false,
+    rconStatusKind: "disconnected", // "disconnected" | "connecting" | "connected" | "auth_failed" | "error"
+    rconSession: null,
+    rconProfiles: [],
+    rconActiveProfileId: "",
+    rconHistory: [],
+    rconHistoryIdx: -1,
+    rconHistoryDraft: "",
+    rconStatus: null,
+    rconOndemand: null,
+    rconAutoRefreshSec: 10,
+    rconAutoRefreshTimer: null,
+    rconTailSm: false,
+    rconTailCon: false,
+    rconHasLocalServer: false,
+    rconLocalDetect: null,
+    rconLocalBannerDismissed: false,
+    rconAutoScroll: true,
+    rconFilter: "all", // "all" | "rcon" | "logs"
+    rconEntries: [],
+    rconMapCatalog: { cold: [], official: [] },
+    rconMapCatalogLoaded: false,
+    rconShowBots: false,
+    rconAcMatches: [],
+    rconAcIdx: -1,
+    rconPassDirty: false,
+    rconPlayerAction: null,
+    rconEditingProfileId: "",
+    rconInitializedOnce: false,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -1485,25 +1725,31 @@
     if (view === "home") {
       view = state.appMode === "client" ? "client" : "manager";
     }
-    if (view !== "client" && view !== "workshop") view = "manager";
+    if (view !== "client" && view !== "workshop" && view !== "console") view = "manager";
     state.view = view;
     const isWs = state.view === "workshop";
+    const isConsole = state.view === "console";
     const tabHome = $("tab-home");
     const tabWs = $("tab-workshop");
-    if (tabHome) tabHome.classList.toggle("active", !isWs);
+    const tabConsole = $("tab-console");
+    if (tabHome) tabHome.classList.toggle("active", !isWs && !isConsole);
     if (tabWs) tabWs.classList.toggle("active", isWs);
+    if (tabConsole) tabConsole.classList.toggle("active", isConsole);
     $("view-client").classList.toggle("hidden", state.view !== "client");
     $("view-manager").classList.toggle("hidden", state.view !== "manager");
     $("view-workshop").classList.toggle("hidden", !isWs);
+    if ($("view-console")) $("view-console").classList.toggle("hidden", !isConsole);
 
-    // Shared collapsible console is visible in both Client & Server views, hidden on Workshop browser
+    // Shared collapsible console is visible in both Client & Server views, hidden on Workshop & Server Console tabs
     const termCard = $("terminal-card");
-    if (termCard) termCard.classList.toggle("hidden", isWs);
+    if (termCard) termCard.classList.toggle("hidden", isWs || isConsole);
 
     if (state.view === "client" && (!state.cliLoadedOnce || state.cliDirty)) {
       refreshClientAddons();
     } else if (state.view === "workshop" && !state.wsLoadedOnce) {
       fetchWorkshopBrowse(1);
+    } else if (isConsole) {
+      ensureRconConsoleReady();
     }
   }
 
@@ -1565,6 +1811,10 @@
     if (state.wsDetail && $("modal-ws-detail").classList.contains("open")) {
       renderWorkshopDetailModal(state.wsDetail);
     }
+    renderRconProfiles();
+    updateRconConnectionUI();
+    renderRconStatusSidebar();
+    renderRconMapSelect();
     if (persist && api()) {
       api().save_ui_prefs(state.theme, state.lang, state.logCollapsed);
     }
@@ -2525,6 +2775,28 @@
         chipWrap.appendChild(chip);
       }
       mapSec.appendChild(chipWrap);
+      if (state.rconConnected && maps.length > 0) {
+        const firstMap = String(maps[0]);
+        const switchBtn = document.createElement("button");
+        switchBtn.type = "button";
+        switchBtn.className = "btn btn-sm btn-accent-soft";
+        switchBtn.style.width = "100%";
+        switchBtn.style.marginTop = "6px";
+        switchBtn.textContent = tr("rcon_switch_this_map", { map: firstMap });
+        switchBtn.addEventListener("click", async () => {
+          if (!api() || !state.rconConnected) return;
+          const cmdPreview = `sm_od_map ${firstMap}`;
+          const ok = await showConfirm(tr("rcon_confirm_switch_map", { map: firstMap, cmd: cmdPreview }));
+          if (!ok) return;
+          const res = await api().rcon_quick_action("change_map", { map: firstMap, use_ondemand: true });
+          if (res && res.ok) {
+            showToast(tr("rcon_btn_switch_map_sent", { cmd: res.command || cmdPreview }), "ok");
+          } else {
+            showToast(String((res && res.error) || tr("rcon_err_not_conn")), "err");
+          }
+        });
+        mapSec.appendChild(switchBtn);
+      }
       contentEl.appendChild(mapSec);
     }
 
@@ -4834,6 +5106,28 @@
         chipWrap.appendChild(chip);
       }
       mapSec.appendChild(chipWrap);
+      if (state.rconConnected && maps.length > 0) {
+        const firstMap = String(maps[0]);
+        const switchBtn = document.createElement("button");
+        switchBtn.type = "button";
+        switchBtn.className = "btn btn-sm btn-accent-soft";
+        switchBtn.style.width = "100%";
+        switchBtn.style.marginTop = "6px";
+        switchBtn.textContent = tr("rcon_switch_this_map", { map: firstMap });
+        switchBtn.addEventListener("click", async () => {
+          if (!api() || !state.rconConnected) return;
+          const cmdPreview = `sm_od_map ${firstMap}`;
+          const ok = await showConfirm(tr("rcon_confirm_switch_map", { map: firstMap, cmd: cmdPreview }));
+          if (!ok) return;
+          const res = await api().rcon_quick_action("change_map", { map: firstMap, use_ondemand: true });
+          if (res && res.ok) {
+            showToast(tr("rcon_btn_switch_map_sent", { cmd: res.command || cmdPreview }), "ok");
+          } else {
+            showToast(String((res && res.error) || tr("rcon_err_not_conn")), "err");
+          }
+        });
+        mapSec.appendChild(switchBtn);
+      }
       contentEl.appendChild(mapSec);
     }
 
@@ -6412,8 +6706,1253 @@
         }
         break;
       }
+
+      case "rcon_state": {
+        handleRconStateEvent(payload || {});
+        break;
+      }
+
+      case "rcon_output": {
+        handleRconOutputEvent(payload || {});
+        break;
+      }
+
+      case "rcon_log": {
+        handleRconLogEvent(payload || {});
+        break;
+      }
+
+      case "rcon_status": {
+        handleRconStatusEvent(payload || {});
+        break;
+      }
     }
   };
+
+  // =========================================================================
+  // Server Console (Valve Source RCON + Local Log Tailing + Live Ops)
+  // =========================================================================
+
+  const RCON_MAX_ENTRIES = 2000;
+  const RCON_COMMANDS = [
+    { cmd: "status", zh: "查看服务器与在线玩家状态", en: "Show server & connected players" },
+    { cmd: "sm_od_status", zh: "查看按需冷加载当前挂载状态", en: "Show On-Demand cold loader status" },
+    { cmd: "sm_od_map ", zh: "按需挂载并切换到指定冷库地图", en: "Mount & switch to cold map" },
+    { cmd: "sm_od_reload", zh: "热重载冷库地图索引 ondemand_maps.cfg", en: "Reload ondemand_maps.cfg index" },
+    { cmd: "sm_od_unload", zh: "安全卸载当前已挂载冷库地图", en: "Safely unmount active cold campaign" },
+    { cmd: "sm_od_unload force", zh: "强制卸载当前冷库（无视在线玩家）", en: "Force unmount active cold campaign" },
+    { cmd: "sm plugins list", zh: "列出全部已加载 SourceMod 插件", en: "List loaded SourceMod plugins" },
+    { cmd: "sm plugins reload ", zh: "热重载指定 SourceMod 插件", en: "Reload a SourceMod plugin" },
+    { cmd: "sm plugins load ", zh: "加载指定 SourceMod 插件", en: "Load a SourceMod plugin" },
+    { cmd: "sm plugins unload ", zh: "卸载指定 SourceMod 插件", en: "Unload a SourceMod plugin" },
+    { cmd: "sm plugins refresh", zh: "扫描并加载新增 SourceMod 插件", en: "Refresh new SourceMod plugins" },
+    { cmd: "changelevel ", zh: "直接切换到指定地图（官方/已挂载）", en: "Change level directly" },
+    { cmd: "map ", zh: "重启并加载指定地图", en: "Restart server onto map" },
+    { cmd: "kickid ", zh: "按 userid 踢出玩家", en: "Kick player by userid" },
+    { cmd: "sm_kick ", zh: "SourceMod 踢出玩家", en: "SourceMod kick player" },
+    { cmd: "sm_ban ", zh: "SourceMod 封禁玩家 (#userid 分钟 原因)", en: "SourceMod ban player" },
+    { cmd: "sm_unban ", zh: "解除指定 SteamID / IP 封禁", en: "Unban SteamID or IP" },
+    { cmd: "sm_cvar ", zh: "读取或修改隐藏/受保护 ConVar", en: "Get or set a ConVar" },
+    { cmd: "sm_cvar z_difficulty ", zh: "设置游戏难度 (Easy/Normal/Hard/Impossible)", en: "Set game difficulty" },
+    { cmd: "mp_gamemode ", zh: "设置游戏模式 (coop/versus/survival)", en: "Set game mode" },
+    { cmd: "exec server.cfg", zh: "重新执行 server.cfg 配置", en: "Re-execute server.cfg" },
+    { cmd: "say ", zh: "向全服聊天框发送管理员公告", en: "Broadcast chat message to all players" },
+    { cmd: "sm_csay ", zh: "向全服屏幕中央发送公告", en: "Center-screen broadcast" },
+    { cmd: "sm_hsay ", zh: "向全服屏幕提示栏发送公告", en: "Hint-box broadcast" },
+    { cmd: "update_addon_paths", zh: "刷新服务端 VPK 搜索路径", en: "Refresh server addon search paths" },
+    { cmd: "mission_reload", zh: "重载战役任务定义文件", en: "Reload mission definitions" },
+    { cmd: "sv_cheats ", zh: "开关作弊模式 (0/1)", en: "Toggle sv_cheats (0/1)" },
+    { cmd: "director_stop", zh: "暂停 AI 导演刷怪", en: "Pause AI Director spawning" },
+    { cmd: "director_start", zh: "恢复 AI 导演刷怪", en: "Resume AI Director spawning" },
+    { cmd: "nb_delete_all", zh: "清除场上所有 AI 感染者与特感", en: "Delete all NextBot entities" },
+    { cmd: "sm_slay ", zh: "处死指定玩家", en: "Slay a player" },
+    { cmd: "sm_mute ", zh: "禁麦指定玩家", en: "Mute player voice" },
+    { cmd: "sm_gag ", zh: "禁言指定玩家", en: "Gag player chat" },
+    { cmd: "quit", zh: "关闭服务器进程（若有守护脚本将重启）", en: "Shut down SRCDS process" },
+  ];
+
+  function rconNowTimeStr() {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  function rconEntryMatchesFilter(entry) {
+    const f = state.rconFilter || "all";
+    if (f === "all") return true;
+    const isLog = entry.kind === "sm" || entry.kind === "sm_err" || entry.kind === "console";
+    return f === "logs" ? isLog : !isLog;
+  }
+
+  function buildRconLineElement(entry) {
+    const row = document.createElement("div");
+    const clsMap = {
+      cmd: "is-cmd",
+      resp: "is-resp",
+      sys: "is-sys",
+      err: "is-err",
+      sm: "is-sm",
+      sm_err: "is-sm-err",
+      console: "is-con",
+    };
+    const tagMap = {
+      cmd: "CMD",
+      resp: "OUT",
+      sys: "SYS",
+      err: "ERR",
+      sm: "SM",
+      sm_err: "SM!",
+      console: "CON",
+    };
+    row.className = `rcon-line ${clsMap[entry.kind] || "is-resp"}`;
+
+    const tsEl = document.createElement("span");
+    tsEl.className = "rcon-line-ts";
+    tsEl.textContent = entry.ts || "";
+
+    const tagEl = document.createElement("span");
+    tagEl.className = "rcon-line-tag";
+    tagEl.textContent = tagMap[entry.kind] || "OUT";
+
+    const txtEl = document.createElement("span");
+    txtEl.className = "rcon-line-text";
+    txtEl.textContent = String(entry.text || "");
+
+    row.append(tsEl, tagEl, txtEl);
+    return row;
+  }
+
+  function appendRconEntries(newEntries) {
+    if (!Array.isArray(newEntries) || !newEntries.length) return;
+    const outEl = $("rcon-terminal-output");
+    const ts = rconNowTimeStr();
+    const frag = document.createDocumentFragment();
+
+    for (const raw of newEntries) {
+      const entry = {
+        ts: raw.ts || ts,
+        kind: raw.kind || "resp",
+        text: String(raw.text || ""),
+      };
+      state.rconEntries.push(entry);
+      if (outEl && rconEntryMatchesFilter(entry)) {
+        frag.appendChild(buildRconLineElement(entry));
+      }
+    }
+
+    if (state.rconEntries.length > RCON_MAX_ENTRIES) {
+      state.rconEntries = state.rconEntries.slice(state.rconEntries.length - RCON_MAX_ENTRIES);
+    }
+
+    if (outEl && frag.childNodes.length) {
+      outEl.appendChild(frag);
+      while (outEl.childNodes.length > RCON_MAX_ENTRIES) {
+        outEl.removeChild(outEl.firstChild);
+      }
+      if (state.rconAutoScroll) {
+        outEl.scrollTop = outEl.scrollHeight;
+      }
+    }
+  }
+
+  function rerenderRconOutput() {
+    const outEl = $("rcon-terminal-output");
+    if (!outEl) return;
+    outEl.textContent = "";
+    const frag = document.createDocumentFragment();
+    for (const entry of state.rconEntries) {
+      if (rconEntryMatchesFilter(entry)) {
+        frag.appendChild(buildRconLineElement(entry));
+      }
+    }
+    outEl.appendChild(frag);
+    if (state.rconAutoScroll) {
+      outEl.scrollTop = outEl.scrollHeight;
+    }
+  }
+
+  function hydrateRconState(rstate) {
+    if (!rstate || typeof rstate !== "object") return;
+    state.rconProfiles = Array.isArray(rstate.profiles) ? rstate.profiles : [];
+    state.rconActiveProfileId = String(rstate.active_profile_id || "");
+    state.rconHistory = Array.isArray(rstate.history) ? rstate.history.map(String) : [];
+    state.rconAutoRefreshSec = [0, 5, 10, 30].includes(Number(rstate.auto_refresh_sec))
+      ? Number(rstate.auto_refresh_sec)
+      : 10;
+    state.rconConnected = Boolean(rstate.connected);
+    state.rconStatusKind = state.rconConnected ? "connected" : "disconnected";
+    state.rconSession = rstate.session || null;
+    state.rconHasLocalServer = Boolean(rstate.has_local_server);
+    state.rconTailSm = Boolean(rstate.tail_sm);
+    state.rconTailCon = Boolean(rstate.tail_con);
+
+    if ($("sel-rcon-autorefresh")) {
+      $("sel-rcon-autorefresh").value = String(state.rconAutoRefreshSec);
+    }
+    renderRconProfiles();
+    selectRconProfile(state.rconActiveProfileId, false);
+    updateRconConnectionUI();
+  }
+
+  function renderRconProfiles() {
+    const sel = $("sel-rcon-profile");
+    if (!sel) return;
+    sel.textContent = "";
+
+    const customOpt = document.createElement("option");
+    customOpt.value = "";
+    customOpt.textContent = tr("rcon_prof_custom");
+    sel.appendChild(customOpt);
+
+    for (const p of state.rconProfiles) {
+      const opt = document.createElement("option");
+      opt.value = String(p.id || "");
+      opt.textContent = `${p.name || p.host} (${p.host}:${p.port})`;
+      sel.appendChild(opt);
+    }
+
+    const exists = state.rconProfiles.some((p) => String(p.id) === state.rconActiveProfileId);
+    sel.value = exists ? state.rconActiveProfileId : "";
+    if ($("btn-rcon-del-profile")) {
+      $("btn-rcon-del-profile").disabled = !sel.value;
+    }
+  }
+
+  function selectRconProfile(profileId, persist = true) {
+    const pid = String(profileId || "");
+    const prof = state.rconProfiles.find((p) => String(p.id) === pid) || null;
+    state.rconActiveProfileId = prof ? String(prof.id) : "";
+    if ($("sel-rcon-profile")) $("sel-rcon-profile").value = state.rconActiveProfileId;
+    if ($("btn-rcon-del-profile")) $("btn-rcon-del-profile").disabled = !prof;
+
+    const addrEl = $("inp-rcon-addr");
+    const passEl = $("inp-rcon-pass");
+    if (prof) {
+      const host = String(prof.host || "127.0.0.1");
+      const port = Number(prof.port || 27015);
+      if (addrEl) addrEl.value = host.includes(":") && !host.startsWith("[") ? `[${host}]:${port}` : `${host}:${port}`;
+      if (passEl) {
+        passEl.value = "";
+        passEl.placeholder = prof.has_password ? tr("rcon_pass_saved_ph") : tr("rcon_pass_ph");
+      }
+      state.rconPassDirty = false;
+      if (!state.rconConnected) {
+        state.rconTailSm = Boolean(prof.is_local && state.rconHasLocalServer && prof.tail_sm_log);
+        state.rconTailCon = Boolean(prof.is_local && state.rconHasLocalServer && prof.tail_console_log);
+      }
+    } else if (passEl) {
+      passEl.placeholder = tr("rcon_pass_ph");
+    }
+
+    updateRconTailCheckboxes();
+    if (persist && api()) {
+      api().rcon_save_prefs(state.rconActiveProfileId, null);
+    }
+  }
+
+  function updateRconTailCheckboxes() {
+    const chkSm = $("chk-rcon-tail-sm");
+    const chkCon = $("chk-rcon-tail-con");
+    const lblSm = $("lbl-rcon-tail-sm");
+    const lblCon = $("lbl-rcon-tail-con");
+    const hasSrv = Boolean(state.rconHasLocalServer || ($("inp-srv") && $("inp-srv").value.trim()));
+    if (chkSm) {
+      chkSm.checked = Boolean(state.rconTailSm);
+      chkSm.disabled = !hasSrv;
+    }
+    if (chkCon) {
+      chkCon.checked = Boolean(state.rconTailCon);
+      chkCon.disabled = !hasSrv;
+    }
+    if (lblSm) lblSm.classList.toggle("disabled", !hasSrv);
+    if (lblCon) lblCon.classList.toggle("disabled", !hasSrv);
+  }
+
+  function updateRconConnectionUI() {
+    const pill = $("rcon-status-pill");
+    const pillText = $("rcon-status-text");
+    const connBtn = $("btn-rcon-connect");
+    const dot = $("tab-console-dot");
+    const kind = state.rconStatusKind || "disconnected";
+    const connected = Boolean(state.rconConnected);
+    const connecting = kind === "connecting";
+
+    if (dot) dot.classList.toggle("hidden", !connected);
+
+    if (pill) {
+      pill.classList.remove("connected", "connecting", "error");
+      if (connected) pill.classList.add("connected");
+      else if (connecting) pill.classList.add("connecting");
+      else if (kind === "auth_failed" || kind === "error") pill.classList.add("error");
+    }
+    if (pillText) {
+      if (connected) {
+        const addr = (state.rconSession && state.rconSession.address) || "";
+        pillText.textContent = addr ? `${tr("rcon_state_connected")} · ${addr}` : tr("rcon_state_connected");
+      } else if (connecting) {
+        pillText.textContent = tr("rcon_state_connecting");
+      } else if (kind === "auth_failed") {
+        pillText.textContent = tr("rcon_state_auth_failed");
+      } else if (kind === "error") {
+        pillText.textContent = tr("rcon_state_error");
+      } else {
+        pillText.textContent = tr("rcon_state_disconnected");
+      }
+    }
+
+    if (connBtn) {
+      connBtn.disabled = connecting;
+      connBtn.classList.toggle("btn-primary", !connected);
+      connBtn.classList.toggle("btn-danger-soft", connected);
+      connBtn.textContent = connected
+        ? tr("rcon_btn_disconnect")
+        : (connecting ? tr("rcon_btn_connecting") : tr("rcon_btn_connect"));
+    }
+
+    const disableOps = !connected;
+    [
+      "btn-rcon-refresh-status",
+      "btn-rcon-change-map",
+      "btn-rcon-apply-diff",
+      "btn-rcon-say",
+      "btn-rcon-send",
+    ].forEach((id) => {
+      const el = $(id);
+      if (el) el.disabled = disableOps;
+    });
+    document.querySelectorAll("[data-rcon-preset]").forEach((btn) => {
+      btn.disabled = disableOps;
+    });
+
+    const passEl = $("inp-rcon-pass");
+    const prof = state.rconProfiles.find((p) => String(p.id) === state.rconActiveProfileId);
+    if (passEl && !state.rconPassDirty) {
+      passEl.placeholder = prof && prof.has_password ? tr("rcon_pass_saved_ph") : tr("rcon_pass_ph");
+    }
+
+    updateRconTailCheckboxes();
+  }
+
+  function scheduleRconAutoRefresh() {
+    if (state.rconAutoRefreshTimer) {
+      clearInterval(state.rconAutoRefreshTimer);
+      state.rconAutoRefreshTimer = null;
+    }
+    if (!state.rconConnected || !state.rconAutoRefreshSec || state.rconAutoRefreshSec <= 0) {
+      return;
+    }
+    state.rconAutoRefreshTimer = setInterval(() => {
+      if (state.rconConnected && api()) {
+        api().rcon_refresh_status();
+      }
+    }, state.rconAutoRefreshSec * 1000);
+  }
+
+  function renderRconStatusSidebar() {
+    const hostEl = $("rcon-stat-host");
+    const mapEl = $("rcon-stat-map");
+    const plyEl = $("rcon-stat-players");
+    const mntEl = $("rcon-stat-mounted");
+    const cntEl = $("rcon-players-count");
+    const listEl = $("rcon-players-list");
+    const botBtn = $("btn-rcon-toggle-bots");
+
+    if (botBtn) {
+      botBtn.textContent = state.rconShowBots ? tr("rcon_hide_bots") : tr("rcon_show_bots");
+    }
+
+    if (!state.rconConnected || !state.rconStatus) {
+      if (hostEl) { hostEl.textContent = "—"; hostEl.title = ""; }
+      if (mapEl) { mapEl.textContent = "—"; mapEl.title = ""; }
+      if (plyEl) plyEl.textContent = "—";
+      if (mntEl) { mntEl.textContent = "—"; mntEl.title = ""; }
+      if (cntEl) cntEl.textContent = "0";
+      if (listEl) {
+        listEl.textContent = "";
+        const empty = document.createElement("div");
+        empty.className = "rcon-empty-hint";
+        empty.textContent = tr("rcon_players_empty");
+        listEl.appendChild(empty);
+      }
+      return;
+    }
+
+    const st = state.rconStatus;
+    const od = state.rconOndemand || {};
+    if (hostEl) {
+      hostEl.textContent = st.hostname || "—";
+      hostEl.title = st.hostname || "";
+    }
+    if (mapEl) {
+      const mVal = st.map || od.current_map || "—";
+      mapEl.textContent = mVal;
+      mapEl.title = mVal;
+    }
+    if (plyEl) {
+      const maxStr = st.max_players ? ` / ${st.max_players}` : "";
+      plyEl.textContent = `${st.humans || 0} + ${st.bots || 0} BOT${maxStr}`;
+    }
+    if (mntEl) {
+      const mountedStr = od.available
+        ? (od.mounted_key || tr("rcon_mounted_none"))
+        : "—";
+      mntEl.textContent = mountedStr;
+      mntEl.title = mountedStr;
+    }
+
+    const allPlayers = Array.isArray(st.players) ? st.players : [];
+    const humans = allPlayers.filter((p) => !p.is_bot);
+    const shown = state.rconShowBots ? allPlayers : humans;
+    if (cntEl) cntEl.textContent = String(humans.length);
+
+    if (!listEl) return;
+    listEl.textContent = "";
+
+    if (!shown.length) {
+      const empty = document.createElement("div");
+      empty.className = "rcon-empty-hint";
+      empty.textContent = tr("rcon_players_none");
+      listEl.appendChild(empty);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const p of shown) {
+      const row = document.createElement("div");
+      row.className = `rcon-player-row${p.is_bot ? " is-bot" : ""}`;
+
+      const top = document.createElement("div");
+      top.className = "rcon-player-top";
+
+      const nm = document.createElement("span");
+      nm.className = "rcon-player-name";
+      nm.textContent = String(p.name || `#${p.userid}`);
+      nm.title = String(p.name || "");
+
+      const meta = document.createElement("span");
+      meta.className = "rcon-player-meta mono";
+      meta.textContent = p.is_bot
+        ? `BOT #${p.userid}`
+        : `#${p.userid} · ${p.ping || 0}ms${p.connected ? ` · ${p.connected}` : ""}`;
+
+      top.append(nm, meta);
+      row.appendChild(top);
+
+      if (!p.is_bot) {
+        const foot = document.createElement("div");
+        foot.className = "rcon-player-foot";
+
+        const sidBtn = document.createElement("button");
+        sidBtn.type = "button";
+        sidBtn.className = "rcon-player-sid mono";
+        sidBtn.textContent = String(p.steamid || "");
+        sidBtn.title = tr("rcon_copy_sid_tip");
+        sidBtn.addEventListener("click", () => {
+          if (p.steamid) copyText(String(p.steamid));
+        });
+
+        const acts = document.createElement("div");
+        acts.className = "rcon-player-acts";
+
+        const kickBtn = document.createElement("button");
+        kickBtn.type = "button";
+        kickBtn.className = "rcon-pbtn";
+        kickBtn.textContent = tr("rcon_btn_kick");
+        kickBtn.addEventListener("click", () => openRconPlayerActionModal("kick", p));
+
+        const banBtn = document.createElement("button");
+        banBtn.type = "button";
+        banBtn.className = "rcon-pbtn danger";
+        banBtn.textContent = tr("rcon_btn_ban");
+        banBtn.addEventListener("click", () => openRconPlayerActionModal("ban", p));
+
+        acts.append(kickBtn, banBtn);
+        foot.append(sidBtn, acts);
+        row.appendChild(foot);
+      }
+
+      frag.appendChild(row);
+    }
+    listEl.appendChild(frag);
+  }
+
+  function renderRconMapSelect() {
+    const sel = $("sel-rcon-map");
+    if (!sel) return;
+    const prevVal = sel.value;
+    const q = (($("inp-rcon-map-filter") && $("inp-rcon-map-filter").value) || "").trim().toLowerCase();
+    sel.textContent = "";
+
+    const cat = state.rconMapCatalog || { cold: [], official: [] };
+    let count = 0;
+
+    const addGroup = (label, items, isCold) => {
+      const grp = document.createElement("optgroup");
+      grp.label = label;
+      let added = 0;
+      for (const camp of items || []) {
+        const campDisp = isCold
+          ? String(camp.display || camp.key || "")
+          : (state.lang === "en" ? String(camp.en || camp.zh || camp.key) : String(camp.zh || camp.en || camp.key));
+        const chapters = Array.isArray(camp.chapters) ? camp.chapters : [];
+        if (isCold) {
+          const firstMap = String(camp.first_map || (chapters[0] && chapters[0].map) || "");
+          const searchBlob = `${campDisp} ${camp.key || ""} ${chapters.map((c) => `${c.map} ${c.display}`).join(" ")}`.toLowerCase();
+          if (q && !searchBlob.includes(q)) continue;
+          if (firstMap) {
+            const opt = document.createElement("option");
+            opt.value = `od:${firstMap}`;
+            opt.textContent = `${campDisp} (${firstMap})`;
+            grp.appendChild(opt);
+            added++;
+            count++;
+          }
+          if (q && chapters.length > 1) {
+            for (let i = 1; i < chapters.length; i++) {
+              const ch = chapters[i];
+              if (!`${ch.map} ${ch.display}`.toLowerCase().includes(q)) continue;
+              const opt = document.createElement("option");
+              opt.value = `od:${ch.map}`;
+              opt.textContent = `  ↳ ${campDisp} · ${ch.display || ch.map} (${ch.map})`;
+              grp.appendChild(opt);
+              added++;
+              count++;
+            }
+          }
+        } else {
+          const firstMap = String(chapters[0] || "");
+          const searchBlob = `${campDisp} ${camp.en || ""} ${camp.zh || ""} ${chapters.join(" ")}`.toLowerCase();
+          if (q && !searchBlob.includes(q)) continue;
+          if (firstMap) {
+            const opt = document.createElement("option");
+            opt.value = `off:${firstMap}`;
+            opt.textContent = `${campDisp} (${firstMap})`;
+            grp.appendChild(opt);
+            added++;
+            count++;
+          }
+          if (q && chapters.length > 1) {
+            for (let i = 1; i < chapters.length; i++) {
+              const chMap = String(chapters[i]);
+              if (!chMap.toLowerCase().includes(q)) continue;
+              const opt = document.createElement("option");
+              opt.value = `off:${chMap}`;
+              opt.textContent = `  ↳ ${campDisp} (${chMap})`;
+              grp.appendChild(opt);
+              added++;
+              count++;
+            }
+          }
+        }
+      }
+      if (added > 0) sel.appendChild(grp);
+    };
+
+    addGroup(tr("rcon_grp_cold"), cat.cold, true);
+    addGroup(tr("rcon_grp_official"), cat.official, false);
+
+    if (count === 0) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = tr("rcon_no_maps");
+      sel.appendChild(opt);
+    } else if (prevVal && Array.from(sel.options).some((o) => o.value === prevVal)) {
+      sel.value = prevVal;
+    }
+  }
+
+  async function refreshRconMapCatalog(silent = true) {
+    if (!api()) return;
+    try {
+      const res = await api().rcon_get_map_catalog();
+      if (res && res.ok) {
+        state.rconMapCatalog = {
+          cold: Array.isArray(res.cold) ? res.cold : [],
+          official: Array.isArray(res.official) ? res.official : [],
+        };
+        state.rconMapCatalogLoaded = true;
+        renderRconMapSelect();
+        if (!silent) {
+          showToast(`${tr("rcon_grp_cold")}: ${state.rconMapCatalog.cold.length}`, "ok");
+        }
+      }
+    } catch (_err) {
+      // ignore
+    }
+  }
+
+  async function runLocalRconDetect(silent = false) {
+    if (!api()) return;
+    try {
+      const res = await api().rcon_detect_local();
+      state.rconLocalDetect = res || null;
+      if (!res || !res.ok) {
+        if (!silent) showToast(tr("rcon_detect_fail"), "warn");
+        return;
+      }
+      state.rconHasLocalServer = true;
+      updateRconTailCheckboxes();
+
+      const addr = `${res.host || "127.0.0.1"}:${res.port || 27015}`;
+      if (!silent || !$("inp-rcon-addr").value.trim()) {
+        $("inp-rcon-addr").value = addr;
+      }
+
+      const banner = $("rcon-local-setup-banner");
+      if (res.server_cfg_exists && !res.has_password) {
+        if (banner && !state.rconLocalBannerDismissed) {
+          banner.classList.remove("hidden");
+        }
+        if (!silent) {
+          showToast(tr("rcon_detect_ok_nopw", { addr, src: res.port_source || "default" }), "warn");
+        }
+      } else {
+        if (banner) banner.classList.add("hidden");
+        if (!silent) {
+          if (res.has_password && res.password) {
+            $("inp-rcon-pass").value = res.password;
+            state.rconPassDirty = true;
+          }
+          showToast(tr("rcon_detect_ok", { addr, src: res.port_source || "default" }), "ok");
+        }
+      }
+    } catch (err) {
+      if (!silent) showToast(String((err && err.message) || err || "Error"), "err");
+    }
+  }
+
+  async function ensureRconConsoleReady() {
+    if (!state.rconInitializedOnce) {
+      state.rconInitializedOnce = true;
+      if (!state.rconEntries.length) {
+        appendRconEntries([{ kind: "sys", text: tr("rcon_welcome") }]);
+      }
+    }
+    if (!state.rconMapCatalogLoaded) {
+      refreshRconMapCatalog(true);
+    }
+    if (!state.rconLocalDetect) {
+      runLocalRconDetect(true);
+    }
+    updateRconTailCheckboxes();
+    const cmdInput = $("inp-rcon-cmd");
+    if (cmdInput) setTimeout(() => cmdInput.focus(), 20);
+  }
+
+  function handleRconStateEvent(payload) {
+    const st = String(payload.status || "disconnected");
+    const prevConnected = state.rconConnected;
+    state.rconStatusKind = st;
+    state.rconConnected = Boolean(payload.connected);
+    if (payload.session) state.rconSession = payload.session;
+    if (typeof payload.tail_sm === "boolean") state.rconTailSm = payload.tail_sm;
+    if (typeof payload.tail_con === "boolean") state.rconTailCon = payload.tail_con;
+
+    if (st === "connected") {
+      const addr = payload.address || (state.rconSession && state.rconSession.address) || "";
+      appendRconEntries([{ kind: "sys", text: `Connected to ${addr}` }]);
+      if ($("rcon-local-setup-banner")) $("rcon-local-setup-banner").classList.add("hidden");
+      scheduleRconAutoRefresh();
+    } else if (st === "auth_failed") {
+      state.rconStatus = null;
+      state.rconOndemand = null;
+      scheduleRconAutoRefresh();
+      appendRconEntries([{ kind: "err", text: payload.error || tr("rcon_auth_warn") }]);
+      showToast(tr("rcon_auth_warn"), "err");
+    } else if (st === "error") {
+      state.rconStatus = null;
+      state.rconOndemand = null;
+      scheduleRconAutoRefresh();
+      const msg = payload.error || tr("rcon_state_error");
+      appendRconEntries([{ kind: "err", text: msg }]);
+      showToast(msg, "err");
+    } else if (st === "disconnected") {
+      state.rconStatus = null;
+      state.rconOndemand = null;
+      scheduleRconAutoRefresh();
+      if (prevConnected) {
+        appendRconEntries([{
+          kind: payload.error ? "err" : "sys",
+          text: payload.error ? `Disconnected: ${payload.error}` : "Disconnected.",
+        }]);
+      }
+    }
+
+    updateRconConnectionUI();
+    renderRconStatusSidebar();
+    if (prevConnected !== state.rconConnected) {
+      if (state.view === "manager") renderTable();
+      else if (state.view === "client") renderClientTable();
+    }
+  }
+
+  function handleRconOutputEvent(payload) {
+    if (Array.isArray(payload.history)) {
+      state.rconHistory = payload.history.map(String);
+    }
+    const entries = [];
+    const cmd = String(payload.command || "");
+    if (cmd) {
+      const ms = typeof payload.elapsed_ms === "number" ? `  (${payload.elapsed_ms}ms)` : "";
+      entries.push({ kind: "cmd", text: `> ${cmd}${ms}` });
+    }
+    if (payload.ok) {
+      const out = String(payload.output || "").replace(/\r\n/g, "\n").replace(/\n+$/, "");
+      if (out) {
+        entries.push({ kind: "resp", text: out });
+      }
+    } else if (payload.error) {
+      entries.push({ kind: "err", text: String(payload.error) });
+    }
+    appendRconEntries(entries);
+  }
+
+  function handleRconLogEvent(payload) {
+    const rawList = Array.isArray(payload.entries) ? payload.entries : [];
+    if (!rawList.length) return;
+    const mapped = rawList.map((it) => {
+      const src = String(it.source || "sm");
+      const kind = src === "sm_err" ? "sm_err" : (src === "console" ? "console" : "sm");
+      return { kind, text: String(it.text || "") };
+    });
+    appendRconEntries(mapped);
+  }
+
+  function handleRconStatusEvent(payload) {
+    if (!payload || !payload.ok) return;
+    if (payload.status) state.rconStatus = payload.status;
+    if (payload.ondemand) state.rconOndemand = payload.ondemand;
+    renderRconStatusSidebar();
+  }
+
+  async function sendRconCommandFromInput() {
+    const inp = $("inp-rcon-cmd");
+    if (!inp || !api()) return;
+    const cmd = inp.value.trim();
+    if (!cmd) return;
+    closeRconAutocomplete();
+    if (!state.rconConnected) {
+      showToast(tr("rcon_err_not_conn"), "warn");
+      return;
+    }
+    inp.value = "";
+    state.rconHistoryIdx = -1;
+    state.rconHistoryDraft = "";
+    const res = await api().rcon_exec(cmd);
+    if (res && !res.ok) {
+      showToast(String(res.error || "Error"), "err");
+    } else if (res && Array.isArray(res.history)) {
+      state.rconHistory = res.history.map(String);
+    }
+  }
+
+  function getRconAutocompleteMatches(rawVal) {
+    const text = String(rawVal || "");
+    const trimmed = text.trimStart();
+    if (!trimmed) return [];
+    const low = trimmed.toLowerCase();
+
+    // Dynamic map completion for `sm_od_map <prefix>` or `changelevel <prefix>`
+    const mapCmdMatch = trimmed.match(/^(sm_od_map|changelevel|map)\s+(\S*)$/i);
+    if (mapCmdMatch) {
+      const prefixCmd = mapCmdMatch[1];
+      const mapPrefix = (mapCmdMatch[2] || "").toLowerCase();
+      const cat = state.rconMapCatalog || { cold: [], official: [] };
+      const out = [];
+      const seen = new Set();
+      for (const c of cat.cold || []) {
+        for (const ch of c.chapters || []) {
+          const m = String(ch.map || "");
+          if (!m || seen.has(m)) continue;
+          if (!mapPrefix || m.toLowerCase().includes(mapPrefix) || String(c.display || "").toLowerCase().includes(mapPrefix)) {
+            seen.add(m);
+            out.push({ cmd: `${prefixCmd} ${m}`, desc: `[Cold] ${c.display || c.key}` });
+          }
+        }
+      }
+      if (prefixCmd.toLowerCase() !== "sm_od_map") {
+        for (const c of cat.official || []) {
+          const label = state.lang === "en" ? (c.en || c.zh) : (c.zh || c.en);
+          for (const m of c.chapters || []) {
+            if (!m || seen.has(m)) continue;
+            if (!mapPrefix || m.toLowerCase().includes(mapPrefix) || String(label || "").toLowerCase().includes(mapPrefix)) {
+              seen.add(m);
+              out.push({ cmd: `${prefixCmd} ${m}`, desc: label });
+            }
+          }
+        }
+      }
+      return out.slice(0, 12);
+    }
+
+    const hits = [];
+    for (const item of RCON_COMMANDS) {
+      const cLow = item.cmd.toLowerCase();
+      if (cLow.startsWith(low) || cLow.includes(low)) {
+        hits.push({
+          cmd: item.cmd,
+          desc: state.lang === "en" ? item.en : item.zh,
+          starts: cLow.startsWith(low) ? 0 : 1,
+        });
+      }
+    }
+    hits.sort((a, b) => a.starts - b.starts || a.cmd.localeCompare(b.cmd));
+    return hits.slice(0, 10);
+  }
+
+  function renderRconAutocomplete() {
+    const menu = $("rcon-autocomplete");
+    const inp = $("inp-rcon-cmd");
+    if (!menu || !inp) return;
+    const matches = getRconAutocompleteMatches(inp.value);
+    state.rconAcMatches = matches;
+    if (!matches.length) {
+      closeRconAutocomplete();
+      return;
+    }
+    if (state.rconAcIdx < 0 || state.rconAcIdx >= matches.length) {
+      state.rconAcIdx = 0;
+    }
+    menu.textContent = "";
+    matches.forEach((m, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `rcon-ac-item${idx === state.rconAcIdx ? " active" : ""}`;
+      btn.setAttribute("role", "option");
+
+      const cSpan = document.createElement("span");
+      cSpan.className = "rcon-ac-cmd mono";
+      cSpan.textContent = m.cmd;
+
+      const dSpan = document.createElement("span");
+      dSpan.className = "rcon-ac-desc";
+      dSpan.textContent = m.desc || "";
+
+      btn.append(cSpan, dSpan);
+      btn.addEventListener("mousedown", (ev) => {
+        ev.preventDefault();
+        acceptRconAutocomplete(idx);
+      });
+      menu.appendChild(btn);
+    });
+    menu.classList.remove("hidden");
+  }
+
+  function closeRconAutocomplete() {
+    const menu = $("rcon-autocomplete");
+    if (menu) {
+      menu.classList.add("hidden");
+      menu.textContent = "";
+    }
+    state.rconAcMatches = [];
+    state.rconAcIdx = -1;
+  }
+
+  function acceptRconAutocomplete(idx) {
+    const inp = $("inp-rcon-cmd");
+    const m = state.rconAcMatches[idx];
+    if (!inp || !m) return;
+    inp.value = m.cmd;
+    inp.focus();
+    closeRconAutocomplete();
+  }
+
+  function openRconProfileModal() {
+    const curProf = state.rconProfiles.find((p) => String(p.id) === state.rconActiveProfileId) || null;
+    state.rconEditingProfileId = curProf ? String(curProf.id) : "";
+    const curAddr = ($("inp-rcon-addr") && $("inp-rcon-addr").value.trim()) || "127.0.0.1:27015";
+    const isLocalGuess = /^(127\.0\.0\.1|localhost|\[::1\]):/i.test(curAddr) || curAddr === "127.0.0.1" || curAddr === "localhost";
+
+    $("inp-rcon-prof-name").value = curProf ? String(curProf.name || "") : (isLocalGuess ? (state.lang === "en" ? "Local Server" : "本机服务器") : curAddr);
+    $("inp-rcon-prof-addr").value = curAddr;
+    $("inp-rcon-prof-pass").value = state.rconPassDirty ? ($("inp-rcon-pass").value || "") : "";
+    $("inp-rcon-prof-pass").placeholder = curProf && curProf.has_password ? tr("rcon_prof_pass_ph") : tr("rcon_pass_ph");
+    $("chk-rcon-prof-local").checked = curProf ? Boolean(curProf.is_local) : isLocalGuess;
+    $("chk-rcon-prof-sm").checked = curProf ? Boolean(curProf.tail_sm_log) : true;
+    $("chk-rcon-prof-con").checked = curProf ? Boolean(curProf.tail_console_log) : false;
+    openModal("modal-rcon-profile");
+    setTimeout(() => $("inp-rcon-prof-name").focus(), 30);
+  }
+
+  function openRconPlayerActionModal(action, player) {
+    state.rconPlayerAction = { action, player };
+    const isBan = action === "ban";
+    $("rcon-pact-title").textContent = isBan ? tr("rcon_ban_title") : tr("rcon_kick_title");
+    $("rcon-pact-target").textContent = `${player.name || ""}  (#${player.userid} · ${player.steamid || ""})`;
+    $("rcon-pact-dur-wrap").classList.toggle("hidden", !isBan);
+    $("inp-rcon-pact-reason").value = "";
+    openModal("modal-rcon-player-act");
+    setTimeout(() => $("inp-rcon-pact-reason").focus(), 30);
+  }
+
+  function bindRconConsoleEvents() {
+    const tabConsole = $("tab-console");
+    if (tabConsole) tabConsole.addEventListener("click", () => switchView("console"));
+
+    const selProf = $("sel-rcon-profile");
+    if (selProf) {
+      selProf.addEventListener("change", (ev) => selectRconProfile(ev.target.value, true));
+    }
+
+    const passInp = $("inp-rcon-pass");
+    if (passInp) {
+      passInp.addEventListener("input", () => {
+        state.rconPassDirty = true;
+      });
+      passInp.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" && !state.rconConnected) {
+          $("btn-rcon-connect").click();
+        }
+      });
+    }
+
+    const eyeBtn = $("btn-rcon-pass-eye");
+    if (eyeBtn && passInp) {
+      eyeBtn.addEventListener("click", () => {
+        passInp.type = passInp.type === "password" ? "text" : "password";
+      });
+    }
+
+    const btnSaveProf = $("btn-rcon-save-profile");
+    if (btnSaveProf) btnSaveProf.addEventListener("click", openRconProfileModal);
+
+    const btnProfConfirm = $("btn-rcon-prof-confirm");
+    if (btnProfConfirm) {
+      btnProfConfirm.addEventListener("click", async () => {
+        if (!api()) return;
+        const addr = $("inp-rcon-prof-addr").value.trim();
+        const name = $("inp-rcon-prof-name").value.trim();
+        const pw = $("inp-rcon-prof-pass").value;
+        const payload = {
+          id: state.rconEditingProfileId || "",
+          name,
+          host: addr,
+          is_local: $("chk-rcon-prof-local").checked,
+          tail_sm_log: $("chk-rcon-prof-sm").checked,
+          tail_console_log: $("chk-rcon-prof-con").checked,
+        };
+        if (pw !== "") payload.password = pw;
+        const res = await api().rcon_save_profile(payload);
+        if (!res || !res.ok) {
+          showToast(String((res && res.error) || "Error"), "err");
+          return;
+        }
+        if (res.store) {
+          state.rconProfiles = Array.isArray(res.store.profiles) ? res.store.profiles : [];
+          state.rconActiveProfileId = String(res.store.active_profile_id || "");
+        }
+        renderRconProfiles();
+        selectRconProfile(state.rconActiveProfileId, false);
+        closeModal("modal-rcon-profile");
+        showToast(tr("rcon_prof_saved", { name: (res.profile && res.profile.name) || name || addr }), "ok");
+      });
+    }
+
+    const btnDelProf = $("btn-rcon-del-profile");
+    if (btnDelProf) {
+      btnDelProf.addEventListener("click", async () => {
+        if (!api() || !state.rconActiveProfileId) return;
+        const prof = state.rconProfiles.find((p) => String(p.id) === state.rconActiveProfileId);
+        const ok = await showConfirm(tr("rcon_confirm_del_prof", { name: (prof && prof.name) || state.rconActiveProfileId }));
+        if (!ok) return;
+        const res = await api().rcon_delete_profile(state.rconActiveProfileId);
+        if (res && res.ok && res.store) {
+          state.rconProfiles = Array.isArray(res.store.profiles) ? res.store.profiles : [];
+          state.rconActiveProfileId = String(res.store.active_profile_id || "");
+          renderRconProfiles();
+          selectRconProfile(state.rconActiveProfileId, false);
+          showToast(tr("rcon_prof_deleted"), "ok");
+        }
+      });
+    }
+
+    const btnDetect = $("btn-rcon-detect");
+    if (btnDetect) btnDetect.addEventListener("click", () => runLocalRconDetect(false));
+
+    const btnConnect = $("btn-rcon-connect");
+    if (btnConnect) {
+      btnConnect.addEventListener("click", async () => {
+        if (!api()) return;
+        if (state.rconConnected) {
+          await api().rcon_disconnect();
+          return;
+        }
+        const addr = ($("inp-rcon-addr").value || "").trim() || "127.0.0.1:27015";
+        const rawPw = state.rconPassDirty ? $("inp-rcon-pass").value : "";
+        const res = await api().rcon_connect({
+          addr,
+          password: rawPw,
+          profile_id: state.rconActiveProfileId || "",
+          tail_sm: Boolean($("chk-rcon-tail-sm") && $("chk-rcon-tail-sm").checked),
+          tail_con: Boolean($("chk-rcon-tail-con") && $("chk-rcon-tail-con").checked),
+        });
+        if (res && !res.ok) {
+          const errMsg = res.error === "empty_password" ? tr("rcon_err_empty_pw") : String(res.error || "Error");
+          showToast(errMsg, "warn");
+        }
+      });
+    }
+
+    const onTailChange = async () => {
+      if (!api()) return;
+      const sm = Boolean($("chk-rcon-tail-sm") && $("chk-rcon-tail-sm").checked);
+      const con = Boolean($("chk-rcon-tail-con") && $("chk-rcon-tail-con").checked);
+      const res = await api().rcon_toggle_log_tail(sm, con);
+      if (res && !res.ok) {
+        if (res.error === "no_local_server_dir") showToast(tr("rcon_err_no_local"), "warn");
+        state.rconTailSm = false;
+        state.rconTailCon = false;
+      } else if (res) {
+        state.rconTailSm = Boolean(res.tail_sm);
+        state.rconTailCon = Boolean(res.tail_con);
+      }
+      updateRconTailCheckboxes();
+    };
+    if ($("chk-rcon-tail-sm")) $("chk-rcon-tail-sm").addEventListener("change", onTailChange);
+    if ($("chk-rcon-tail-con")) $("chk-rcon-tail-con").addEventListener("change", onTailChange);
+
+    // Output filter segmented buttons
+    document.querySelectorAll("[data-rcon-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.rconFilter = btn.getAttribute("data-rcon-filter") || "all";
+        document.querySelectorAll("[data-rcon-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+        rerenderRconOutput();
+      });
+    });
+
+    if ($("chk-rcon-autoscroll")) {
+      $("chk-rcon-autoscroll").addEventListener("change", (ev) => {
+        state.rconAutoScroll = ev.target.checked;
+        if (state.rconAutoScroll && $("rcon-terminal-output")) {
+          $("rcon-terminal-output").scrollTop = $("rcon-terminal-output").scrollHeight;
+        }
+      });
+    }
+
+    if ($("btn-rcon-copy")) {
+      $("btn-rcon-copy").addEventListener("click", () => {
+        const text = state.rconEntries.filter(rconEntryMatchesFilter).map((e) => e.text).join("\n");
+        copyText(text);
+      });
+    }
+
+    if ($("btn-rcon-clear")) {
+      $("btn-rcon-clear").addEventListener("click", () => {
+        state.rconEntries = [];
+        rerenderRconOutput();
+      });
+    }
+
+    // Local server.cfg password setup banner & modal
+    if ($("btn-rcon-dismiss-banner")) {
+      $("btn-rcon-dismiss-banner").addEventListener("click", () => {
+        state.rconLocalBannerDismissed = true;
+        if ($("rcon-local-setup-banner")) $("rcon-local-setup-banner").classList.add("hidden");
+      });
+    }
+    if ($("btn-rcon-setup-local")) {
+      $("btn-rcon-setup-local").addEventListener("click", () => {
+        $("inp-rcon-setup-pass").value = "";
+        openModal("modal-rcon-local-setup");
+        setTimeout(() => $("inp-rcon-setup-pass").focus(), 30);
+      });
+    }
+    if ($("btn-rcon-setup-confirm")) {
+      $("btn-rcon-setup-confirm").addEventListener("click", async () => {
+        if (!api()) return;
+        const pw = $("inp-rcon-setup-pass").value.trim();
+        if (!pw) {
+          showToast(tr("rcon_err_empty_pw"), "warn");
+          return;
+        }
+        const res = await api().rcon_setup_local_password(pw);
+        if (!res || !res.ok) {
+          showToast(String((res && res.error) || "Error"), "err");
+          return;
+        }
+        $("inp-rcon-pass").value = pw;
+        state.rconPassDirty = true;
+        if ($("rcon-local-setup-banner")) $("rcon-local-setup-banner").classList.add("hidden");
+        closeModal("modal-rcon-local-setup");
+        const msg = tr("rcon_setup_ok", { path: res.path || "cfg/server.cfg" });
+        appendRconEntries([{ kind: "sys", text: msg }]);
+        showToast(msg, "ok");
+      });
+    }
+
+    // Command input, history (Up/Down), autocomplete (Tab)
+    const cmdInp = $("inp-rcon-cmd");
+    if (cmdInp) {
+      cmdInp.addEventListener("input", () => {
+        state.rconHistoryIdx = -1;
+        state.rconAcIdx = 0;
+        renderRconAutocomplete();
+      });
+      cmdInp.addEventListener("blur", () => {
+        setTimeout(closeRconAutocomplete, 120);
+      });
+      cmdInp.addEventListener("keydown", (ev) => {
+        const acOpen = state.rconAcMatches.length > 0 && !$("rcon-autocomplete").classList.contains("hidden");
+        if (ev.key === "Tab" && acOpen) {
+          ev.preventDefault();
+          acceptRconAutocomplete(Math.max(0, state.rconAcIdx));
+          return;
+        }
+        if (ev.key === "Escape" && acOpen) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          closeRconAutocomplete();
+          return;
+        }
+        if (ev.key === "ArrowDown") {
+          if (acOpen) {
+            ev.preventDefault();
+            state.rconAcIdx = (state.rconAcIdx + 1) % state.rconAcMatches.length;
+            renderRconAutocomplete();
+            return;
+          }
+          if (state.rconHistory.length && state.rconHistoryIdx >= 0) {
+            ev.preventDefault();
+            state.rconHistoryIdx++;
+            if (state.rconHistoryIdx >= state.rconHistory.length) {
+              state.rconHistoryIdx = -1;
+              cmdInp.value = state.rconHistoryDraft;
+            } else {
+              cmdInp.value = state.rconHistory[state.rconHistoryIdx];
+            }
+          }
+          return;
+        }
+        if (ev.key === "ArrowUp") {
+          if (acOpen) {
+            ev.preventDefault();
+            state.rconAcIdx = (state.rconAcIdx - 1 + state.rconAcMatches.length) % state.rconAcMatches.length;
+            renderRconAutocomplete();
+            return;
+          }
+          if (state.rconHistory.length) {
+            ev.preventDefault();
+            if (state.rconHistoryIdx === -1) {
+              state.rconHistoryDraft = cmdInp.value;
+              state.rconHistoryIdx = state.rconHistory.length - 1;
+            } else if (state.rconHistoryIdx > 0) {
+              state.rconHistoryIdx--;
+            }
+            cmdInp.value = state.rconHistory[state.rconHistoryIdx] || "";
+          }
+          return;
+        }
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          sendRconCommandFromInput();
+        }
+      });
+    }
+    if ($("btn-rcon-send")) $("btn-rcon-send").addEventListener("click", sendRconCommandFromInput);
+
+    // Sidebar status & auto-refresh
+    if ($("btn-rcon-refresh-status")) {
+      $("btn-rcon-refresh-status").addEventListener("click", () => {
+        if (api() && state.rconConnected) api().rcon_refresh_status();
+      });
+    }
+    if ($("sel-rcon-autorefresh")) {
+      $("sel-rcon-autorefresh").addEventListener("change", (ev) => {
+        const v = Number(ev.target.value);
+        state.rconAutoRefreshSec = [0, 5, 10, 30].includes(v) ? v : 10;
+        scheduleRconAutoRefresh();
+        if (api()) api().rcon_save_prefs(null, state.rconAutoRefreshSec);
+      });
+    }
+    if ($("btn-rcon-toggle-bots")) {
+      $("btn-rcon-toggle-bots").addEventListener("click", () => {
+        state.rconShowBots = !state.rconShowBots;
+        renderRconStatusSidebar();
+      });
+    }
+
+    // Player Kick / Ban modal confirm
+    if ($("btn-rcon-pact-confirm")) {
+      $("btn-rcon-pact-confirm").addEventListener("click", async () => {
+        const ctx = state.rconPlayerAction;
+        if (!ctx || !api() || !state.rconConnected) return;
+        const reason = $("inp-rcon-pact-reason").value.trim();
+        const params = { userid: ctx.player.userid, reason };
+        if (ctx.action === "ban") {
+          params.minutes = Number($("sel-rcon-ban-mins").value || 60);
+        }
+        const res = await api().rcon_quick_action(ctx.action, params);
+        closeModal("modal-rcon-player-act");
+        if (res && !res.ok) {
+          showToast(String(res.error || "Error"), "err");
+        }
+      });
+    }
+
+    // Quick Map Switcher
+    if ($("inp-rcon-map-filter")) {
+      $("inp-rcon-map-filter").addEventListener("input", renderRconMapSelect);
+    }
+    if ($("btn-rcon-refresh-maps")) {
+      $("btn-rcon-refresh-maps").addEventListener("click", () => refreshRconMapCatalog(false));
+    }
+    if ($("btn-rcon-change-map")) {
+      $("btn-rcon-change-map").addEventListener("click", async () => {
+        if (!api() || !state.rconConnected) return;
+        const val = ($("sel-rcon-map") && $("sel-rcon-map").value) || "";
+        if (!val) return;
+        const useOd = val.startsWith("od:");
+        const mapName = val.replace(/^(od|off):/, "");
+        const cmdPreview = useOd ? `sm_od_map ${mapName}` : `changelevel ${mapName}`;
+        const ok = await showConfirm(tr("rcon_confirm_switch_map", { map: mapName, cmd: cmdPreview }));
+        if (!ok) return;
+        const res = await api().rcon_quick_action("change_map", { map: mapName, use_ondemand: useOd });
+        if (res && !res.ok) showToast(String(res.error || "Error"), "err");
+      });
+    }
+
+    // Quick Command Presets
+    document.querySelectorAll("[data-rcon-preset]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (!api() || !state.rconConnected) return;
+        const key = btn.getAttribute("data-rcon-preset");
+        if (key === "sm_od_unload_force") {
+          const ok = await showConfirm(tr("rcon_confirm_force_unload"));
+          if (!ok) return;
+        }
+        const res = await api().rcon_quick_action("preset", { key });
+        if (res && !res.ok) showToast(String(res.error || "Error"), "err");
+      });
+    });
+
+    // Difficulty & Broadcast Say
+    if ($("btn-rcon-apply-diff")) {
+      $("btn-rcon-apply-diff").addEventListener("click", async () => {
+        if (!api() || !state.rconConnected) return;
+        const level = $("sel-rcon-diff").value;
+        const res = await api().rcon_quick_action("difficulty", { level });
+        if (res && !res.ok) showToast(String(res.error || "Error"), "err");
+      });
+    }
+    const sendSay = async () => {
+      if (!api() || !state.rconConnected) return;
+      const inp = $("inp-rcon-say");
+      const message = (inp && inp.value.trim()) || "";
+      if (!message) return;
+      const res = await api().rcon_quick_action("say", { message });
+      if (res && res.ok) {
+        inp.value = "";
+      } else if (res && res.error) {
+        showToast(String(res.error), "err");
+      }
+    };
+    if ($("btn-rcon-say")) $("btn-rcon-say").addEventListener("click", sendSay);
+    if ($("inp-rcon-say")) {
+      $("inp-rcon-say").addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") sendSay();
+      });
+    }
+  }
 
   // =========================================================================
   // Path Persistence Helper
@@ -6450,6 +7989,14 @@
     }
     if (res.addons_copied && res.addons_copied > 0) {
       showToast(tr("addons_installed", { n: res.addons_copied }), "ok");
+    }
+    state.rconHasLocalServer = Boolean(res.cfg && String(res.cfg.left4dead2_dir || "").trim());
+    state.rconMapCatalogLoaded = false;
+    state.rconLocalDetect = null;
+    updateRconTailCheckboxes();
+    if (state.view === "console") {
+      refreshRconMapCatalog(true);
+      runLocalRconDetect(true);
     }
   }
 
@@ -7647,7 +9194,7 @@
         } else if ($("modal-confirm").classList.contains("open")) {
           resolveConfirm(false);
         } else {
-          const openIds = ["modal-qr", "modal-sub-auth", "modal-ws-detail", "modal-report", "modal-conflicts", "modal-preset", "modal-settings"].filter(
+          const openIds = ["modal-qr", "modal-sub-auth", "modal-ws-detail", "modal-report", "modal-conflicts", "modal-preset", "modal-settings", "modal-rcon-profile", "modal-rcon-local-setup", "modal-rcon-player-act"].filter(
             (id) => $(id) && $(id).classList.contains("open")
           );
           if (openIds.length) {
@@ -7736,6 +9283,7 @@
     }
 
     syncPathInputs(data.cfg || {});
+    hydrateRconState(data.rcon_state || {});
     applyTheme((data.ui_cfg && data.ui_cfg.theme) || "light", false);
     applyLang((data.ui_cfg && data.ui_cfg.lang) || "zh", false);
     updateMaxIcon(Boolean(data.is_maximized));
@@ -7755,6 +9303,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     bindEvents();
+    bindRconConsoleEvents();
     initResizableTable("cli-data-table");
     initResizableTable("sub-data-table");
     if (window.pywebview && window.pywebview.api) {

@@ -2226,6 +2226,37 @@ class OnDemandApi:
         ctrl.bg_pool.submit(worker)
         return {"ok": True}
 
+    def get_workshop_comments(self, params: dict) -> dict:
+        ctrl = self._ctrl()
+        p = params if isinstance(params, dict) else {}
+        req_id = _safe_int(p.get("req_id", 0), 0)
+        clean_id = str(p.get("wid", "") or "").strip()
+        owner = str(p.get("owner", "") or "").strip()
+        page = max(1, _safe_int(p.get("page", 1), 1))
+        count = max(1, min(50, _safe_int(p.get("count", 10), 10)))
+        raw_contribs = p.get("contributors")
+        contributors = [str(c) for c in raw_contribs] if isinstance(raw_contribs, (list, tuple)) else []
+        extended_data = str(p.get("extended_data", "") or "")
+        force_refresh = bool(p.get("force_refresh", False))
+
+        def worker() -> None:
+            try:
+                res = steam_auth.get_workshop_comments(
+                    wid=clean_id,
+                    owner=owner,
+                    page=page,
+                    count=count,
+                    contributors=contributors,
+                    extended_data=extended_data,
+                    force_refresh=force_refresh,
+                )
+                ctrl.push_event("ws_comments_done", {**res, "req_id": req_id})
+            except Exception as exc:
+                ctrl.push_event("ws_comments_error", {"req_id": req_id, "wid": clean_id, "error": str(exc)})
+
+        ctrl.bg_pool.submit(worker)
+        return {"ok": True}
+
     def open_external_url(self, url: str) -> dict:
         u = str(url or "").strip()
         if u.startswith(("https://", "http://")):

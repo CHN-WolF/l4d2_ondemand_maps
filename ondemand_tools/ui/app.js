@@ -318,6 +318,24 @@
       ws_add_all_req: "全部加入列表",
       ws_desc_title: "作品简介",
       ws_no_desc: "作者未填写作品介绍。",
+      ws_comments_tab: "评论",
+      ws_comments_title: "玩家评论",
+      ws_jump_comments: "跳至评论区",
+      ws_comments_refresh: "刷新",
+      ws_comments_post_steam: "前往 Steam 留言",
+      ws_comments_loading: "正在加载评论...",
+      ws_comments_empty: "暂无玩家评论。",
+      ws_comments_disabled: "作者已关闭此物品的评论区。",
+      ws_comments_retry: "重试",
+      ws_comments_err_fmt: "评论加载失败：{err}",
+      ws_comments_author_badge: "作者",
+      ws_comments_pinned_badge: "置顶",
+      ws_comments_range_fmt: "第 {from}–{to} 条 / 共 {total} 条",
+      ws_comments_per_10: "10 条/页",
+      ws_comments_per_20: "20 条/页",
+      ws_comments_per_30: "30 条/页",
+      ws_comments_spoiler_tip: "点击显示或隐藏剧透内容",
+      ws_comments_card_tip: "{n} 条评论",
       ws_watch_ext: "在浏览器观看视频 ↗",
       ws_dl_started: "已开始下载：{title}（请在管理页日志查看进度）",
       ws_sub_ok: "已成功订阅 {n} 个创意工坊物品！",
@@ -841,6 +859,24 @@
       ws_add_all_req: "Add All",
       ws_desc_title: "Description",
       ws_no_desc: "No description provided.",
+      ws_comments_tab: "Comments",
+      ws_comments_title: "Comments",
+      ws_jump_comments: "Jump to Comments",
+      ws_comments_refresh: "Refresh",
+      ws_comments_post_steam: "Post on Steam",
+      ws_comments_loading: "Loading comments...",
+      ws_comments_empty: "No comments yet.",
+      ws_comments_disabled: "Comments are disabled for this item.",
+      ws_comments_retry: "Retry",
+      ws_comments_err_fmt: "Failed to load comments: {err}",
+      ws_comments_author_badge: "Author",
+      ws_comments_pinned_badge: "Pinned",
+      ws_comments_range_fmt: "Showing {from}–{to} of {total}",
+      ws_comments_per_10: "10 / page",
+      ws_comments_per_20: "20 / page",
+      ws_comments_per_30: "30 / page",
+      ws_comments_spoiler_tip: "Click to reveal/hide spoiler",
+      ws_comments_card_tip: "{n} comments",
       ws_watch_ext: "Watch in Browser ↗",
       ws_dl_started: "Started download: {title} (check log in Manager tab)",
       ws_sub_ok: "Subscribed to {n} Workshop item(s)!",
@@ -1146,6 +1182,7 @@
     wsLoading: false,
     wsReqSeq: 0,
     wsDetailReqSeq: 0,
+    wsCommentsReqSeq: 0,
     wsQuery: "",
     wsSort: "trend",
     wsDays: 7,
@@ -1162,6 +1199,21 @@
     wsSelectedMap: new Map(),
     wsDetail: null,
     wsMediaIdx: 0,
+    wsComments: {
+      wid: "",
+      owner: "",
+      contributors: [],
+      extendedData: "",
+      items: [],
+      page: 1,
+      pageSize: 10,
+      total: 0,
+      totalPages: 1,
+      loading: false,
+      loaded: false,
+      disabled: false,
+      error: "",
+    },
     // Server Console (Source RCON + Local Log Tailing)
     rconConnected: false,
     rconStatusKind: "disconnected", // "disconnected" | "connecting" | "connected" | "auth_failed" | "error"
@@ -1558,8 +1610,9 @@
       api().cancel_qr_login();
     }
     if (id === "modal-ws-detail") {
-      // Stop any playing video iframe cleanly
+      // Stop any playing video iframe cleanly & cancel stale comment callbacks
       $("ws-stage").innerHTML = "";
+      state.wsCommentsReqSeq += 1;
     }
     if (id === "modal-settings") {
       persistPathsNow();
@@ -1809,7 +1862,7 @@
     renderWorkshopGrid();
     updateWorkshopTotalBadge();
     if (state.wsDetail && $("modal-ws-detail").classList.contains("open")) {
-      renderWorkshopDetailModal(state.wsDetail);
+      renderWorkshopDetailModal(state.wsDetail, { preserveComments: true });
     }
     renderRconProfiles();
     updateRconConnectionUI();
@@ -3199,6 +3252,10 @@
         ? tr("ws_card_busy")
         : (isSubbed ? tr("ws_card_subbed") : tr("ws_card_sub"));
 
+      const commentsBadgeHtml = Number(item.num_comments) > 0
+        ? `<span class="ws-card-comments-mini" title="${escapeHtml(tr("ws_comments_card_tip", { n: formatNumber(item.num_comments) }))}"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>${escapeHtml(formatNumber(item.num_comments))}</span>`
+        : "";
+
       card.innerHTML = `
         <div class="ws-card-thumb">
           ${previewSrc ? `<img src="${escapeHtml(previewSrc)}" loading="lazy" alt="" />` : ""}
@@ -3219,7 +3276,10 @@
         <div class="ws-card-info">
           <div class="ws-stars-row">
             <div class="ws-stars">${renderStarsHtml(item.star_rating)}</div>
-            <span class="ws-votes-mini tabular">${item.total_votes > 0 ? formatNumber(item.total_votes) : ""}</span>
+            <span class="ws-votes-mini tabular">
+              ${item.total_votes > 0 ? `<span>${escapeHtml(formatNumber(item.total_votes))}</span>` : ""}
+              ${commentsBadgeHtml}
+            </span>
           </div>
           <div class="ws-card-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div>
           <div class="ws-card-foot">
@@ -3284,17 +3344,41 @@
     });
   }
 
+  function resetWorkshopCommentsState(wid = "") {
+    state.wsComments = {
+      wid: String(wid || ""),
+      owner: "",
+      contributors: [],
+      extendedData: "",
+      items: [],
+      page: 1,
+      pageSize: 10,
+      total: 0,
+      totalPages: 1,
+      loading: false,
+      loaded: false,
+      disabled: false,
+      error: "",
+    };
+  }
+
   function openWorkshopDetail(wid) {
     if (!api()) return;
     state.wsDetailReqSeq += 1;
+    state.wsCommentsReqSeq += 1;
     state.wsDetail = null;
     state.wsMediaIdx = 0;
+    resetWorkshopCommentsState(wid);
 
     const previewItem = state.wsItems.find((x) => String(x.wid) === String(wid));
     $("ws-detail-title").textContent = previewItem ? previewItem.title : `Workshop #${wid}`;
     $("ws-detail-wid-copy").textContent = `ID: ${wid}`;
+    const hdrJump = $("ws-detail-jump-comments");
+    if (hdrJump) hdrJump.classList.add("hidden");
     $("ws-detail-loading").classList.remove("hidden");
     $("ws-detail-content").classList.add("hidden");
+    const detailBody = $("ws-detail-body");
+    if (detailBody) detailBody.scrollTop = 0;
     openModal("modal-ws-detail");
 
     api().get_workshop_detail(String(wid), state.wsDetailReqSeq);
@@ -3438,7 +3522,334 @@
     api().subscribe_workshop(accId, clean, Boolean(unsubscribe));
   }
 
-  function renderWorkshopDetailModal(detail) {
+  function renderCommentNodesFragment(nodes, fallbackText = "") {
+    const frag = document.createDocumentFragment();
+    const list = Array.isArray(nodes) ? nodes : [];
+    if (!list.length) {
+      if (fallbackText) {
+        _appendPlainTextWithLinksAndLineBreaks(frag, fallbackText);
+      }
+      return frag;
+    }
+
+    const buildInto = (parent, items) => {
+      for (const n of items) {
+        if (!n || typeof n !== "object") continue;
+        const t = n.t;
+        if (t === "text") {
+          parent.appendChild(document.createTextNode(String(n.v || "")));
+        } else if (t === "br") {
+          parent.appendChild(document.createElement("br"));
+        } else if (t === "link") {
+          const safeHref = safeHttpUrl(n.href);
+          const label = String(n.text || n.href || "");
+          if (safeHref) {
+            const a = document.createElement("a");
+            a.setAttribute("data-ext-url", safeHref);
+            a.title = safeHref;
+            a.textContent = label || safeHref;
+            a.addEventListener("click", (ev) => {
+              ev.preventDefault();
+              if (api()) api().open_external_url(safeHref);
+            });
+            parent.appendChild(a);
+          } else if (label) {
+            parent.appendChild(document.createTextNode(label));
+          }
+        } else if (t === "emoticon") {
+          const safeSrc = safeHttpUrl(n.src);
+          if (safeSrc) {
+            const img = document.createElement("img");
+            img.className = "ws-comment-emoticon";
+            img.src = safeSrc;
+            img.alt = String(n.alt || "");
+            img.title = String(n.alt || "");
+            img.loading = "lazy";
+            parent.appendChild(img);
+          } else if (n.alt) {
+            parent.appendChild(document.createTextNode(String(n.alt)));
+          }
+        } else if (t === "img") {
+          const safeSrc = safeHttpUrl(n.src);
+          if (safeSrc) {
+            const img = document.createElement("img");
+            img.className = "ws-comment-img";
+            img.src = safeSrc;
+            img.alt = String(n.alt || "Image");
+            img.loading = "lazy";
+            img.addEventListener("click", () => openLightbox(safeSrc));
+            parent.appendChild(img);
+          }
+        } else if (t === "quote") {
+          const bq = document.createElement("blockquote");
+          bq.className = "ws-comment-quote";
+          if (n.author) {
+            const qa = document.createElement("div");
+            qa.className = "ws-comment-quote-author";
+            qa.textContent = String(n.author);
+            bq.appendChild(qa);
+          }
+          buildInto(bq, Array.isArray(n.children) ? n.children : []);
+          parent.appendChild(bq);
+        } else if (t === "spoiler") {
+          const sp = document.createElement("span");
+          sp.className = "ws-comment-spoiler";
+          sp.title = tr("ws_comments_spoiler_tip");
+          sp.addEventListener("click", () => sp.classList.toggle("revealed"));
+          buildInto(sp, Array.isArray(n.children) ? n.children : []);
+          parent.appendChild(sp);
+        } else if (t === "code") {
+          const pre = document.createElement("pre");
+          pre.className = "ws-comment-code";
+          buildInto(pre, Array.isArray(n.children) ? n.children : []);
+          parent.appendChild(pre);
+        } else if (t === "notice") {
+          const div = document.createElement("div");
+          div.className = "ws-comment-notice";
+          buildInto(div, Array.isArray(n.children) ? n.children : []);
+          parent.appendChild(div);
+        } else if (t === "b" || t === "i" || t === "u" || t === "s") {
+          const tagMap = { b: "strong", i: "em", u: "u", s: "del" };
+          const el = document.createElement(tagMap[t]);
+          buildInto(el, Array.isArray(n.children) ? n.children : []);
+          parent.appendChild(el);
+        }
+      }
+    };
+
+    buildInto(frag, list);
+    return frag;
+  }
+
+  function scrollToWorkshopComments() {
+    const wrap = $("ws-detail-comments-wrap");
+    if (wrap) {
+      wrap.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
+  function getWorkshopCommentsSteamUrl() {
+    if (!state.wsDetail) return "";
+    const base = safeHttpUrl(state.wsDetail.steam_url);
+    if (!base) return "";
+    const owner = String((state.wsComments && state.wsComments.owner) || state.wsDetail.comments_owner || state.wsDetail.creator || "").trim();
+    const wid = String(state.wsDetail.wid || "").trim();
+    if (/^\d+$/.test(owner) && /^\d+$/.test(wid)) {
+      return `${base}#commentthread_PublishedFile_Public_${owner}_${wid}_area`;
+    }
+    return base;
+  }
+
+  function fetchWorkshopComments(page = 1, forceRefresh = false, scrollToSection = false) {
+    if (!api() || !state.wsDetail) return;
+    const wid = String(state.wsDetail.wid || "").trim();
+    if (!/^\d+$/.test(wid)) return;
+
+    const cs = state.wsComments;
+    const effPage = Math.max(1, Number(page) || 1);
+    const effCount = Math.max(1, Math.min(50, Number(cs.pageSize) || 10));
+    state.wsCommentsReqSeq += 1;
+    cs.wid = wid;
+    cs.loading = true;
+    cs.error = "";
+    renderWorkshopComments();
+
+    if (scrollToSection) {
+      scrollToWorkshopComments();
+    }
+
+    api().get_workshop_comments({
+      req_id: state.wsCommentsReqSeq,
+      wid,
+      owner: cs.owner || state.wsDetail.comments_owner || state.wsDetail.creator || "",
+      page: effPage,
+      count: effCount,
+      contributors: cs.contributors || state.wsDetail.comments_contributors || [],
+      extended_data: cs.extendedData || state.wsDetail.comments_extended_data || "",
+      force_refresh: Boolean(forceRefresh),
+    });
+  }
+
+  function renderWorkshopComments() {
+    const cs = state.wsComments;
+    const total = Math.max(0, Number(cs.total) || 0);
+    const totalPages = Math.max(1, Number(cs.totalPages) || 1);
+    const page = Math.max(1, Math.min(totalPages, Number(cs.page) || 1));
+    const items = Array.isArray(cs.items) ? cs.items : [];
+
+    // Header & Description quick-jump pills
+    const hdrJump = $("ws-detail-jump-comments");
+    const hdrCnt = $("ws-detail-header-comments-count");
+    if (hdrJump && hdrCnt) {
+      hdrJump.classList.toggle("hidden", !state.wsDetail);
+      hdrCnt.textContent = formatNumber(total);
+    }
+    const descJump = $("ws-desc-jump-comments");
+    const descCnt = $("ws-desc-comments-count");
+    if (descJump && descCnt) {
+      descJump.classList.toggle("hidden", !state.wsDetail);
+      descCnt.textContent = `(${formatNumber(total)})`;
+    }
+
+    const badge = $("ws-comments-count-badge");
+    if (badge) badge.textContent = formatNumber(total);
+
+    const rangeEl = $("ws-comments-range");
+    if (rangeEl) {
+      if (total > 0 && items.length > 0 && !cs.disabled) {
+        const fromIdx = (page - 1) * (Number(cs.pageSize) || 10) + 1;
+        const toIdx = Math.min(total, fromIdx + items.length - 1);
+        rangeEl.textContent = tr("ws_comments_range_fmt", {
+          from: formatNumber(fromIdx),
+          to: formatNumber(toIdx),
+          total: formatNumber(total),
+        });
+      } else {
+        rangeEl.textContent = "";
+      }
+    }
+
+    const sizeSel = $("ws-comments-pagesize");
+    if (sizeSel) {
+      const wantVal = String(cs.pageSize || 10);
+      if (["10", "20", "30"].includes(wantVal) && sizeSel.value !== wantVal) {
+        sizeSel.value = wantVal;
+      }
+      sizeSel.disabled = cs.loading || cs.disabled;
+    }
+
+    const refreshBtn = $("ws-comments-refresh");
+    if (refreshBtn) refreshBtn.disabled = cs.loading || !state.wsDetail;
+
+    const loadEl = $("ws-comments-loading");
+    const errEl = $("ws-comments-error");
+    const errTxt = $("ws-comments-error-text");
+    const emptyEl = $("ws-comments-empty");
+    const listEl = $("ws-comments-list");
+    const pagEl = $("ws-comments-pagination");
+
+    if (loadEl) loadEl.classList.toggle("hidden", !(cs.loading && !items.length));
+    if (errEl) {
+      errEl.classList.toggle("hidden", !cs.error);
+      if (cs.error && errTxt) {
+        errTxt.textContent = tr("ws_comments_err_fmt", { err: cs.error });
+      }
+    }
+
+    const showEmpty = !cs.loading && !cs.error && (cs.disabled || (cs.loaded && items.length === 0));
+    if (emptyEl) {
+      emptyEl.classList.toggle("hidden", !showEmpty);
+      if (showEmpty) {
+        emptyEl.textContent = tr(cs.disabled ? "ws_comments_disabled" : "ws_comments_empty");
+      }
+    }
+
+    if (listEl) {
+      listEl.classList.toggle("is-loading", Boolean(cs.loading && items.length > 0));
+      listEl.replaceChildren();
+      if (items.length > 0 && !cs.disabled) {
+        const frag = document.createDocumentFragment();
+        for (const c of items) {
+          const card = document.createElement("article");
+          card.className = `ws-comment-item${c.is_author ? " is-author" : ""}`;
+
+          const authorName = String(c.author || "Steam User");
+          const safeProfileUrl = safeHttpUrl(c.author_url);
+          const safeAvatarUrl = safeHttpUrl(c.avatar);
+
+          const avBtn = document.createElement("button");
+          avBtn.type = "button";
+          avBtn.className = `ws-comment-avatar${safeProfileUrl ? "" : " no-link"}`;
+          if (safeProfileUrl) {
+            avBtn.title = authorName;
+            avBtn.addEventListener("click", () => {
+              if (api()) api().open_external_url(safeProfileUrl);
+            });
+          }
+          if (safeAvatarUrl) {
+            const img = document.createElement("img");
+            img.src = safeAvatarUrl;
+            img.alt = "";
+            img.loading = "lazy";
+            avBtn.appendChild(img);
+          } else {
+            avBtn.textContent = authorName.slice(0, 1).toUpperCase();
+          }
+
+          const main = document.createElement("div");
+          main.className = "ws-comment-main";
+
+          const meta = document.createElement("div");
+          meta.className = "ws-comment-meta";
+
+          const authorRow = document.createElement("div");
+          authorRow.className = "ws-comment-author-row";
+
+          const nameBtn = document.createElement("button");
+          nameBtn.type = "button";
+          nameBtn.className = `ws-comment-author-name${safeProfileUrl ? "" : " no-link"}`;
+          nameBtn.textContent = authorName;
+          if (safeProfileUrl) {
+            nameBtn.title = safeProfileUrl;
+            nameBtn.addEventListener("click", () => {
+              if (api()) api().open_external_url(safeProfileUrl);
+            });
+          }
+          authorRow.appendChild(nameBtn);
+
+          if (c.is_author) {
+            const b = document.createElement("span");
+            b.className = "ws-comment-badge author";
+            b.textContent = tr("ws_comments_author_badge");
+            authorRow.appendChild(b);
+          }
+          if (c.is_pinned) {
+            const b = document.createElement("span");
+            b.className = "ws-comment-badge pinned";
+            b.textContent = tr("ws_comments_pinned_badge");
+            authorRow.appendChild(b);
+          }
+
+          const timeEl = document.createElement("span");
+          timeEl.className = "ws-comment-time mono tabular";
+          const formattedTs = c.timestamp > 0 ? formatDate(c.timestamp) : (c.timestamp_text || "");
+          timeEl.textContent = formattedTs;
+          if (c.timestamp_title) timeEl.title = String(c.timestamp_title);
+
+          meta.append(authorRow, timeEl);
+
+          const bodyEl = document.createElement("div");
+          bodyEl.className = "ws-comment-body";
+          bodyEl.appendChild(renderCommentNodesFragment(c.nodes, c.text || ""));
+
+          main.append(meta, bodyEl);
+          card.append(avBtn, main);
+          frag.appendChild(card);
+        }
+        listEl.appendChild(frag);
+      }
+    }
+
+    if (pagEl) {
+      const showPag = !cs.disabled && totalPages > 1;
+      pagEl.classList.toggle("hidden", !showPag);
+      if (showPag) {
+        const prevBtn = $("ws-comments-prev");
+        const nextBtn = $("ws-comments-next");
+        const pageInp = $("ws-comments-page-input");
+        const totalEl = $("ws-comments-total-pages");
+        if (prevBtn) prevBtn.disabled = cs.loading || page <= 1;
+        if (nextBtn) nextBtn.disabled = cs.loading || page >= totalPages;
+        if (pageInp) {
+          pageInp.value = String(page);
+          pageInp.disabled = cs.loading;
+        }
+        if (totalEl) totalEl.textContent = String(totalPages);
+      }
+    }
+  }
+
+  function renderWorkshopDetailModal(detail, opts = {}) {
     state.wsDetail = detail;
     $("ws-detail-loading").classList.add("hidden");
     $("ws-detail-content").classList.remove("hidden");
@@ -3539,6 +3950,39 @@
       img.style.cursor = "zoom-in";
       img.addEventListener("click", () => openLightbox(img.src));
     });
+
+    // Workshop Comments initialization / re-render
+    const wid = String(detail.wid || "");
+    const shouldKeep = Boolean(opts.preserveComments && state.wsComments.wid === wid);
+    if (!shouldKeep) {
+      const cTotal = Math.max(0, Number(detail.comments_total ?? detail.num_comments ?? 0));
+      const cSizeRaw = Number(detail.comments_pagesize) || 10;
+      const cSize = [10, 20, 30].includes(cSizeRaw) ? cSizeRaw : 10;
+      const cPages = cTotal > 0 ? Math.max(1, Math.ceil(cTotal / cSize)) : 1;
+      const cItems = Array.isArray(detail.comments) ? detail.comments : [];
+      state.wsComments = {
+        wid,
+        owner: String(detail.comments_owner || detail.creator || ""),
+        contributors: Array.isArray(detail.comments_contributors) ? detail.comments_contributors : [],
+        extendedData: String(detail.comments_extended_data || ""),
+        items: cItems,
+        page: 1,
+        pageSize: cSize,
+        total: cTotal,
+        totalPages: cPages,
+        loading: false,
+        loaded: Boolean(detail.comments_loaded),
+        disabled: Boolean(detail.comments_disabled),
+        error: "",
+      };
+      renderWorkshopComments();
+      // If filedetails HTML was rate-limited / lacked inline comments, auto-fetch via render API
+      if (!state.wsComments.loaded && !state.wsComments.disabled && (state.wsComments.owner || /^\d+$/.test(wid))) {
+        fetchWorkshopComments(1, false, false);
+      }
+    } else {
+      renderWorkshopComments();
+    }
   }
 
   async function addWorkshopItemsToList(itemsToAdd) {
@@ -6634,6 +7078,35 @@
         showToast(payload.error || "Failed to load detail", "err");
         break;
       }
+      case "ws_comments_done": {
+        if (payload.req_id && payload.req_id !== state.wsCommentsReqSeq) return;
+        if (!state.wsDetail || String(state.wsDetail.wid) !== String(payload.wid || "")) return;
+        const cs = state.wsComments;
+        cs.wid = String(payload.wid || cs.wid);
+        if (payload.owner) cs.owner = String(payload.owner);
+        cs.items = Array.isArray(payload.items) ? payload.items : [];
+        cs.total = Math.max(0, Number(payload.total_count) || 0);
+        cs.page = Math.max(1, Number(payload.current_page) || 1);
+        cs.totalPages = Math.max(1, Number(payload.total_pages) || 1);
+        if (Number(payload.count) > 0) cs.pageSize = Number(payload.count);
+        cs.disabled = Boolean(payload.disabled);
+        cs.loaded = true;
+        cs.loading = false;
+        cs.error = "";
+        state.wsDetail.comments_total = cs.total;
+        state.wsDetail.num_comments = cs.total;
+        renderWorkshopComments();
+        break;
+      }
+      case "ws_comments_error": {
+        if (payload.req_id && payload.req_id !== state.wsCommentsReqSeq) return;
+        if (!state.wsDetail || String(state.wsDetail.wid) !== String(payload.wid || "")) return;
+        state.wsComments.loading = false;
+        state.wsComments.loaded = true;
+        state.wsComments.error = String(payload.error || "Failed to load comments");
+        renderWorkshopComments();
+        break;
+      }
       case "ws_subscribe_done": {
         const allTouched = [
           ...(payload.wids || []),
@@ -8815,7 +9288,7 @@
       renderTagSidebar();
       renderWorkshopGrid();
       if (state.wsDetail && $("modal-ws-detail").classList.contains("open")) {
-        renderWorkshopDetailModal(state.wsDetail);
+        renderWorkshopDetailModal(state.wsDetail, { preserveComments: true });
       }
     });
 
@@ -8871,6 +9344,52 @@
     // Workshop Detail Modal Actions
     $("ws-detail-wid-copy").addEventListener("click", () => {
       if (state.wsDetail) copyText(String(state.wsDetail.wid));
+    });
+
+    $("ws-detail-jump-comments").addEventListener("click", scrollToWorkshopComments);
+    $("ws-desc-jump-comments").addEventListener("click", scrollToWorkshopComments);
+
+    $("ws-comments-pagesize").addEventListener("change", (ev) => {
+      const sz = Math.max(10, Math.min(50, parseInt(ev.target.value, 10) || 10));
+      state.wsComments.pageSize = sz;
+      fetchWorkshopComments(1, false, true);
+    });
+
+    $("ws-comments-refresh").addEventListener("click", () => {
+      fetchWorkshopComments(state.wsComments.page || 1, true, false);
+    });
+
+    $("ws-comments-retry").addEventListener("click", () => {
+      fetchWorkshopComments(state.wsComments.page || 1, true, false);
+    });
+
+    const openCommentsOnSteam = () => {
+      const url = getWorkshopCommentsSteamUrl();
+      if (url && api()) api().open_external_url(url);
+    };
+    $("ws-comments-open-steam").addEventListener("click", openCommentsOnSteam);
+    $("ws-comments-err-steam").addEventListener("click", openCommentsOnSteam);
+
+    $("ws-comments-prev").addEventListener("click", () => {
+      if (state.wsComments.page > 1 && !state.wsComments.loading) {
+        fetchWorkshopComments(state.wsComments.page - 1, false, true);
+      }
+    });
+
+    $("ws-comments-next").addEventListener("click", () => {
+      if (state.wsComments.page < state.wsComments.totalPages && !state.wsComments.loading) {
+        fetchWorkshopComments(state.wsComments.page + 1, false, true);
+      }
+    });
+
+    $("ws-comments-page-input").addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" && !state.wsComments.loading) {
+        const p = Math.max(
+          1,
+          Math.min(state.wsComments.totalPages || 1, parseInt($("ws-comments-page-input").value, 10) || 1)
+        );
+        fetchWorkshopComments(p, false, true);
+      }
     });
 
     $("ws-detail-btn-steam").addEventListener("click", () => {

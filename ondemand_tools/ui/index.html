@@ -830,9 +830,14 @@
   <div class="modal-overlay" id="modal-ws-detail" aria-hidden="true">
     <div class="modal-dialog modal-xl">
       <div class="modal-header">
-        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
           <h3 class="modal-title" id="ws-detail-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">-</h3>
-          <button type="button" class="stat-chip mono" id="ws-detail-wid-copy" style="cursor:pointer;" title="Click to copy ID"></button>
+          <button type="button" class="stat-chip mono" id="ws-detail-wid-copy" style="cursor:pointer;flex-shrink:0;" title="Click to copy ID"></button>
+          <button type="button" class="stat-chip ws-header-comments-btn hidden" id="ws-detail-jump-comments" title="Jump to comments">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+            <span data-i18n="ws_comments_tab">评论</span>
+            <span class="mono tabular" id="ws-detail-header-comments-count">0</span>
+          </button>
         </div>
         <button type="button" class="modal-close" data-close-modal="modal-ws-detail">✕</button>
       </div>
@@ -926,8 +931,69 @@
 
           <!-- Bottom: Full BBCode Description -->
           <div class="ws-detail-desc-wrap">
-            <h4 class="section-title" data-i18n="ws_desc_title">作品简介</h4>
+            <div class="ws-section-head">
+              <h4 class="section-title" data-i18n="ws_desc_title">作品简介</h4>
+              <button type="button" class="btn btn-sm btn-ghost ws-jump-link hidden" id="ws-desc-jump-comments">
+                <span data-i18n="ws_jump_comments">跳至评论区</span>
+                <span class="mono tabular" id="ws-desc-comments-count"></span>
+                <span aria-hidden="true">↓</span>
+              </button>
+            </div>
             <div class="ws-desc-content" id="ws-detail-desc"></div>
+          </div>
+
+          <!-- Bottom 2: Steam Workshop Comments -->
+          <div class="ws-detail-comments-wrap" id="ws-detail-comments-wrap">
+            <div class="ws-comments-header">
+              <div class="ws-comments-title-group">
+                <h4 class="section-title" data-i18n="ws_comments_title">玩家评论</h4>
+                <span class="stat-chip mono tabular" id="ws-comments-count-badge">0</span>
+                <span class="ws-comments-range tabular" id="ws-comments-range"></span>
+              </div>
+              <div class="ws-comments-controls">
+                <div class="select-wrap ws-comments-size-wrap">
+                  <select id="ws-comments-pagesize" class="ws-comments-pagesize-select" aria-label="Comments per page">
+                    <option value="10" selected data-i18n="ws_comments_per_10">10 条/页</option>
+                    <option value="20" data-i18n="ws_comments_per_20">20 条/页</option>
+                    <option value="30" data-i18n="ws_comments_per_30">30 条/页</option>
+                  </select>
+                  <span class="select-caret" aria-hidden="true">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                  </span>
+                </div>
+                <button type="button" class="btn btn-sm btn-neutral" id="ws-comments-refresh" data-i18n="ws_comments_refresh">刷新</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="ws-comments-open-steam">
+                  <span data-i18n="ws_comments_post_steam">前往 Steam 留言</span> ↗
+                </button>
+              </div>
+            </div>
+
+            <div class="ws-comments-status hidden" id="ws-comments-loading">
+              <div class="qr-spinner ws-comments-spinner"></div>
+              <span data-i18n="ws_comments_loading">正在加载评论...</span>
+            </div>
+
+            <div class="ws-comments-error hidden" id="ws-comments-error">
+              <span id="ws-comments-error-text"></span>
+              <div class="btn-group">
+                <button type="button" class="btn btn-sm btn-neutral" id="ws-comments-retry" data-i18n="ws_comments_retry">重试</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="ws-comments-err-steam"><span data-i18n="ws_open_steam">在 Steam 上查看</span> ↗</button>
+              </div>
+            </div>
+
+            <div class="ws-comments-empty hidden" id="ws-comments-empty" data-i18n="ws_comments_empty">暂无玩家评论。</div>
+
+            <div class="ws-comments-list" id="ws-comments-list"></div>
+
+            <div class="ws-comments-pagination hidden" id="ws-comments-pagination">
+              <button type="button" class="btn btn-sm btn-neutral" id="ws-comments-prev" disabled>← <span data-i18n="ws_prev">上一页</span></button>
+              <div class="ws-page-jump tabular">
+                <span data-i18n="ws_page_lbl">页码</span>
+                <input type="text" class="ws-page-input" id="ws-comments-page-input" value="1" />
+                <span>/ <strong id="ws-comments-total-pages">1</strong></span>
+              </div>
+              <button type="button" class="btn btn-sm btn-neutral" id="ws-comments-next" disabled><span data-i18n="ws_next">下一页</span> →</button>
+            </div>
           </div>
         </div>
       </div>

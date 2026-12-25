@@ -10,6 +10,7 @@ import base64
 from collections import OrderedDict
 import gzip
 import html as html_lib
+from html.parser import HTMLParser
 import http.cookiejar
 import json
 import re
@@ -48,6 +49,7 @@ API_FILE_DETAILS = "https://api.steampowered.com/ISteamRemoteStorage/GetPublishe
 WORKSHOP_BROWSE_URL = "https://steamcommunity.com/workshop/browse/"
 WORKSHOP_SUBSCRIBE_URL = "https://steamcommunity.com/sharedfiles/subscribe"
 WORKSHOP_UNSUBSCRIBE_URL = "https://steamcommunity.com/sharedfiles/unsubscribe"
+WORKSHOP_COMMENTS_RENDER_BASE = "https://steamcommunity.com/comment/PublishedFile_Public/render"
 
 _CHROME_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -705,11 +707,14 @@ L4D2_TAG_GROUPS = [
 _CACHE_LOCK = threading.Lock()
 _BROWSE_CACHE: OrderedDict[tuple, tuple[float, dict]] = OrderedDict()
 _DETAIL_CACHE: OrderedDict[str, tuple[float, dict]] = OrderedDict()
+_COMMENTS_CACHE: OrderedDict[tuple, tuple[float, dict]] = OrderedDict()
 _ITEM_SUMMARY_CACHE: OrderedDict[str, dict] = OrderedDict()
 _CACHE_TTL_BROWSE = 300.0
 _CACHE_TTL_DETAIL = 600.0
+_CACHE_TTL_COMMENTS = 120.0
 _CACHE_MAX_BROWSE = 128
 _CACHE_MAX_DETAIL = 256
+_CACHE_MAX_COMMENTS = 256
 _CACHE_MAX_SUMMARY = 2000
 
 
@@ -993,10 +998,678 @@ def browse_workshop(
     return result
 
 
+def _unwrap_steam_url(raw_url: str) -> str:
+    """Normalize and validate a Steam/external URL, unwrapping Steam linkfilter redirects."""
+    u = html_lib.unescape(str(raw_url or "")).strip()
+    if not u:
+        return ""
+    if u.startswith("//"):
+        u = "https:" + u
+    try:
+        parsed = urllib.parse.urlparse(u)
+        host = (parsed.hostname or "").lower()
+        if (host == "steamcommunity.com" or host.endswith(".steamcommunity.com")) and parsed.path.startswith("/linkfilter"):
+            qs = urllib.parse.parse_qs(parsed.query)
+            target = (qs.get("u") or qs.get("url") or [""])[0].strip()
+            if target:
+                u = target
+        return validate_http_url(u)
+    except Exception:
+        return ""
+
+
+def _pick_best_avatar_url(src: str, srcset: str) -> str:
+    """Prefer the 2x medium avatar from srcset when available, falling back to src."""
+    best = ""
+    if srcset:
+        for part in srcset.split(","):
+            tokens = part.strip().split()
+            if not tokens:
+                continue
+            cand = _unwrap_steam_url(tokens[0])
+            if not cand:
+                continue
+            if len(tokens) > 1 and tokens[1].strip() == "2x":
+                return cand
+            if not best:
+                best = cand
+    return _unwrap_steam_url(src) or best
+
+
+def _extract_comment_thread_init(html_text: str) -> dict | None:
+    """Extract InitializeCommentThread('PublishedFile_Public', ..., {...}) JSON safely."""
+    m = re.search(
+        r'InitializeCommentThread\s*\(\s*["\']PublishedFile_Public["\']\s*,\s*["\'][^"\']+["\']\s*,\s*',
+        html_text,
+        re.S,
+    )
+    if not m:
+        return None
+    pos = m.end()
+    while pos < len(html_text) and html_text[pos].isspace():
+        pos += 1
+    if pos >= len(html_text) or html_text[pos] != "{":
+        return None
+    try:
+        cfg, _ = json.JSONDecoder().raw_decode(html_text, pos)
+        return cfg if isinstance(cfg, dict) else None
+    except Exception:
+        return None
+
+
+def _extract_contributors_from_ext(extended_data: str, owner: str = "") -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+
+    def _add(val) -> None:
+        s = str(val or "").strip()
+        if s.isdigit() and s not in seen:
+            seen.add(s)
+            out.append(s)
+
+    if owner:
+        _add(owner)
+    if extended_data:
+        try:
+            obj = json.loads(extended_data)
+            if isinstance(obj, dict):
+                raw_c = obj.get("contributors")
+                if isinstance(raw_c, list):
+                    for item in raw_c:
+                        if isinstance(item, (str, int)):
+                            _add(item)
+        except Exception:
+            pass
+    return out
+
+
+class _SteamCommentBodyParser(HTMLParser):
+    """Parse Steam comment HTML into a safe, structured JSON AST (zero raw HTML passthrough)."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.root: list[dict] = []
+        self._stack: list[dict] = [{"kind": "root", "tag": "root", "children": self.root}]
+
+    def _cur(self) -> dict:
+        return self._stack[-1]
+
+    def _in_code(self) -> bool:
+        return any(frame.get("kind") == "code" for frame in self._stack)
+
+    def _in_quote_author(self) -> bool:
+        return any(frame.get("kind") == "quote_author" for frame in self._stack)
+
+    def _append_node(self, node: dict) -> None:
+        cur = self._cur()
+        if cur["kind"] == "quote_author":
+            if node.get("t") == "text":
+                cur["parts"].append(node["v"])
+            return
+        if cur["kind"] == "link":
+            if node.get("t") == "text":
+                cur["parts"].append(node["v"])
+            elif node.get("t") == "emoticon" and node.get("alt"):
+                cur["parts"].append(node["alt"])
+            return
+        cur["children"].append(node)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        attr_map = {k.lower(): (v or "") for k, v in attrs}
+        classes = set(attr_map.get("class", "").split())
+
+        if t == "br":
+            if not self._in_quote_author():
+                self._append_node({"t": "br"})
+            return
+
+        if t == "img":
+            src = _unwrap_steam_url(attr_map.get("src", ""))
+            alt = str(attr_map.get("alt", "") or "").strip()
+            if src:
+                if "emoticon" in classes or "/economy/emoticon/" in src:
+                    self._append_node({"t": "emoticon", "src": src, "alt": alt})
+                else:
+                    self._append_node({"t": "img", "src": src, "alt": alt})
+            elif alt:
+                self._append_node({"t": "text", "v": alt})
+            return
+
+        if t == "a":
+            href = _unwrap_steam_url(attr_map.get("href", ""))
+            self._stack.append({"kind": "link", "tag": "a", "href": href, "parts": []})
+            return
+
+        if t == "blockquote" or "bb_blockquote" in classes:
+            node = {"t": "quote", "author": "", "children": []}
+            self._append_node(node)
+            self._stack.append({"kind": "quote", "tag": t, "node": node, "children": node["children"]})
+            return
+
+        if "bb_quoteauthor" in classes:
+            self._stack.append({"kind": "quote_author", "tag": t, "parts": []})
+            return
+
+        if "needs_content_check" in classes:
+            node = {"t": "notice", "children": []}
+            self._append_node(node)
+            self._stack.append({"kind": "notice", "tag": t, "children": node["children"]})
+            return
+
+        if "bb_spoiler" in classes:
+            node = {"t": "spoiler", "children": []}
+            self._append_node(node)
+            self._stack.append({"kind": "spoiler", "tag": t, "children": node["children"]})
+            return
+
+        if t in ("code", "pre") or "bb_code" in classes:
+            node = {"t": "code", "children": []}
+            self._append_node(node)
+            self._stack.append({"kind": "code", "tag": t, "children": node["children"]})
+            return
+
+        if t in ("b", "strong") and not self._in_quote_author():
+            node = {"t": "b", "children": []}
+            self._append_node(node)
+            self._stack.append({"kind": "inline", "tag": t, "children": node["children"]})
+            return
+
+        if t in ("i", "em") and not self._in_quote_author():
+            node = {"t": "i", "children": []}
+            self._append_node(node)
+            self._stack.append({"kind": "inline", "tag": t, "children": node["children"]})
+            return
+
+        if t == "u" and not self._in_quote_author():
+            node = {"t": "u", "children": []}
+            self._append_node(node)
+            self._stack.append({"kind": "inline", "tag": t, "children": node["children"]})
+            return
+
+        if (t in ("s", "del", "strike") or "bb_strike" in classes) and not self._in_quote_author():
+            node = {"t": "s", "children": []}
+            self._append_node(node)
+            self._stack.append({"kind": "inline", "tag": t, "children": node["children"]})
+            return
+
+        # Transparent container (e.g. inner <span> inside bb_spoiler, generic <div>)
+        cur = self._cur()
+        self._stack.append({
+            "kind": "passthrough",
+            "tag": t,
+            "children": cur.get("children", self.root),
+            "parts": cur.get("parts"),
+        })
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        for idx in range(len(self._stack) - 1, 0, -1):
+            if self._stack[idx]["tag"] == t:
+                popped_frames = self._stack[idx:]
+                del self._stack[idx:]
+                for frame in reversed(popped_frames):
+                    kind = frame["kind"]
+                    if kind == "quote_author":
+                        author_text = re.sub(r"\s+", " ", "".join(frame["parts"])).strip()
+                        for parent in reversed(self._stack):
+                            if parent.get("kind") == "quote":
+                                parent["node"]["author"] = author_text
+                                break
+                    elif kind == "link":
+                        label = re.sub(r"\s+", " ", "".join(frame["parts"])).strip()
+                        href = frame.get("href", "")
+                        if href:
+                            self._append_node({"t": "link", "href": href, "text": label or href})
+                        elif label:
+                            self._append_node({"t": "text", "v": label})
+                break
+
+    def handle_data(self, data: str) -> None:
+        if not data:
+            return
+        cur = self._cur()
+        if cur["kind"] == "quote_author":
+            cur["parts"].append(data)
+            return
+        if cur["kind"] == "link":
+            cur["parts"].append(data)
+            return
+        if cur["kind"] == "passthrough" and cur.get("parts") is not None and len(self._stack) >= 2:
+            # Inside link or quote_author wrapper
+            for parent in reversed(self._stack[:-1]):
+                if parent["kind"] in ("quote_author", "link"):
+                    parent["parts"].append(data)
+                    return
+
+        if self._in_code():
+            self._append_node({"t": "text", "v": data})
+            return
+
+        # Collapse Steam template indentation tabs/newlines while keeping real spaces
+        cleaned = re.sub(r"[\t\r\n]+", " ", data)
+        if not cleaned.strip():
+            # Preserve a single separating space only between inline siblings
+            children = cur.get("children", self.root)
+            if children and children[-1].get("t") not in ("br", "quote", "code", "notice"):
+                if children[-1].get("t") == "text":
+                    if not children[-1]["v"].endswith(" "):
+                        children[-1]["v"] += " "
+                else:
+                    children.append({"t": "text", "v": " "})
+            return
+
+        children = cur.get("children", self.root)
+        if children and children[-1].get("t") == "text":
+            children[-1]["v"] += cleaned
+        else:
+            children.append({"t": "text", "v": cleaned})
+
+    def finalize(self) -> tuple[list[dict], str]:
+        cleaned = _clean_comment_nodes(self.root)
+        plain = _nodes_to_plain_text(cleaned).strip()
+        return cleaned, plain
+
+
+def _clean_comment_nodes(nodes: list[dict], preserve_ws: bool = False) -> list[dict]:
+    out: list[dict] = []
+    for node in nodes:
+        t = node.get("t")
+        if t in ("quote", "spoiler", "b", "i", "u", "s", "notice", "code"):
+            ch = _clean_comment_nodes(node.get("children") or [], preserve_ws=(t == "code"))
+            if ch or (t == "quote" and node.get("author")):
+                item = dict(node)
+                item["children"] = ch
+                out.append(item)
+        elif t == "text":
+            v = str(node.get("v") or "")
+            if not preserve_ws:
+                if not out or out[-1].get("t") in ("br", "quote", "code", "notice"):
+                    v = v.lstrip(" ")
+                if not v:
+                    continue
+            if out and out[-1].get("t") == "text":
+                out[-1]["v"] += v
+            else:
+                out.append({"t": "text", "v": v})
+        else:
+            out.append(node)
+
+    if not preserve_ws:
+        while out and out[0].get("t") == "br":
+            out.pop(0)
+        while out:
+            last = out[-1]
+            if last.get("t") == "br":
+                out.pop()
+            elif last.get("t") == "text":
+                trimmed = last["v"].rstrip(" ")
+                if not trimmed:
+                    out.pop()
+                else:
+                    last["v"] = trimmed
+                    break
+            else:
+                break
+    return out
+
+
+def _nodes_to_plain_text(nodes: list[dict]) -> str:
+    parts: list[str] = []
+    for n in nodes:
+        t = n.get("t")
+        if t == "text":
+            parts.append(str(n.get("v") or ""))
+        elif t == "br":
+            parts.append("\n")
+        elif t == "link":
+            parts.append(str(n.get("text") or n.get("href") or ""))
+        elif t in ("emoticon", "img"):
+            alt = str(n.get("alt") or "")
+            if alt:
+                parts.append(alt)
+        elif t == "quote":
+            q_author = str(n.get("author") or "").strip()
+            q_body = _nodes_to_plain_text(n.get("children") or []).strip()
+            if q_author:
+                parts.append(f"> {q_author}\n")
+            if q_body:
+                parts.append(f"> {q_body}\n")
+        elif t in ("spoiler", "b", "i", "u", "s", "code", "notice"):
+            parts.append(_nodes_to_plain_text(n.get("children") or []))
+    return "".join(parts)
+
+
+class _SteamCommentsListParser(HTMLParser):
+    """Parse Steam Workshop comments_html into structured comment dicts using proper DOM nesting."""
+
+    def __init__(self, contributor_ids: set[str] | None = None) -> None:
+        super().__init__(convert_charrefs=True)
+        self.contributor_ids = {str(x) for x in (contributor_ids or set()) if str(x).isdigit()}
+        self.comments: list[dict] = []
+        self._div_depth = 0
+        self._cur: dict | None = None
+        self._comment_depth = -1
+        self._avatar_depth = -1
+        self._ts_depth = -1
+        self._text_depth = -1
+        self._in_author_link = False
+        self._body_parser: _SteamCommentBodyParser | None = None
+
+    def _finish_comment(self) -> None:
+        if not self._cur:
+            return
+        cur = self._cur
+        self._cur = None
+        self._comment_depth = -1
+        self._avatar_depth = -1
+        self._ts_depth = -1
+        self._text_depth = -1
+        self._in_author_link = False
+
+        nodes: list[dict] = []
+        plain = ""
+        if self._body_parser is not None:
+            nodes, plain = self._body_parser.finalize()
+            self._body_parser = None
+
+        author = re.sub(r"\s+", " ", "".join(cur["author_parts"])).strip()
+        ts_text = re.sub(r"\s+", " ", "".join(cur["ts_parts"])).strip()
+        steamid64 = cur["author_steamid64"]
+        if not steamid64 and cur["author_url"]:
+            m_prof = re.search(r"/profiles/(\d+)", cur["author_url"])
+            if m_prof:
+                steamid64 = m_prof.group(1)
+
+        is_author = bool(cur["is_author"]) or (bool(steamid64) and steamid64 in self.contributor_ids)
+        needs_check = any(n.get("t") == "notice" for n in nodes)
+
+        if cur["id"] or author or plain or nodes:
+            self.comments.append({
+                "id": cur["id"],
+                "author": author or steamid64 or "Steam User",
+                "author_url": cur["author_url"],
+                "author_steamid64": steamid64,
+                "avatar": cur["avatar"],
+                "is_author": is_author,
+                "is_pinned": bool(cur["is_pinned"]),
+                "timestamp": int(cur["timestamp"] or 0),
+                "timestamp_text": ts_text,
+                "timestamp_title": cur["timestamp_title"],
+                "needs_content_check": needs_check,
+                "nodes": nodes,
+                "text": plain,
+            })
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        attr_map = {k.lower(): (v or "") for k, v in attrs}
+        classes = set(attr_map.get("class", "").split())
+
+        if t == "div":
+            self._div_depth += 1
+
+        # Route everything strictly inside commentthread_comment_text into the body AST parser
+        if self._body_parser is not None and self._text_depth >= 0:
+            self._body_parser.handle_starttag(tag, attrs)
+            return
+
+        if t == "div" and "commentthread_comment" in classes and self._cur is None:
+            cid = attr_map.get("id", "")
+            if cid.startswith("comment_"):
+                cid = cid[len("comment_"):]
+            self._cur = {
+                "id": cid,
+                "author_parts": [],
+                "author_url": "",
+                "author_steamid64": "",
+                "avatar": "",
+                "is_author": False,
+                "is_pinned": (
+                    "commentthread_comment_pinned" in classes
+                    or "commentthread_pinned_comment" in classes
+                ),
+                "timestamp": 0,
+                "ts_parts": [],
+                "timestamp_title": "",
+            }
+            self._comment_depth = self._div_depth
+            return
+
+        if self._cur is None:
+            return
+
+        if t == "div":
+            if "commentthread_comment_avatar" in classes and self._avatar_depth < 0:
+                self._avatar_depth = self._div_depth
+            elif "commentthread_comment_timestamp" in classes and self._ts_depth < 0:
+                self._ts_depth = self._div_depth
+                raw_ts = attr_map.get("data-timestamp", "").strip()
+                if raw_ts.isdigit():
+                    self._cur["timestamp"] = int(raw_ts)
+                    self._cur["ts_parts"] = []
+                if attr_map.get("title"):
+                    self._cur["timestamp_title"] = attr_map["title"].strip()
+            elif "commentthread_comment_text" in classes and self._text_depth < 0:
+                self._text_depth = self._div_depth
+                self._body_parser = _SteamCommentBodyParser()
+            return
+
+        if t == "img" and self._avatar_depth >= 0 and not self._cur["avatar"]:
+            self._cur["avatar"] = _pick_best_avatar_url(attr_map.get("src", ""), attr_map.get("srcset", ""))
+            return
+
+        if t == "a" and "commentthread_author_link" in classes:
+            self._in_author_link = True
+            self._cur["author_url"] = _unwrap_steam_url(attr_map.get("href", ""))
+            mini = attr_map.get("data-miniprofile", "").strip()
+            if mini.isdigit():
+                self._cur["author_steamid64"] = str(STEAMID64_BASE + int(mini))
+            return
+
+        if t == "span":
+            if "commentthread_workshop_authorbadge" in classes or "commentthread_author_badge" in classes:
+                self._cur["is_author"] = True
+            if "commentthread_pinned_badge" in classes or "commentthread_comment_pinned_icon" in classes:
+                self._cur["is_pinned"] = True
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if self._body_parser is not None and self._text_depth >= 0:
+            if t == "div":
+                if self._div_depth == self._text_depth:
+                    self._text_depth = -1
+                    self._div_depth -= 1
+                    return
+                self._div_depth -= 1
+            self._body_parser.handle_endtag(tag)
+            return
+
+        if t == "a" and self._in_author_link:
+            self._in_author_link = False
+            return
+
+        if t == "div":
+            if self._div_depth == self._avatar_depth:
+                self._avatar_depth = -1
+            if self._div_depth == self._ts_depth:
+                self._ts_depth = -1
+            if self._cur is not None and self._div_depth == self._comment_depth:
+                self._finish_comment()
+            self._div_depth = max(0, self._div_depth - 1)
+
+    def handle_data(self, data: str) -> None:
+        if not data or self._cur is None:
+            return
+        if self._body_parser is not None and self._text_depth >= 0:
+            self._body_parser.handle_data(data)
+            return
+        if self._in_author_link:
+            self._cur["author_parts"].append(data)
+            return
+        if self._ts_depth >= 0:
+            self._cur["ts_parts"].append(data)
+
+
+def _parse_workshop_comments_html(
+    comments_html: str,
+    contributor_ids: set[str] | None = None,
+) -> list[dict]:
+    if not comments_html or "commentthread_comment" not in comments_html:
+        return []
+    parser = _SteamCommentsListParser(contributor_ids=contributor_ids)
+    parser.feed(comments_html)
+    parser.close()
+    return parser.comments
+
+
+def _resolve_workshop_owner(wid: str) -> str:
+    """Resolve the SteamID64 owner/creator of a Workshop item via cache or GetPublishedFileDetails."""
+    with _CACHE_LOCK:
+        cached = _DETAIL_CACHE.get(wid)
+        if cached:
+            own = str(cached[1].get("comments_owner") or cached[1].get("creator") or "").strip()
+            if own.isdigit():
+                return own
+        summ = _ITEM_SUMMARY_CACHE.get(wid)
+        if summ:
+            own = str(summ.get("creator") or "").strip()
+            if own.isdigit():
+                return own
+    res = _post_form_json(API_FILE_DETAILS, {
+        "itemcount": "1",
+        "publishedfileids[0]": wid,
+    })
+    details = res.get("response", {}).get("publishedfiledetails", [])
+    if details and int(details[0].get("result", 0) or 0) == 1:
+        own = str(details[0].get("creator") or "").strip()
+        if own.isdigit():
+            return own
+    return ""
+
+
+def get_workshop_comments(
+    wid: str,
+    owner: str = "",
+    page: int = 1,
+    count: int = 10,
+    contributors: list[str] | None = None,
+    extended_data: str = "",
+    force_refresh: bool = False,
+) -> dict:
+    """
+    Fetch paginated Steam Workshop comments via Steam's PublishedFile_Public render endpoint.
+    Works without authentication and parses comments into a safe JSON AST.
+    """
+    clean_id = str(wid or "").strip()
+    if not clean_id.isdigit():
+        raise ValueError("Invalid Workshop ID")
+
+    eff_count = max(1, min(50, int(count or 10)))
+    eff_page = max(1, int(page or 1))
+    start = (eff_page - 1) * eff_count
+
+    eff_owner = str(owner or "").strip()
+    if not eff_owner.isdigit():
+        eff_owner = _resolve_workshop_owner(clean_id)
+    if not eff_owner.isdigit():
+        raise RuntimeError("Unable to resolve Workshop item owner for comments")
+
+    contrib_list = _extract_contributors_from_ext(extended_data, eff_owner)
+    for c in (contributors or []):
+        cs = str(c or "").strip()
+        if cs.isdigit() and cs not in contrib_list:
+            contrib_list.append(cs)
+    contrib_set = set(contrib_list)
+
+    eff_ext = str(extended_data or "").strip()
+    if not eff_ext:
+        eff_ext = json.dumps(
+            {"contributors": contrib_list, "appid": int(L4D2_APPID)},
+            separators=(",", ":"),
+        )
+
+    cache_key = (clean_id, eff_owner, start, eff_count)
+    now = time.monotonic()
+    if not force_refresh:
+        with _CACHE_LOCK:
+            cached = _COMMENTS_CACHE.get(cache_key)
+            if cached and (now - cached[0]) < _CACHE_TTL_COMMENTS:
+                _COMMENTS_CACHE.move_to_end(cache_key)
+                return dict(cached[1])
+
+    render_url = f"{WORKSHOP_COMMENTS_RENDER_BASE}/{eff_owner}/{clean_id}/"
+    res = _post_form_json(
+        render_url,
+        {
+            "start": str(start),
+            "count": str(eff_count),
+            "feature2": "-1",
+            "extended_data": eff_ext,
+        },
+        timeout=18,
+    )
+
+    if not res.get("success"):
+        err_msg = str(res.get("error") or "Failed to load Workshop comments").strip()
+        low = err_msg.lower()
+        if "disabled" in low or "permission" in low:
+            return {
+                "wid": clean_id,
+                "owner": eff_owner,
+                "items": [],
+                "total_count": 0,
+                "start": 0,
+                "count": eff_count,
+                "current_page": 1,
+                "total_pages": 1,
+                "disabled": True,
+            }
+        raise RuntimeError(err_msg)
+
+    comments_html = str(res.get("comments_html") or "")
+    items = _parse_workshop_comments_html(comments_html, contributor_ids=contrib_set)
+    total_count = max(0, int(res.get("total_count") or 0))
+    resp_pagesize = max(1, int(res.get("pagesize") or eff_count))
+    resp_start = max(0, int(res.get("start") or start))
+    total_pages = max(1, (total_count + resp_pagesize - 1) // resp_pagesize) if total_count > 0 else 1
+    current_page = min(total_pages, (resp_start // resp_pagesize) + 1)
+
+    result = {
+        "wid": clean_id,
+        "owner": eff_owner,
+        "items": items,
+        "total_count": total_count,
+        "start": resp_start,
+        "count": resp_pagesize,
+        "current_page": current_page,
+        "total_pages": total_pages,
+        "disabled": False,
+    }
+    with _CACHE_LOCK:
+        _COMMENTS_CACHE[cache_key] = (now, dict(result))
+        _COMMENTS_CACHE.move_to_end(cache_key)
+        while len(_COMMENTS_CACHE) > _CACHE_MAX_COMMENTS:
+            _COMMENTS_CACHE.popitem(last=False)
+        # Keep cached detail comment count & page-1 snapshot fresh
+        det = _DETAIL_CACHE.get(clean_id)
+        if det:
+            det_copy = dict(det[1])
+            det_copy["num_comments"] = total_count
+            det_copy["comments_total"] = total_count
+            det_copy["comments_owner"] = eff_owner
+            if current_page == 1 and resp_pagesize == int(det_copy.get("comments_pagesize") or 10):
+                det_copy["comments"] = items
+                det_copy["comments_loaded"] = True
+                det_copy["comments_disabled"] = False
+            _DETAIL_CACHE[clean_id] = (det[0], det_copy)
+    return result
+
+
 def get_workshop_detail(wid: str) -> dict:
     """
     Fetch full Workshop item details including multi-image gallery, YouTube video previews,
-    star rating, creator avatar, required items, stats, and full BBCode description.
+    star rating, creator avatar, required items, stats, full BBCode description, and initial comments.
     """
     clean_id = str(wid or "").strip()
     if not clean_id.isdigit():
@@ -1052,7 +1725,16 @@ def get_workshop_detail(wid: str) -> dict:
     author_avatar = str(summary.get("author_avatar") or "")
     required_items: list[dict] = []
 
-    # Step 2: Enrich gallery (all screenshots, YouTube videos, required items, creator avatar) from filedetails HTML
+    comments_owner = str(api_d.get("creator") or summary.get("creator") or "").strip()
+    comments_contributors = [comments_owner] if comments_owner.isdigit() else []
+    comments_extended_data = ""
+    comments_total = int(summary.get("num_comments") or 0)
+    comments_pagesize = 10
+    comments_disabled = False
+    comments_loaded = False
+    comments_items: list[dict] = []
+
+    # Step 2: Enrich gallery, required items, creator avatar & initial comments from filedetails HTML
     detail_url = f"https://steamcommunity.com/sharedfiles/filedetails/?id={clean_id}"
     try:
         dhtml = _fetch_html(detail_url, timeout=18)
@@ -1118,6 +1800,42 @@ def get_workshop_detail(wid: str) -> dict:
                         "wid": r_wid,
                         "title": html_lib.unescape(re.sub(r"<[^>]+>", "", r_title)).strip() or r_wid,
                     })
+
+        # Initial comments thread embedded in filedetails HTML (zero extra request for page 1)
+        ct_cfg = _extract_comment_thread_init(dhtml)
+        if ct_cfg:
+            ct_owner = str(ct_cfg.get("owner") or comments_owner).strip()
+            if ct_owner.isdigit():
+                comments_owner = ct_owner
+            comments_total = max(0, int(ct_cfg.get("total_count") or 0))
+            comments_pagesize = max(1, int(ct_cfg.get("pagesize") or 10))
+            comments_extended_data = str(ct_cfg.get("extended_data") or "")
+            comments_contributors = _extract_contributors_from_ext(comments_extended_data, comments_owner)
+            comments_items = _parse_workshop_comments_html(dhtml, contributor_ids=set(comments_contributors))
+            comments_loaded = True
+            if comments_owner.isdigit():
+                c_total_pages = (
+                    max(1, (comments_total + comments_pagesize - 1) // comments_pagesize)
+                    if comments_total > 0 else 1
+                )
+                with _CACHE_LOCK:
+                    _COMMENTS_CACHE[(clean_id, comments_owner, 0, comments_pagesize)] = (now, {
+                        "wid": clean_id,
+                        "owner": comments_owner,
+                        "items": comments_items,
+                        "total_count": comments_total,
+                        "start": 0,
+                        "count": comments_pagesize,
+                        "current_page": 1,
+                        "total_pages": c_total_pages,
+                        "disabled": False,
+                    })
+                    _COMMENTS_CACHE.move_to_end((clean_id, comments_owner, 0, comments_pagesize))
+                    while len(_COMMENTS_CACHE) > _CACHE_MAX_COMMENTS:
+                        _COMMENTS_CACHE.popitem(last=False)
+        elif 'commentthread_disabled' in dhtml:
+            comments_disabled = True
+            comments_loaded = True
     except Exception:
         pass
 
@@ -1149,6 +1867,15 @@ def get_workshop_detail(wid: str) -> dict:
         "favorited": int(api_d.get("favorited") or summary.get("favorited") or 0),
         "lifetime_subscriptions": int(api_d.get("lifetime_subscriptions") or 0),
         "lifetime_favorited": int(api_d.get("lifetime_favorited") or 0),
+        "num_comments": comments_total,
+        "comments_owner": comments_owner,
+        "comments_contributors": comments_contributors,
+        "comments_extended_data": comments_extended_data,
+        "comments_total": comments_total,
+        "comments_pagesize": comments_pagesize,
+        "comments_disabled": comments_disabled,
+        "comments_loaded": comments_loaded,
+        "comments": comments_items,
         "tags": tags,
         "required_items": required_items,
         "steam_url": detail_url,

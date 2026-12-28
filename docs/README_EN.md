@@ -7,20 +7,12 @@
 ![UI](https://img.shields.io/badge/UI-PyWebView-C96442?style=flat-square)
 ![SourceMod](https://img.shields.io/badge/SourceMod-L4D2%20Plugin%20v1.0.1-2E9B5F?style=flat-square)
 
-An all-in-one dual-mode desktop tool for **Windows Left 4 Dead 2 Dedicated Servers (SRCDS) and client players**. Double-click [l4d2_ondemand_maps.bat](../l4d2_ondemand_maps.bat) in the repository root to launch the desktop UI silently (no lingering console window), switch live between **Server** and **Client** modes from the top bar (automatically remembered), or pass flags to run directly as a CLI utility.
+An all-in-one dual-mode desktop tool for **Windows Left 4 Dead 2 Dedicated Servers (SRCDS) and client players**, built to solve common pain points on both sides:
 
----
+- **Server pain points**: Hosting hundreds of custom campaigns causes sluggish SRCDS startup and entity/precache overflow crashes (such as `ED_Alloc`); same-PC hosting duplicates tens of GB while standalone VPS hosts lack a Steam client for subscriptions; switching maps, managing players, and checking logs require juggling separate RCON tools and folders.
+- **Player pain points**: Missing a single part of a multi-part campaign breaks joining and mod conflicts are hard to trace; editing `addonlist.txt` requires restarting or manually clicking **Add-ons → Done**; mid-game custom map votes leave too little time to switch addons and rejoin; Steam Workshop downloads can be slow, browsing comments is clunky, and unsubscribed manual maps in `addons\workshop` get wiped on launch.
 
-## Problems Solved
-
-| Audience | Common Pain Point | How This Tool Solves It |
-| :--- | :--- | :--- |
-| **Server Admins** | Hosting hundreds of custom campaigns in `addons\workshop` causes sluggish startup and entity/precache overflow crashes (such as `ED_Alloc`) | **On-Demand Cold Loading**: Keeps `addons\workshop` pointed at `_empty` while idle, mounts the target campaign in milliseconds via an NTFS Junction on map change, and unmounts on official maps or hibernation with zero extra disk usage |
-| **Server Admins** | Same-PC hosting wastes tens of GB duplicating client maps; standalone VPS hosts lack a Steam client to sync subscriptions | **Dual Deployment Modes**: Switch cleanly between **Co-located Client Reuse** (zero-byte hardlink sharing) and **Dedicated Server** (no client required, QR sign-in syncs Steam Cloud subscriptions directly) |
-| **Server Admins** | Switching cold maps, managing players, changing difficulty, and inspecting logs require juggling separate RCON tools and log folders | **Built-in Server Console**: Integrates Source RCON, 1-click `rcon_password` setup, live SourceMod / `console.log` tailing, quick cold/official map switching, and player kick/ban controls |
-| **Players** | Missing one part of a multi-part campaign breaks joining, mod conflicts are hard to trace, and editing `addonlist.txt` requires restarting or clicking **Add-ons → Done** | **"My Library" + Hot-Reload**: Auto-groups multi-part & orphan packs, offers 1-click **Solo** and live VPK conflict checks, and notifies running L4D2 automatically after every change |
-| **Players** | When a server votes to switch to a new custom campaign mid-game, toggling maps manually takes too long and risks disconnects or empty-server restarts | **A2S Watch & Auto-Reconnect**: Polls the server map every 1s by default; on a new custom campaign, automatically enables the group, hot-reloads, and reconnects within 2–3s while leaving same-campaign chapters and official maps untouched |
-| **Everyone** | Steam Workshop downloads can be slow, checking comments/galleries is clunky, and unsubscribed manual maps in `addons\workshop` get wiped on launch | **Built-in Workshop Browser + 16-Thread Resume**: View HD galleries, videos, and paginated comments without signing in; download with 16-thread resumable HTTP; route subscribed vs. manual maps to separate folders so L4D2 never wipes manual files |
+Double-click [l4d2_ondemand_maps.bat](../l4d2_ondemand_maps.bat) in the repository root to launch the desktop UI silently and switch live between **Server** and **Client** modes from the top bar (automatically remembered), or pass flags to run directly as a CLI utility.
 
 ---
 
